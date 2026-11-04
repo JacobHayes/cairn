@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { fixtureRoute } from "./around.ts";
-import { publishDraft, versionSelect } from "./around.ts";
+import { publishProposal } from "./around.ts";
 import { derivedRevision, fresh, importRoute, openAt, whenSettled } from "./shell.ts";
 
 /** Opens journey `journey`'s projection at `path` (`list?frontier=1`, `walk`, with a query) on `host`, once derived. */
@@ -144,7 +144,6 @@ export async function publishFollowUpRoute(page: Page): Promise<string> {
       "- key: n_partner_scope\n  id: partner-scope\n  kind: decision\n  title: Partner scope\n  prompt: Does the partner run all of the testing?\n  answer_type: boolean\n  weight: 0\n  relevant_when:\n    equals:\n      decision: partner-runs\n      value: true\n- key: n_kickoff\n",
     );
   await importRoute(page, { name: `${route}.yaml`, mimeType: "text/yaml", buffer: Buffer.from(file) });
-  await expect(versionSelect(page)).toContainText("Draft");
-  await publishDraft(page);
+  await publishProposal(page);
   return route;
 }

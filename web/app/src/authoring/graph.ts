@@ -1,4 +1,4 @@
-// What authoring reads from a graph, a route draft's or a journey's alike (PRD, How the
+// What authoring reads from a graph, a route's or a journey's alike (PRD, How the
 // pieces fit: one graph structure): the tree by key, paths, ancestors and descendants, the
 // kinds that can hold children (A2), and the edge an author may draw (A3). Pure, so the
 // editors and the removal cascade share one reading of the tree.

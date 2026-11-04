@@ -1,7 +1,7 @@
 // A host and a deriver for the data layer's unit tests: journeys held in memory at the
 // revisions a test sets, documents that count their fetches, and a tick stream the test
 // drives by hand. Shapes are the API's, cut to what the data layer reads.
-import type { Answered, HttpFailure, Patch, PatchExtras, Tick, TickHandlers } from "@cairn/client";
+import type { Answered, HttpFailure, Patch, PatchExtras, PatchSubmitted, Tick, TickHandlers } from "@cairn/client";
 import type { DerivationHandle, Derived, Loaded } from "@cairn/wasm";
 import { SimulatedClock } from "xstate";
 
@@ -120,11 +120,11 @@ export class FakeHost implements Host {
   }
 
   /** The answers `importRoute` gives, in turn; a promise holds the answer until the test settles it. */
-  imports: (Answered<HttpFailure> | Promise<Answered<HttpFailure>>)[] = [];
+  imports: (Answered<HttpFailure, PatchSubmitted> | Promise<Answered<HttpFailure, PatchSubmitted>>)[] = [];
   /** The imports sent. */
   readonly imported: RouteImport[] = [];
 
-  importRoute(request: RouteImport): Promise<Answered<HttpFailure>> {
+  importRoute(request: RouteImport): Promise<Answered<HttpFailure, PatchSubmitted>> {
     this.imported.push(request);
     const answer = this.imports.shift();
     return answer === undefined ? Promise.resolve({ outcome: "failed", error: { status: 0, message: "no imports in the fake" } }) : Promise.resolve(answer);
@@ -319,7 +319,7 @@ export class FakeDeriver implements Deriver {
     return Promise.reject(new Error("no local applies in the fake"));
   }
 
-  applyRoute(): Promise<never> {
+  applyRoute(): Promise<void> {
     return Promise.reject(new Error("no local applies in the fake"));
   }
 

@@ -5,5 +5,5 @@ import type { AssistantTarget } from "../data/assistant.ts";
 
 /** What the panel says the conversation is about. */
 export function aboutWords(target: AssistantTarget): string {
-  return "journey" in target ? "this journey" : "this route's draft";
+  return "journey" in target ? "this journey" : "this route";
 }

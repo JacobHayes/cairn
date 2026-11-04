@@ -1,5 +1,5 @@
 // C17: a route's page address: a version is written whenever a link names one (its link must keep
-// meaning it as drafts open and versions publish), the route as it stands writes none, the view
+// meaning it as versions publish), the route as it stands writes none, the view
 // only off the Graph, a node only on the route as it stands, and the shared view state and the
 // graph's own settings ride along through every switch.
 import { describe, expect, it } from "vitest";
@@ -64,7 +64,12 @@ describe("switching a route's view", () => {
     expect(Object.fromEntries(back)).toEqual({ version: "2", depth: "decisions", fade: "1", q: "ship", open: "n_a", shut: "n_b" });
   });
 
-  it("keeps the node open, on a draft and on a version", () => {
+  it("leaves edit mode for a view that is not the graph", () => {
+    expect(routeSwitched("r", "?edit=on", "list", undefined)).toBe("/routes/r?view=list");
+    expect(routeSwitched("r", "?edit=on", "graph", undefined)).toBe("/routes/r?edit=on");
+  });
+
+  it("keeps the node open, on the latest version and on an older one", () => {
     expect(routeSwitched("r", "?view=list", "timeline", "n_x")).toBe("/routes/r/nodes/n_x?view=timeline");
     expect(routeSwitched("r", "?version=2", "list", "n_x")).toBe("/routes/r/nodes/n_x?version=2&view=list");
   });

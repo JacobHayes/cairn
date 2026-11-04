@@ -1,5 +1,5 @@
 // A route page's reads (ARCHITECTURE, Web UI: reads), as keyed reads (data/keyed-read.ts): the
-// route's draft or version, kept current while shown (H6), and that graph derived once in the
+// route's version, kept current while shown (H6), and that graph derived once in the
 // derive worker as a journey in which nothing has happened and held there, like a journey's
 // document, under a slot of its own for each load. The views read their level, trace and
 // schedule from that derivation (canvas/hooks.ts). A refetch that fails keeps the good graph on screen and counts the canvas as behind on the
@@ -9,16 +9,17 @@ import type { Schema } from "@cairn/client";
 import type { DerivationKey } from "@cairn/wasm";
 
 import type { Deployment, Deriver, Host, Route } from "../data/host.ts";
+import { latestVersion } from "../routes/model.ts";
 import { beforeWork, DERIVE, HOST_READ, type ReadKey, type ReadSource } from "../data/keyed-read.ts";
 import { isRoute, routeOf } from "../data/reads.ts";
 import type { GraphNode } from "../detail/model.ts";
 
-/** The graph a route's page shows: its draft, or one published version. */
+/** The graph a route's page shows: one published version. */
 export interface Shown {
   route: Route;
   graph: Schema<"Graph">;
-  /** "draft", or the version's number. */
-  of: "draft" | number;
+  /** The version's number. */
+  of: number;
 }
 
 const NO_NODES: GraphNode[] = [];
@@ -28,30 +29,18 @@ export function nodesOf(shown: { graph: Schema<"Graph"> }): GraphNode[] {
   return shown.graph.nodes ?? NO_NODES;
 }
 
-/** What a route's read found: a graph to draw, or a route whose only draft was discarded and so has nothing to draw. */
-export type RouteFound = { empty: Route } | { shown: Shown };
-
-const revisionOf = (found: RouteFound): number => ("empty" in found ? found.empty.revision : found.shown.route.revision);
-
-/** Route `id`'s draft, or `version` (the latest when no draft is open). */
-export const ROUTE_GRAPH: ReadSource<{ host: Host; id: string; version: number | undefined }, RouteFound> = {
+/** Route `id`'s `version` (the latest when none is asked for). */
+export const ROUTE_GRAPH: ReadSource<{ host: Host; id: string; version: number | undefined }, Shown> = {
   policy: HOST_READ,
   read: async ({ host, id, version }) => {
     const route = await host.route(id);
-    const latest = Math.max(0, ...(route.versions ?? []));
-    if (route.draft != null && version === undefined) {
-      return { shown: { route, graph: route.draft.graph, of: "draft" } };
-    }
-    if (version === undefined && latest === 0) {
-      return { empty: route };
-    }
-    const number = version ?? latest;
-    return { shown: { route, graph: (await host.routeVersion(id, number)).graph, of: number } };
+    const number = version ?? latestVersion(route);
+    return { route, graph: (await host.routeVersion(id, number)).graph, of: number };
   },
   ticks: ({ id }) => ({
     watching: [`route:${id}`],
     about: (of) => isRoute(of, id),
-    holds: (found) => [{ of: routeOf(id), revision: revisionOf(found) }],
+    holds: (found) => [{ of: routeOf(id), revision: found.route.revision }],
     subject: routeOf(id),
     reportsLag: true,
   }),
@@ -67,7 +56,7 @@ interface DerivedArgs<S extends { graph: Schema<"Graph"> }> {
   deriver: Deriver;
   subject: S;
   deployment: Deployment;
-  /** What the projections of this graph are of: the same across the loads of one subject, so a draft edit keeps the last answers on screen until the new ones arrive. */
+  /** What the projections of this graph are of: the same across the loads of one subject, so a proposal edit keeps the last answers on screen until the new ones arrive. */
   reads: string;
 }
 
@@ -117,7 +106,7 @@ export const ROUTE_DERIVED = derivedSource<Shown>();
 
 /**
  * The key of a shown graph's derivation: the route and what it shows are what it is of; the
- * graph and the deployment are what it is derived from, so an edit to a draft derives it again
+ * graph and the deployment are what it is derived from, so an edit to a proposal derives it again
  * and keeps the last derivation on screen meanwhile.
  */
 export function routeDerivedKey(deriver: Deriver, shown: Shown | undefined, deployment: Deployment | undefined): ReadKey<DerivedArgs<Shown>> | undefined {

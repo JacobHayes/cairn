@@ -351,7 +351,7 @@ fn merge_refused(session: &mut Session<'_>, survivor: &IdentityKey, merged: &Ide
 }
 
 /// E6: an identity nothing refers to goes with its emails and every alias resolving to it. A
-/// journey, route draft, or route version naming it or one of its aliases keeps it: the
+/// journey or route version naming it or one of its aliases keeps it: the
 /// graphs loaded for the patch (any one is enough to refuse) are listed, and the commit
 /// rechecks that none refers to it.
 fn delete(session: &mut Session<'_>, identity: &IdentityKey) -> Vec<Write> {
@@ -393,7 +393,7 @@ fn delete(session: &mut Session<'_>, identity: &IdentityKey) -> Vec<Write> {
     writes
 }
 
-/// The journeys, and the routes with a draft or version, among the records loaded that name
+/// The journeys, and the route versions, among the records loaded that name
 /// any of `identities`, leaving out journey `except` when given.
 fn referring_graphs(
     session: &Session<'_>,
@@ -407,13 +407,6 @@ fn referring_graphs(
         .journeys
         .keys()
         .map(|id| GraphId::Journey(id.clone()))
-        .chain(
-            candidate
-                .routes
-                .iter()
-                .filter(|(_, route)| route.draft.is_some())
-                .map(|(id, _)| GraphId::RouteDraft(id.clone())),
-        )
         .chain(
             candidate
                 .versions
@@ -432,7 +425,7 @@ fn referring_graphs(
                 .journeys
                 .get(journey)
                 .map(cairn_schema::Journey::identity_references),
-            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. } => candidate
+            GraphId::RouteVersion { .. } => candidate
                 .graph(&id)
                 .map(cairn_schema::Graph::identity_references),
         };
@@ -444,9 +437,7 @@ fn referring_graphs(
         }
         let subject = match id {
             GraphId::Journey(journey) => Subject::Journey(journey),
-            GraphId::RouteDraft(route) | GraphId::RouteVersion { route, .. } => {
-                Subject::Route(route)
-            }
+            GraphId::RouteVersion { route, .. } => Subject::Route(route),
         };
         if !found.contains(&subject) {
             found.push(subject);

@@ -181,7 +181,7 @@ fn domain_of(arguments: &Value) -> Domain {
 fn place(domain: &Domain, target: &Target) -> &'static str {
     match (domain, target) {
         (Domain::Journey(journey), Target::Journey(of)) if journey == of => "this journey",
-        (Domain::Route(route), Target::RouteDraft(of)) if route == of => "this route",
+        (Domain::Route(route), Target::Route(of)) if route == of => "this route",
         (Domain::Journey(_), _) => "a journey",
         (Domain::Route(_), _) => "a route",
         (Domain::Deployment, _) => "the deployment's people and roles",

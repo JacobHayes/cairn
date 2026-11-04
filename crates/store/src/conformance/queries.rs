@@ -478,20 +478,19 @@ async fn index_fixture(store: &dyn Store) {
     applied(store, create_route("p_vendor", "vendor").commit()).await;
     applied(
         store,
-        build::publish(
-            route_patch("p_v1", "vendor", 1).event(
+        build::publish(route_patch("p_v1", "vendor", 1), "vendor", 1, 1)
+            .event(
                 EventType::NodeAdded,
                 Subject::Node(node_key("n_root")),
                 vec![put_in(
-                    &GraphId::RouteDraft(id("vendor")),
+                    &GraphId::RouteVersion {
+                        route: id("vendor"),
+                        version: build::version(1),
+                    },
                     GraphRecord::Node(action("n_root", "root", None)),
                 )],
-            ),
-            "vendor",
-            1,
-            1,
-        )
-        .commit(),
+            )
+            .commit(),
     )
     .await;
     applied(

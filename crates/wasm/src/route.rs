@@ -1,4 +1,4 @@
-//! A route's graph on the canvas: a route draft or a published version is a graph with no
+//! A route's graph on the canvas: a route version, or a proposal's graph after, is a graph with no
 //! state, so it is derived once as a journey that starts on day 0 and in which nothing has
 //! happened ([`RouteDerivation`]), and every projection runs on that one derivation as on a
 //! journey's: its canvas level (C2), its trace (C7) and its schedule (C13). The rules for what

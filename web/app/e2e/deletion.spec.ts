@@ -6,7 +6,7 @@
 import { checkpoint } from "./invariants.ts";
 import { expect, test } from "./test.ts";
 
-import { journeyName, openRoute, setStatus, startJourney } from "./around.ts";
+import { journeyName, openRoute, publishProposal, setStatus, startJourney } from "./around.ts";
 import { newRoute, routeName } from "./authoring.ts";
 import { open } from "./shell.ts";
 
@@ -56,6 +56,8 @@ test("A19, C17: a route nothing uses is deleted from its menu, and one a journey
   await expect(page.getByTestId("menu-delete-route")).toHaveCount(0);
   await page.keyboard.press("Escape");
   const id = await newRoute(page, routeName("Unused"));
+  // A route exists once its proposal is published.
+  await publishProposal(page);
   await page.getByTestId("route-menu").click();
   await page.getByTestId("menu-delete-route").click();
   await page.getByTestId("delete-route-confirmed").click();

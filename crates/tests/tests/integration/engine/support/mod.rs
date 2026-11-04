@@ -75,7 +75,6 @@ fn published(mut records: Records, file: &RouteFile, graph: cairn_schema::Graph)
             },
             revision: cairn_schema::Revision::NONE.next(),
             versions: [version].into(),
-            draft: None,
         },
     );
     records.versions.insert(
@@ -455,3 +454,15 @@ pub fn derive_inputs_of(records: &Records) -> cairn_schema::DeriveInputs {
 }
 
 pub use crate::fixtures::{fixtures_root, scenario};
+
+/// The graph of `route`'s latest published version.
+pub fn latest_graph(records: &Records, route: &str) -> cairn_schema::Graph {
+    let route: cairn_schema::RouteId = route.parse().unwrap();
+    let held = &records.routes[&route];
+    let version = *held
+        .versions
+        .iter()
+        .next_back()
+        .expect("a published version");
+    records.versions[&Lineage { route, version }].graph.clone()
+}

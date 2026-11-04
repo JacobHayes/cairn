@@ -81,8 +81,6 @@ pub enum ViolationCode {
     TargetExists,
     TargetMissing,
     DeletedId,
-    DraftExists,
-    NoDraft,
     RouteInUse,
     // Inserting a route (B13).
     InsertionInvalid,

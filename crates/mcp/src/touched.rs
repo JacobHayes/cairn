@@ -99,14 +99,17 @@ mod tests {
     #[test]
     fn the_same_key_in_two_graphs_stays_distinct_and_keys_group_by_kind() {
         let journey: GraphId = GraphId::Journey("j_a".parse().unwrap());
-        let draft = GraphId::RouteDraft("r-a".parse().unwrap());
+        let version = GraphId::RouteVersion {
+            route: "r-a".parse().unwrap(),
+            version: cairn_schema::VersionNumber::FIRST,
+        };
         let node = || -> cairn_schema::NodeKey { "n_x".parse().unwrap() };
         let other = || -> cairn_schema::NodeKey { "n_y".parse().unwrap() };
         let set: TouchedSet = [
             in_graph(journey.clone(), GraphKey::NodeState(node())),
             in_graph(journey.clone(), GraphKey::NodeState(other())),
             in_graph(journey, GraphKey::Answer(node())),
-            in_graph(draft, GraphKey::NodeState(node())),
+            in_graph(version, GraphKey::NodeState(node())),
         ]
         .into_iter()
         .collect();
@@ -115,7 +118,7 @@ mod tests {
             grouped,
             serde_json::json!({
                 "journey j_a": { "node_state": ["n_x", "n_y"], "answer": ["n_x"] },
-                "route_draft r-a": { "node_state": ["n_x"] },
+                "route_version r-a/1": { "node_state": ["n_x"] },
             })
         );
     }

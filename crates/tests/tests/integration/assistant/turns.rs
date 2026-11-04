@@ -396,7 +396,7 @@ async fn a_write_applied_before_is_reported_as_already_applied() {
 async fn a_missing_route_keeps_no_conversation_and_a_discard_is_reported_as_one() {
     let world = World::new().await;
     world.script([Step::say("There is nothing here yet.")]);
-    let target = Target::RouteDraft("nowhere".parse().unwrap());
+    let target = Target::Route("nowhere".parse().unwrap());
     let turn = world.turn(&user("u_author"), &target, "Hello?").await;
     assert_eq!(
         world.store.conversation(&turn.conversation).await.unwrap(),

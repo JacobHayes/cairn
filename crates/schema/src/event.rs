@@ -17,7 +17,7 @@ use crate::id::{
     RouteId, UserId,
 };
 use crate::number::Revision;
-use crate::patch::{DraftSource, Mutation, Patch, PatchTarget};
+use crate::patch::{Mutation, Patch, PatchTarget};
 use crate::record::{GraphKey, RecordKey, Write};
 use crate::text::Markdown;
 use crate::touched::TouchedSet;
@@ -40,10 +40,15 @@ pub enum EventType {
     RouteEdited,
     RouteRetired,
     RouteUnretired,
+    /// History only: the log keeps what a route's draft did before routes were their
+    /// versions alone; nothing writes it now.
     DraftOpened,
+    /// History only, as [`EventType::DraftOpened`].
     RouteVersionImported,
     SavedAsRoute,
+    /// History only, as [`EventType::DraftOpened`].
     DraftDiscarded,
+    /// History only, as [`EventType::DraftOpened`].
     RoutePublished,
     RouteDeleted,
     NodeAdded,
@@ -259,17 +264,7 @@ impl Mutation {
             Mutation::EditRoute { .. } => EventType::RouteEdited,
             Mutation::SetRouteRetired { retired: true } => EventType::RouteRetired,
             Mutation::SetRouteRetired { retired: false } => EventType::RouteUnretired,
-            Mutation::OpenDraft {
-                source: DraftSource::Edit,
-            } => EventType::DraftOpened,
-            Mutation::OpenDraft {
-                source: DraftSource::Import,
-            } => EventType::RouteVersionImported,
-            Mutation::OpenDraft {
-                source: DraftSource::SaveAsRoute { .. },
-            } => EventType::SavedAsRoute,
-            Mutation::DiscardDraft {} => EventType::DraftDiscarded,
-            Mutation::PublishDraft {} => EventType::RoutePublished,
+            Mutation::SaveAsRoute { .. } => EventType::SavedAsRoute,
             Mutation::CreateIdentity { .. } => EventType::IdentityCreated,
             Mutation::EditIdentity { .. } => EventType::IdentityEdited,
             Mutation::MergeIdentities { .. } => EventType::IdentitiesMerged,

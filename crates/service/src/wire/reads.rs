@@ -87,10 +87,9 @@ pub struct RouteSummary {
     /// Its revision.
     pub revision: Revision,
     /// Its latest published version.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub latest_version: Option<VersionNumber>,
-    /// Whether it has an open draft.
-    pub draft_open: bool,
+    pub latest_version: VersionNumber,
+    /// How many open proposals it has.
+    pub open_proposals: u32,
 }
 
 impl From<cairn_store::Page<crate::RouteSummary, RouteId>> for RoutePage {
@@ -108,13 +107,13 @@ impl From<crate::RouteSummary> for RouteSummary {
             header,
             revision,
             latest_version,
-            draft_open,
+            open_proposals,
         } = summary;
         Self {
             header,
             revision,
             latest_version,
-            draft_open,
+            open_proposals,
         }
     }
 }
@@ -309,21 +308,19 @@ impl From<cairn_store::Page<cairn_store::JourneyMatches, JourneyId>> for SearchP
 }
 
 // PRD: E6.
-/// Where a route refers to an identity: its draft, and the published versions.
+/// Where a route refers to an identity: the published versions that do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RouteReference {
     /// The route's fields.
     pub header: RouteHeader,
-    /// Whether its draft refers to the identity.
-    pub draft: bool,
     /// The published versions that refer to it, ascending.
     pub versions: Vec<VersionNumber>,
 }
 
 // PRD: E6.
 /// Everything that refers to an identity, directly or through an alias: every journey,
-/// whatever its status, and every route whose draft or published versions do. Authoritative:
+/// whatever its status, and every route whose published versions do. Authoritative:
 /// an identity with neither can be deleted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -343,7 +340,6 @@ impl From<crate::IdentityReferences> for IdentityReferences {
                 .into_iter()
                 .map(|route| RouteReference {
                     header: route.header,
-                    draft: route.draft,
                     versions: route.versions,
                 })
                 .collect(),

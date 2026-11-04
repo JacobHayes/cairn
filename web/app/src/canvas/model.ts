@@ -89,7 +89,7 @@ export interface Card {
   /** C9: the search or filters match this node itself, not only something it holds. */
   matched: boolean;
   journey: CardState | undefined;
-  /** A route draft's marks; none on a journey. */
+  /** A route's marks; none on a journey. */
   route?: RouteMarks | undefined;
 }
 

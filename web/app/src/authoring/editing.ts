@@ -2,10 +2,13 @@
 // as typed, the revision its author opened it at (H5), and the value as it opened, so what is
 // unsent is what differs from it. Publish waits for it (unsaved.ts).
 
+import type { Basis } from "./target.ts";
+
 /** A value being edited, kept across reloads. */
 export interface Editing<T> {
   value: T;
-  base: number;
+  /** What its author saw when they opened it. */
+  base: Basis;
   /** The value as it opened. */
   opened: T;
 }

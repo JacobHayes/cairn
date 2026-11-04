@@ -189,9 +189,9 @@ INSERT INTO "proposals" VALUES ('pr_add', 'journey', 'j_one', 1, 'open', 'Add a 
             "a closing edit on a group with its own rule rewrites the rule"
         );
         assert_eq!(
-            delta(67)[0]["put"]["graph"]["record"]["node_field"]["value"],
-            merged,
-            "a graph copied whole carries its groups' rules to the copy"
+            delta(67),
+            serde_json::json!([]),
+            "an edit of a draft leaves the log with the draft"
         );
         assert_eq!(
             delta(69)[0]["put"]["graph"]["record"]["node_field"]["value"],

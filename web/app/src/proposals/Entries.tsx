@@ -9,7 +9,7 @@ import { useNavigate } from "react-router";
 import { proposalAddress } from "../address.ts";
 import { breakdownMutations, PieceRows, type Piece } from "../authoring/StructureEditors.tsx";
 import { slugOf } from "../authoring/keys.ts";
-import { journeyAuthored } from "../authoring/target.ts";
+import { basisOf, journeyAuthored } from "../authoring/target.ts";
 import { authorCommand } from "../authoring/write.ts";
 import type { Mutation } from "../authoring/graph.ts";
 import type { Command } from "../data/edit-command.ts";
@@ -49,7 +49,7 @@ export function Problem({ write, onRebase }: { write: Pick<Write, "rejection" | 
   return write.rejection === undefined ? <WriteStatus view={write.status} /> : <RejectionView rejection={write.rejection} onRebase={onRebase} />;
 }
 
-/** B8: the journey's structure saved as a draft of a new route, or of an existing one by its id. */
+/** B8: the journey's structure saved as the content of a new route, or as the next version of an existing one by its id. */
 function SaveAsRoute({ ready }: { ready: Ready }) {
   const { header } = ready.journey;
   const { host } = useSession();
@@ -60,10 +60,10 @@ function SaveAsRoute({ ready }: { ready: Ready }) {
   const propose = async () => {
     const id = route.trim();
     setLooking(true);
-    // A route that is not there yet is created with its draft, from nothing (revision 0); one that is has its draft opened from its revision.
+    // A route that is not there yet is created by the proposal, from nothing (revision 0); one that is has its next version proposed from its revision.
     // A route that cannot be read is taken as new: the server refuses a create over one that exists.
     const existing = await host.route(id).catch(() => undefined);
-    const mutations: Mutation[] = [...(existing === undefined ? [{ op: "create_route" as const, name: name.trim() }] : []), { op: "open_draft", source: { save_as_route: { journey: header.id } } }];
+    const mutations: Mutation[] = [...(existing === undefined ? [{ op: "create_route" as const, name: name.trim() }] : []), { op: "save_as_route", journey: header.id }];
     const patch = { id: newPatchId(), target: { route: id }, base_revision: existing?.revision ?? 0, mutations };
     setLooking(false);
     start({ route: id }, (proposal) => ({ kind: "patch", patch, proposal }));
@@ -107,7 +107,7 @@ export function BreakDown({ ready, node, onCancel }: { ready: Ready; node: { key
     const authored = journeyAuthored(ready);
     const mutations = breakdownMutations(authored, node.key, filled);
     const patch = newPatchId();
-    start(authored.target, (id) => authorCommand(authored, mutations, authored.revision, patch, { id, title: `Break down ${node.title}` }));
+    start(authored.target, (id) => authorCommand(authored, mutations, basisOf(authored), patch, { id, title: `Break down ${node.title}` }));
   };
   return (
     <div className="stack" data-testid="break-down-form" data-node={node.key}>

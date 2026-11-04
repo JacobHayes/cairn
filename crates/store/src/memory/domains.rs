@@ -3,19 +3,19 @@
 //!
 //! A put stores a record's after-state at its address. A removal removes every record its
 //! address covers: a whole node takes everything on it (its fields, edges at either end,
-//! participations, resources, state, and the notes on it), a draft takes its
-//! graph, a journey's or route's domain takes its fields, graphs (a route's draft and every
-//! version), and proposals (A19). A copy puts every record of one graph into another. Published
-//! versions are written once, by the copy that publishes them, and the deployment is never
-//! removed (A11).
+//! participations, resources, state, and the notes on it), a journey's or route's domain
+//! takes its fields, graphs (every version of a route), and proposals (A19). A copy puts every
+//! record of one graph into another. A published version is written only in the commit that
+//! publishes it (its record, then a copy of the version before and the changes on it), and the
+//! deployment is never removed (A11).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
     AnswerValue, BoundedSet, DeletedId, Deployment, Domain, Graph, GraphId, GraphKey, GraphRecord,
     Journey, JourneyHeader, JourneyId, JourneyState, Markdown, Node, NodeKey, Proposal, ProposalId,
-    Record, RecordKey, Resource, RetiredKey, Revision, Route, RouteDraft, RouteHeader, RouteId,
-    RouteVersion, Timestamp, VersionNumber, Write, refs::KeyRefs,
+    Record, RecordKey, Resource, RetiredKey, Revision, Route, RouteHeader, RouteId, RouteVersion,
+    Timestamp, VersionNumber, Write, refs::KeyRefs,
 };
 
 use crate::commit::StoreError;
@@ -26,14 +26,14 @@ pub(crate) struct Domains {
     pub deployment: Deployment,
     pub journeys: BTreeMap<JourneyId, (JourneyHeader, Revision)>,
     pub routes: BTreeMap<RouteId, (RouteHeader, Revision)>,
-    /// Open drafts and the version each extends.
-    pub drafts: BTreeMap<RouteId, Option<VersionNumber>>,
     /// Published versions and when.
     pub versions: BTreeMap<(RouteId, VersionNumber), Timestamp>,
     pub graphs: BTreeMap<GraphId, Graph>,
     /// The ids of hard-deleted journeys and routes (A19).
     pub deleted: BTreeMap<DeletedId, Timestamp>,
     pub proposals: BTreeMap<ProposalId, Proposal>,
+    /// The versions the commit being applied publishes: the only ones it may write into.
+    pub publishing: BTreeSet<(RouteId, VersionNumber)>,
 }
 
 fn malformed<T>(reason: String) -> Result<T, StoreError> {
@@ -51,7 +51,7 @@ impl Domains {
         })
     }
 
-    /// A route with its draft, as loaded.
+    /// A route, as loaded.
     pub fn route(&self, id: &RouteId) -> Option<Route> {
         let (header, revision) = self.routes.get(id)?;
         let versions = self
@@ -60,15 +60,10 @@ impl Domains {
             .filter(|(route, _)| route == id)
             .map(|(_, version)| *version)
             .collect();
-        let draft = self.drafts.get(id).map(|extends| RouteDraft {
-            extends: *extends,
-            graph: self.graph(&GraphId::RouteDraft(id.clone())),
-        });
         Some(Route {
             header: header.clone(),
             revision: *revision,
             versions,
-            draft,
         })
     }
 
@@ -180,9 +175,7 @@ impl Domains {
     fn put(&mut self, record: &Record) -> Result<(), StoreError> {
         match record {
             Record::Graph { graph, record } => {
-                if matches!(graph, GraphId::RouteVersion { .. }) {
-                    return malformed(format!("{graph:?} is published and never written again"));
-                }
+                self.writable(graph)?;
                 put_graph_record(self.graphs.entry(graph.clone()).or_default(), record)?;
             }
             Record::JourneyHeader(header) => {
@@ -199,9 +192,6 @@ impl Domains {
                     (header.clone(), revision.unwrap_or_default()),
                 );
             }
-            Record::RouteDraft { route, extends } => {
-                self.drafts.insert(route.clone(), *extends);
-            }
             Record::RouteVersion {
                 route,
                 version,
@@ -214,6 +204,7 @@ impl Domains {
                 {
                     return malformed(format!("{route} version {version} is already published"));
                 }
+                self.publishing.insert((route.clone(), *version));
             }
             Record::Deleted { id, deleted_at } => {
                 self.deleted.insert(id.clone(), *deleted_at);
@@ -246,26 +237,19 @@ impl Domains {
             }
             RecordKey::Domain(domain @ Domain::Route(route)) => {
                 self.routes.remove(route);
-                self.drafts.remove(route);
                 self.versions.retain(|(owner, _), _| owner != route);
                 self.graphs.retain(|graph, _| graph.domain() != *domain);
                 self.proposals
                     .retain(|_, proposal| proposal.destination != *domain);
             }
-            RecordKey::Graph(graph @ (GraphId::Journey(_) | GraphId::RouteDraft(_))) => {
+            RecordKey::Graph(graph @ GraphId::Journey(_)) => {
                 self.graphs.remove(graph);
             }
             RecordKey::InGraph { graph, key } => {
-                if matches!(graph, GraphId::RouteVersion { .. }) {
-                    return malformed(format!("{graph:?} is published and never written again"));
-                }
+                self.writable(graph)?;
                 if let Some(content) = self.graphs.get_mut(graph) {
                     remove_graph_key(content, key)?;
                 }
-            }
-            RecordKey::RouteDraft(route) => {
-                self.drafts.remove(route);
-                self.graphs.remove(&GraphId::RouteDraft(route.clone()));
             }
             RecordKey::Identity(identity) => {
                 self.deployment.identities.remove(identity);
@@ -288,9 +272,22 @@ impl Domains {
         Ok(())
     }
 
+    /// A version is written only in the commit that publishes it.
+    fn writable(&self, graph: &GraphId) -> Result<(), StoreError> {
+        match graph {
+            GraphId::RouteVersion { route, version }
+                if !self.publishing.contains(&(route.clone(), *version)) =>
+            {
+                malformed(format!("{graph:?} is published and never written again"))
+            }
+            GraphId::RouteVersion { .. } | GraphId::Journey(_) => Ok(()),
+        }
+    }
+
     fn copy(&mut self, from: &GraphId, to: &GraphId) -> Result<(), StoreError> {
+        self.writable(to)?;
         if matches!(to, GraphId::RouteVersion { .. }) && self.graphs.contains_key(to) {
-            return malformed(format!("{to:?} is published and never written again"));
+            return malformed(format!("{to:?} is copied into once, before its changes"));
         }
         let source = self.graph(from);
         let target = self.graphs.entry(to.clone()).or_default();
@@ -708,30 +705,32 @@ mod tests {
     }
 
     #[test]
-    fn a_published_version_is_written_once() {
+    fn a_version_is_written_only_in_the_commit_that_publishes_it() {
         let mut domains = Domains::default();
         let route: RouteId = id("vendor");
-        let copy = Write::CopyGraph {
-            from: GraphId::RouteDraft(route.clone()),
-            to: GraphId::RouteVersion {
-                route: route.clone(),
-                version: build::version(1),
-            },
+        let graph = GraphId::RouteVersion {
+            route: route.clone(),
+            version: build::version(1),
         };
-        domains.apply(&copy).unwrap();
+        let owner = build::put_in(&graph, GraphRecord::DefaultOwner(id("r_owner")));
         assert!(matches!(
-            domains.apply(&copy),
+            domains.apply(&owner),
             Err(StoreError::Malformed(_))
         ));
-        let rewrite = build::put_in(
-            &GraphId::RouteVersion {
-                route,
-                version: build::version(1),
-            },
-            GraphRecord::DefaultOwner(id("r_owner")),
-        );
+        let publish = Write::Put(Record::RouteVersion {
+            route,
+            version: build::version(1),
+            published_at: build::at(1),
+        });
+        domains.apply(&publish).unwrap();
+        domains.apply(&owner).unwrap();
+        domains.publishing.clear();
         assert!(matches!(
-            domains.apply(&rewrite),
+            domains.apply(&owner),
+            Err(StoreError::Malformed(_))
+        ));
+        assert!(matches!(
+            domains.apply(&publish),
             Err(StoreError::Malformed(_))
         ));
     }

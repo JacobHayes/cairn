@@ -2,7 +2,7 @@
 // scripted model. A direct change is applied and reported as Cairn's receipt, and a breakdown
 // asked for comes back as a proposal that opens in proposal review and applies (I5's two paths,
 // I7: applying is the user's click); the conversation is the user's per target, read back
-// after a reload, on a route's draft too. The test is tagged @server:
+// after a reload, on a route too. The test is tagged @server:
 // the demo's scripted model is one for the whole server, so it runs one at a time with the
 // other tests that write to it. The conversation's own rules are vitest's.
 import type { Page } from "@playwright/test";
@@ -73,7 +73,7 @@ test("I5, I7: a direct change reported as a receipt, and a breakdown proposed, r
   // Back on the journey, the panel is still open, with both turns' writes.
   await expect(page.getByTestId("assistant-panel").getByTestId("assistant-report")).toHaveCount(2);
 
-  // The conversation is kept per target: read back after a reload, and a route's draft has its own.
+  // The conversation is kept per target: read back after a reload, and a route has its own.
   // Only a person brings the assistant forward: the tab they left is the one a reload or a phone's width keeps.
   const inspector = page.getByTestId("tab-inspector");
   await inspector.click();

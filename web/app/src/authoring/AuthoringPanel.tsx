@@ -1,7 +1,7 @@
 // One node's structure, everything an author changes by hand (A12's by-hand path): its fields
 // (NodeForm), where it sits, what it requires, who takes part by role, its resources, its
 // breakdown, in a journey its departures from the route (B4), and its removal with the
-// cascade (A18). The same panel serves a route's draft and a journey's edit mode.
+// cascade (A18). The same panel serves a route's proposal and a journey's edit mode.
 import "./authoring.css";
 
 import { Section } from "../detail/parts.tsx";

@@ -1,6 +1,6 @@
 //! Local writes over a domain document (ARCHITECTURE, Web UI: previews; Write path): a draft
 //! patch applied to the browser's in-memory journey with the engine's `apply`, a draft patch
-//! applied to a route the browser holds (its draft has no state, so there is nothing to
+//! applied to a route the browser holds (its version has no state, so there is nothing to
 //! derive), and a proposal previewed (C14).
 //! Nothing here commits: committed state always comes from the server. Each mirrors what the
 //! server's service does with the same records, so its answer is the server's byte for byte.
@@ -88,16 +88,17 @@ pub struct PreviewAnswer {
     pub after: Option<cairn_schema::DestinationAfter>,
 }
 
-/// A draft patch to apply locally to a route (A11, A12: authoring a route's draft by hand),
-/// with what it reads and the clock and actor its events would carry.
+/// A patch to apply locally to a route (A11, A12), with what it reads and the clock and
+/// actor its events would carry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteApplyRequest {
-    /// The route as `GET /api/routes/{id}` answers it, with its draft; none for a patch that
-    /// creates the route (base revision 0).
+    /// The route as `GET /api/routes/{id}` answers it; none for a patch that creates the route
+    /// (base revision 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<Route>,
-    /// The published versions the patch reads (the latest, for a patch opening a draft from it).
+    /// The published versions the patch reads: the route's latest, for a patch that edits its
+    /// structure.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<RouteVersion>,
     /// The deployment context (E6): identities a participation names.
@@ -112,15 +113,15 @@ pub struct RouteApplyRequest {
     pub actor: Actor,
 }
 
-/// A17 locally on a route: `request`'s patch applied to the route it holds (or to none, for
-/// a patch that creates it), answered with the route as the patch leaves it. A route has no
-/// state, so a route patch causes no consequences (D7).
+/// A17 locally on a route: whether `request`'s patch applies to the route it holds (or to
+/// none, for a patch that creates it). A route has no state, so a route patch causes no
+/// consequences (D7).
 ///
 /// # Errors
 ///
 /// [`HostError::Rejected`] with the engine's rejection; [`HostError::Missing`] when the patch
 /// targets another domain than the route held.
-pub fn apply_route_locally(request: &RouteApplyRequest) -> Result<Route, HostError> {
+pub fn apply_route_locally(request: &RouteApplyRequest) -> Result<(), HostError> {
     let PatchTarget::Route(id) = &request.patch.target else {
         return Err(HostError::Missing {
             message: "a route apply takes a patch to a route".to_owned(),
@@ -149,12 +150,9 @@ pub fn apply_route_locally(request: &RouteApplyRequest) -> Result<Route, HostErr
         actor: request.actor.clone(),
         note: None,
     };
-    let applied = cairn_engine::apply(&records, &request.patch, &inputs)
-        .map_err(|rejection| HostError::Rejected { rejection })?;
-    match applied.records().routes.get(id) {
-        Some(route) => Ok(route.clone()),
-        None => unreachable!("an accepted route patch leaves its route"),
-    }
+    cairn_engine::apply(&records, &request.patch, &inputs)
+        .map(|_| ())
+        .map_err(|rejection| HostError::Rejected { rejection })
 }
 
 /// The published versions a patch reads, and the routes they belong to when it inserts from
@@ -320,16 +318,16 @@ pub fn apply(document: &str, request: &str) -> Result<String, String> {
     Ok(json(&apply_locally(&document, &request)?))
 }
 
-/// Applies a draft patch to a route without committing it: `request` is the JSON of a
-/// [`RouteApplyRequest`]; the answer is the JSON of the route as the patch leaves it.
+/// Applies a patch to a route without committing it: `request` is the JSON of a
+/// [`RouteApplyRequest`]; there is no answer but the acceptance.
 ///
 /// # Errors
 ///
 /// The JSON of a [`HostError`]: unreadable input, the rejection, or a patch to another domain.
 #[wasm_bindgen(js_name = applyRoute)]
-pub fn apply_route(request: &str) -> Result<String, String> {
+pub fn apply_route(request: &str) -> Result<(), String> {
     let request: RouteApplyRequest = read("route apply request", request)?;
-    Ok(json(&apply_route_locally(&request)?))
+    Ok(apply_route_locally(&request)?)
 }
 
 /// Previews a proposal against `document`'s journey: `request` is the JSON of a

@@ -22,5 +22,5 @@ but on the journey itself.
    structure and what would be first to do, and ask the person to apply it.
 5. **Afterwards.** Once applied, `get_snapshot` and `list_nodes` show the journey as it now stands. If the
    person wants to reuse the structure, `apply_patch` to `{"route": "<new slug>"}` at `base_revision` 0 with `proposal` and the
-   mutations `create_route` (the name), then `open_draft` with `source` `{"save_as_route":
-   {"journey": "<journey>"}}`, and nothing else, drafts a new route from it.
+   mutations `create_route` (the name), then `save_as_route` with the `journey`, and nothing
+   else, drafts a new route from it.

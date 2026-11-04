@@ -67,24 +67,15 @@ impl Loaded {
             PatchTarget::Journey(id) => after.journeys.get(id).is_some_and(|journey| {
                 compares_identities(&journey.graph) || !journey.identity_mentions().is_empty()
             }),
-            // A route draft that names an identity (an assignment) was validated against the
-            // deployment as loaded: a delete committed in between must make it stale.
-            PatchTarget::Route(id) => {
-                let names = |graph: &cairn_schema::Graph| {
-                    !graph.identity_mentions().is_empty()
-                        || !graph.condition_identity_mentions().is_empty()
-                };
-                after
-                    .routes
-                    .get(id)
-                    .and_then(|route| route.draft.as_ref())
-                    .is_some_and(|draft| names(&draft.graph))
-                    // A draft published in the same patch is no longer a draft.
-                    || after
-                        .versions
-                        .iter()
-                        .any(|(lineage, version)| lineage.route == *id && names(&version.graph))
-            }
+            // A route version this patch publishes that names an identity (an assignment)
+            // was validated against the deployment as loaded: a delete committed in between
+            // must make it stale.
+            PatchTarget::Route(id) => after.versions.iter().any(|(lineage, version)| {
+                lineage.route == *id
+                    && !self.records.versions.contains_key(lineage)
+                    && (!version.graph.identity_mentions().is_empty()
+                        || !version.graph.condition_identity_mentions().is_empty())
+            }),
             PatchTarget::Deployment | PatchTarget::Proposal { .. } => false,
         };
         let expected = patch
@@ -339,8 +330,8 @@ async fn load_destination_if_saved(
     Ok(())
 }
 
-/// The graph a proposal's destination holds now (saving a proposal folds its draft against it): a journey's, or a route's draft and its latest
-/// published version (the one a new draft opens from).
+/// The graph a proposal's destination holds now (saving a proposal folds its draft against it): a
+/// journey's, or a route's latest published version (the one the next starts from).
 async fn load_destination(
     store: &dyn Store,
     records: &mut Records,
@@ -399,11 +390,19 @@ async fn load_deleted(
         .map(|(deleted, _)| deleted.domain())
         .collect();
     for (deleted, _) in hard_deletes {
-        let graph = match deleted {
-            DeletedId::Journey(id) => GraphId::Journey(id.clone()),
-            DeletedId::Route(id) => GraphId::RouteDraft(id.clone()),
-        };
-        load_graph(store, records, &graph).await?;
+        match deleted {
+            DeletedId::Journey(id) => {
+                load_graph(store, records, &GraphId::Journey(id.clone())).await?;
+            }
+            DeletedId::Route(id) => {
+                if !records.routes.contains_key(id)
+                    && let Some(Document::Route(route)) =
+                        store.load(&LoadTarget::Route(id.clone())).await?
+                {
+                    records.routes.insert(id.clone(), route);
+                }
+            }
+        }
     }
     for (deleted, _) in hard_deletes {
         let DeletedId::Route(route) = deleted else {
@@ -472,7 +471,7 @@ async fn load_referencing(
             .iter()
             .filter_map(|graph| match graph {
                 GraphId::Journey(id) => Some(id),
-                GraphId::RouteDraft(_) | GraphId::RouteVersion { .. } => None,
+                GraphId::RouteVersion { .. } => None,
             })
             .chain(named.keys());
         for id in journeys {
@@ -538,7 +537,8 @@ fn applied_proposals(patch: &Patch) -> Vec<(&ProposalId, Revision)> {
 }
 
 /// The mutations the patch runs, in order: each proposal it applies stands for the mutations
-/// it was drafted with (the resolutions of its items read no version and merge nothing).
+/// it was drafted with (the resolutions of its items merge nothing, and the version they read
+/// is the route's latest, which `versions_read` loads).
 fn effective_mutations<'a>(records: &'a Records, patch: &'a Patch) -> Vec<&'a Mutation> {
     let mut found = Vec::new();
     for mutation in patch.mutations.as_slice() {
@@ -556,7 +556,7 @@ fn effective_mutations<'a>(records: &'a Records, patch: &'a Patch) -> Vec<&'a Mu
 }
 
 /// B8: what drafting a save as route reads: the deployment, the journey, and the route it
-/// saves to with its latest version, which a draft opened on it reads.
+/// saves to with its latest version, which the proposal's changes are planned against.
 pub(crate) async fn drafting(
     store: &dyn Store,
     id: &JourneyId,
@@ -585,13 +585,26 @@ async fn journey(
     })
 }
 
-/// The published versions `mutations` read, in order: a journey created from one (B1), and
-/// for a draft opened, discarded or published (A11, A13, B8) the route's latest
-/// version and the one its draft extends (an edit copies it, an import or a saved journey
-/// carries its retired keys, and a publish retires what the draft left out of it). A version
-/// that does not exist is simply not loaded, and the engine rejects the mutation naming it.
+/// The published versions `mutations` read, in order: a journey created from one (B1), a route
+/// inserted (B13), and for a change to a route's graph (A11) the route's latest version, which
+/// the next one starts as a copy of. A proposal applied to a route reads that version too,
+/// whatever it was drafted with: its items' choices resolve against it (B8: an excluded node
+/// the route holds is removed). A version that does not exist is simply not loaded, and the
+/// engine rejects the mutation naming it.
 fn versions_read(records: &Records, patch: &Patch, mutations: &[&Mutation]) -> BTreeSet<Lineage> {
     let mut read = BTreeSet::new();
+    if let PatchTarget::Route(id) = &patch.target
+        && !applied_proposals(patch).is_empty()
+        && let Some(latest) = records
+            .routes
+            .get(id)
+            .and_then(|route| route.versions.iter().next_back())
+    {
+        read.insert(Lineage {
+            route: id.clone(),
+            version: *latest,
+        });
+    }
     for mutation in mutations {
         match (mutation, &patch.target) {
             (
@@ -605,8 +618,9 @@ fn versions_read(records: &Records, patch: &Patch, mutations: &[&Mutation]) -> B
             (Mutation::InsertRoute { route, .. }, _) => {
                 read.insert(route.clone());
             }
-            (Mutation::DiscardDraft {}, PatchTarget::Route(id)) => {
-                // C14: a proposal that discards the draft leaves the route's latest version on show.
+            (change, PatchTarget::Route(id)) if change.edits_graph() => {
+                // A11: a change to a route's graph publishes the next version, which starts
+                // as a copy of the latest.
                 if let Some(latest) = records
                     .routes
                     .get(id)
@@ -615,19 +629,6 @@ fn versions_read(records: &Records, patch: &Patch, mutations: &[&Mutation]) -> B
                     read.insert(Lineage {
                         route: id.clone(),
                         version: *latest,
-                    });
-                }
-            }
-            (Mutation::OpenDraft { .. } | Mutation::PublishDraft {}, PatchTarget::Route(id)) => {
-                let route = records.routes.get(id);
-                let latest = route.and_then(|route| route.versions.iter().next_back());
-                let extends = route
-                    .and_then(|route| route.draft.as_ref())
-                    .and_then(|draft| draft.extends);
-                for version in latest.copied().into_iter().chain(extends) {
-                    read.insert(Lineage {
-                        route: id.clone(),
-                        version,
                     });
                 }
             }
@@ -754,7 +755,6 @@ fn deletes(deployment: &Deployment, mutations: &[&Mutation]) -> Vec<Deletion> {
 fn is_loaded(records: &Records, graph: &GraphId) -> bool {
     match graph {
         GraphId::Journey(id) => records.journeys.contains_key(id),
-        GraphId::RouteDraft(id) => records.routes.contains_key(id),
         GraphId::RouteVersion { route, version } => records.versions.contains_key(&Lineage {
             route: route.clone(),
             version: *version,
@@ -766,7 +766,7 @@ fn is_loaded(records: &Records, graph: &GraphId) -> bool {
 fn subject_id(graph: &GraphId) -> String {
     match graph {
         GraphId::Journey(id) => format!("journey:{id}"),
-        GraphId::RouteDraft(id) | GraphId::RouteVersion { route: id, .. } => format!("route:{id}"),
+        GraphId::RouteVersion { route: id, .. } => format!("route:{id}"),
     }
 }
 
@@ -783,14 +783,6 @@ async fn load_graph(
                 && let Some(found) = journey(store, id).await?
             {
                 records.journeys.insert(id.clone(), found);
-            }
-        }
-        GraphId::RouteDraft(id) => {
-            if !records.routes.contains_key(id)
-                && let Some(Document::Route(route)) =
-                    store.load(&LoadTarget::Route(id.clone())).await?
-            {
-                records.routes.insert(id.clone(), route);
             }
         }
         GraphId::RouteVersion { route, version } => {
@@ -889,10 +881,11 @@ mod tests {
         }
     }
 
-    /// E6: a route draft that assigns an identity was validated against the deployment as
-    /// loaded, so a delete committed in between makes it stale; one naming none is not held.
+    /// E6: a route version a patch publishes that assigns an identity was validated against the
+    /// deployment as loaded, so a delete committed in between makes it stale; one naming none
+    /// is not held.
     #[test]
-    fn a_route_draft_naming_an_identity_is_held_to_the_deployment_it_was_checked_with() {
+    fn a_route_version_naming_an_identity_is_held_to_the_deployment_it_was_checked_with() {
         let route = |nodes: &str| {
             let graph: Graph = from_yaml(&format!("nodes:\n{nodes}")).unwrap();
             let mut records = Records::default();
@@ -903,13 +896,23 @@ mod tests {
                     header: from_yaml("id: r_one\nname: One\n").unwrap(),
                     revision: Revision::NONE.next(),
                     versions: BTreeSet::default(),
-                    draft: Some(cairn_schema::RouteDraft {
-                        extends: None,
-                        graph,
-                    }),
                 },
             );
-            records
+            let before = records.clone();
+            let lineage = Lineage {
+                route: "r_one".parse().unwrap(),
+                version: cairn_schema::VersionNumber::FIRST,
+            };
+            records.versions.insert(
+                lineage.clone(),
+                cairn_schema::RouteVersion {
+                    route: lineage.route,
+                    version: lineage.version,
+                    published_at: "2026-11-04T12:00:00Z".parse().unwrap(),
+                    graph,
+                },
+            );
+            (before, records)
         };
         let patch: Patch = from_yaml(
             "id: p_route\ntarget: {route: r_one}\nbase_revision: 1\nmutations:\n- op: edit_route\n  name: Other\n",
@@ -921,15 +924,15 @@ mod tests {
         );
         let free = format!("{decision}- {{key: n_do, id: do, kind: action, title: Do}}\n");
         for (nodes, held_count) in [(held, 1), (free, 0)] {
-            let records = route(&nodes);
+            let (before, after) = route(&nodes);
             let loaded = Loaded {
-                records: records.clone(),
+                records: before,
                 merges: Vec::new(),
                 deletes: Vec::new(),
                 hard_deletes: Vec::new(),
             };
             assert_eq!(
-                loaded.preconditions(&patch, &records).len(),
+                loaded.preconditions(&patch, &after).len(),
                 held_count,
                 "{nodes}"
             );

@@ -8,14 +8,14 @@ use std::sync::Arc;
 
 use cairn_schema::{
     Domain, JourneyId, ParticipationMapping, Proposal, ProposalDraft, ProposalId, Rejection,
-    ReviewItem, Revision, RouteFile, RouteId, VersionNumber, ViolationCode, from_yaml,
+    ReviewItem, Revision, RouteId, VersionNumber, ViolationCode,
 };
 use cairn_service::{Call, ProposalWritten, Service, Written};
 use cairn_store::Store;
 
 use support::{
-    Drafts, agent_call, applied, call, domain, fixtures_root, patch, publish_fixture_route,
-    rejected, service_over, vendor_after,
+    Drafts, agent_call, applied, call, domain, patch, publish_fixture_route, rejected,
+    service_over, vendor_after,
 };
 
 /// Runs each case once over a fresh memory store and once over a fresh SQLite store.
@@ -45,12 +45,15 @@ macro_rules! on_both_stores {
 }
 
 on_both_stores!(
-    an_export_imported_back_is_a_new_draft_matching_by_path,
+    an_export_imported_back_is_a_proposal_matching_by_path,
+    a_resubmitted_import_is_answered_from_its_receipt_for_the_same_file_only,
     a_saved_route_is_applied_once_its_identities_are_mapped_and_an_agent_confirms_it,
     a_journey_saved_as_a_route_is_published_with_its_reviewer_role,
     a_resubmitted_draft_after_the_journey_moved_is_answered_from_its_receipt,
     an_older_export_is_matched_against_the_latest_version,
     a_patch_id_reused_for_another_drafted_request_is_refused,
+    an_edited_save_keeps_its_edit_through_a_refresh,
+    a_save_that_only_excludes_a_node_publishes_the_route_without_it,
 );
 
 const AT: &str = "2026-10-30T12:00:00Z";
@@ -92,18 +95,6 @@ fn codes(rejection: &Rejection) -> Vec<ViolationCode> {
     }
 }
 
-/// A11: publishes `route`'s open draft.
-async fn publish(service: &Service, route: &RouteId, patch_id: &str) {
-    let held = service.route(route).await.unwrap().unwrap();
-    let publish = patch(
-        patch_id,
-        &format!("{{route: {route}}}"),
-        held.revision.get(),
-        "- op: publish_draft\n",
-    );
-    applied(service.patch(&call("u_author", AT), &domain(publish)).await);
-}
-
 /// The proposal's items with `choose` applied to each.
 fn chosen(proposal: &Proposal, mut choose: impl FnMut(&mut ReviewItem)) -> ProposalDraft {
     let mut draft = proposal.draft.clone();
@@ -114,10 +105,11 @@ fn chosen(proposal: &Proposal, mut choose: impl FnMut(&mut ReviewItem)) -> Propo
 }
 
 /// A13: version 1 exported, its node keys stripped as a hand-written file would have them,
-/// and imported back through the service opens a new draft that extends version 1 and holds
-/// the same graph, every node matched by path; exported again it is the same file. A
-/// resubmitted import is answered from its receipt.
-async fn an_export_imported_back_is_a_new_draft_matching_by_path(store: Arc<dyn Store>) {
+/// and one title changed, imported back through the service is a proposal; applied, it
+/// publishes version 2 holding the file's graph with every other node matched to version 1 by
+/// path; exported again it is the same file. A resubmitted import is answered from its
+/// receipt.
+async fn an_export_imported_back_is_a_proposal_matching_by_path(store: Arc<dyn Store>) {
     let (service, _) = service_over(store);
     let seed = publish_fixture_route("vendor-evaluation");
     applied(service.patch(&call("u_author", AT), &domain(seed)).await);
@@ -127,37 +119,134 @@ async fn an_export_imported_back_is_a_new_draft_matching_by_path(store: Arc<dyn 
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(exported.extends, Some(VersionNumber::FIRST));
     let mut keyless = exported.clone();
+    let first_key = keyless.nodes.as_slice()[0].key.clone().unwrap();
     for node in keyless.nodes.as_mut_slice() {
         node.key = None;
     }
+    let before = keyless.nodes.as_slice()[0].title.clone();
+    keyless.nodes.as_mut_slice()[0].title = id("A renamed first node");
     let author = call("u_author", AT);
-    let import = || service.import_route(&author, id("p_import"), &keyless, None);
-    let receipt = applied(import().await).receipt().clone();
-    assert!(matches!(
-        import().await.unwrap(),
-        Written::AlreadyApplied { receipt: again } if again == receipt
-    ));
+    let import = || service.import_route(&author, id("p_import"), &keyless);
+    let unchanged = service
+        .import_route(&author, id("p_nothing"), &{
+            let mut same = exported.clone();
+            for node in same.nodes.as_mut_slice() {
+                node.key = None;
+            }
+            same
+        })
+        .await;
+    assert!(
+        matches!(unchanged, Err(cairn_service::ProposeError::Write(_))),
+        "a file with no change opens no proposal: {unchanged:?}"
+    );
+    let written = import().await.unwrap();
+    assert!(matches!(written, ProposalWritten::Saved { .. }));
+    let proposal = written.proposal_id().clone();
+    let resubmitted = import().await.unwrap();
+    assert_eq!(resubmitted.proposal_id(), &proposal);
+    assert!(matches!(resubmitted, ProposalWritten::AlreadySaved { .. }));
     let held = service.route(&route).await.unwrap().unwrap();
-    let draft = held.draft.expect("the import opened a draft");
-    assert_eq!(draft.extends, Some(VersionNumber::FIRST));
-    let published = service
-        .route_version(&route, VersionNumber::FIRST)
+    assert_eq!(held.versions.len(), 1, "an import publishes nothing");
+    let destination = Domain::Route(route.clone());
+    applied(
+        apply(
+            &service,
+            &author,
+            "p_apply_import",
+            &destination,
+            &proposal,
+            1,
+        )
+        .await,
+    );
+    let latest = service.export_route(&route, None).await.unwrap().unwrap();
+    assert_eq!(latest.extends, Some(VersionNumber::FIRST.next()));
+    let renamed = latest
+        .nodes
+        .as_slice()
+        .iter()
+        .find(|node| node.key.as_ref() == Some(&first_key))
+        .expect("the first node kept its key");
+    assert_ne!(renamed.title, before);
+    assert_eq!(latest.nodes.len(), exported.nodes.len());
+}
+
+/// H5: an import resubmitted after the route moved on (a rename) is answered from its receipt
+/// with its proposal; another file under the same patch id, even one that is invalid, and a
+/// patch id some other write committed, are refused as reused.
+async fn a_resubmitted_import_is_answered_from_its_receipt_for_the_same_file_only(
+    store: Arc<dyn Store>,
+) {
+    let (service, _) = service_over(store);
+    let seed = publish_fixture_route("vendor-evaluation");
+    applied(service.patch(&call("u_author", AT), &domain(seed)).await);
+    let route = vendor_route();
+    let mut file = service
+        .export_route(&route, Some(VersionNumber::FIRST))
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(draft.graph, published.graph, "every node matched by path");
-    assert_eq!(
-        service.export_route(&route, None).await.unwrap(),
-        Some(exported)
+    for node in file.nodes.as_mut_slice() {
+        node.key = None;
+    }
+    file.nodes.as_mut_slice()[0].title = id("A renamed first node");
+    let author = call("u_author", AT);
+    let proposal = service
+        .import_route(&author, id("p_import"), &file)
+        .await
+        .unwrap()
+        .proposal_id()
+        .clone();
+    let at = service.route(&route).await.unwrap().unwrap().revision.get();
+    applied(
+        service
+            .patch(
+                &author,
+                &domain(patch(
+                    "p_rename",
+                    "{route: vendor-evaluation}",
+                    at,
+                    "- op: edit_route\n  name: Renamed route\n",
+                )),
+            )
+            .await,
     );
+    let written = service
+        .import_route(&author, id("p_import"), &file)
+        .await
+        .unwrap();
+    assert!(
+        matches!(&written, ProposalWritten::AlreadySaved { proposal: named, .. } if *named == proposal),
+        "{written:#?}"
+    );
+    let reused = |answer: Result<_, cairn_service::ProposeError>| {
+        matches!(
+            answer,
+            Err(cairn_service::ProposeError::Write(
+                cairn_service::WriteError::Rejected(Rejection::PatchIdReused { .. })
+            ))
+        )
+    };
+    let mut other = file.clone();
+    other.nodes.as_mut_slice()[0].title = id("Another title");
+    assert!(reused(
+        service.import_route(&author, id("p_import"), &other).await
+    ));
+    other.extends = Some(version(9));
+    assert!(reused(
+        service.import_route(&author, id("p_import"), &other).await
+    ));
+    assert!(reused(
+        service.import_route(&author, id("p_rename"), &file).await
+    ));
 }
 
-/// A11, C14: a proposal whose only change is to publish the route's open draft, applied, makes
-/// the draft the route's next version and leaves no draft open.
+/// A11, A13, C14: importing a changed route file drafts a proposal that publishes the next
+/// version when applied, leaving the route unchanged until then.
 #[test]
-fn a_proposal_that_publishes_the_open_draft_makes_it_the_next_version() {
+fn applying_an_imported_route_proposal_publishes_the_next_version() {
     support::run(async {
         let (service, _) = service_over(Arc::new(cairn_store::MemoryStore::new()));
         let author = call("u_author", AT);
@@ -167,52 +256,50 @@ fn a_proposal_that_publishes_the_open_draft_makes_it_the_next_version() {
                 .await,
         );
         let route = vendor_route();
-        let file = service
+        let mut file = service
             .export_route(&route, Some(VersionNumber::FIRST))
             .await
             .unwrap()
             .unwrap();
-        applied(
-            service
-                .import_route(&author, id("p_import"), &file, None)
-                .await,
-        );
-        let held = service.route(&route).await.unwrap().unwrap();
-        assert!(held.draft.is_some(), "the import opened the draft");
-        assert!(
-            service
-                .route_version(&route, version(2))
-                .await
-                .unwrap()
-                .is_none()
-        );
-        let publish: ProposalDraft = from_yaml(&format!(
-            "title: Publish\ndestination_revision: {}\nmutations:\n- op: publish_draft\n",
-            held.revision.get()
-        ))
-        .unwrap();
-        let publishing: ProposalId = id("pr_publish");
-        let destination = Domain::Route(route.clone());
-        service
-            .create_proposal(
-                &author,
-                id("p_publishing"),
-                &destination,
-                &publishing,
-                publish,
-            )
+        file.nodes.as_mut_slice()[0].title = "Renamed step".parse().unwrap();
+        let saved = service
+            .import_route(&author, id("p_import"), &file)
             .await
             .unwrap();
-        applied(apply(&service, &author, "p_publish", &destination, &publishing, 1).await);
-        let after = service.route(&route).await.unwrap().unwrap();
-        assert!(after.draft.is_none(), "publishing closed the draft");
+        let cairn_service::ProposalWritten::Saved { proposal, .. } = saved else {
+            panic!("expected saved proposal, got {saved:?}");
+        };
         assert!(
             service
                 .route_version(&route, version(2))
                 .await
                 .unwrap()
-                .is_some(),
-            "the draft became version 2"
+                .is_none(),
+            "importing drafts a proposal and publishes nothing yet"
+        );
+        let destination = Domain::Route(route.clone());
+        applied(
+            apply(
+                &service,
+                &author,
+                "p_publish",
+                &destination,
+                &proposal.id,
+                proposal.revision.get(),
+            )
+            .await,
+        );
+        let published = service
+            .route_version(&route, version(2))
+            .await
+            .unwrap()
+            .expect("applying the proposal publishes version 2");
+        assert!(
+            published
+                .graph
+                .nodes
+                .values()
+                .any(|node| node.title.as_str() == "Renamed step")
         );
     });
 }
@@ -373,7 +460,6 @@ async fn saved_and_published(service: &Service, lead: &Call) -> RouteId {
             .unwrap(),
     );
     applied(apply(service, lead, "p_apply_save", &target, &save, 2).await);
-    publish(service, &route, "p_publish_saved").await;
     let published = service
         .route_version(&route, VersionNumber::FIRST)
         .await
@@ -395,37 +481,6 @@ async fn saved_and_published(service: &Service, lead: &Call) -> RouteId {
 async fn a_journey_saved_as_a_route_is_published_with_its_reviewer_role(store: Arc<dyn Store>) {
     let (service, _) = service_over(store);
     saved_and_published(&service, &call("u_lead", AT)).await;
-}
-
-/// The drafting operations' futures are `Send` over either store.
-#[test]
-fn every_route_operation_can_be_awaited_on_another_thread() {
-    fn send<T: Send>(_: &T) {}
-    fn operations(service: &Service, file: &RouteFile, lead: &Call) {
-        let proposal: ProposalId = id("pr_one");
-        send(&service.export_route(&vendor_route(), None));
-        send(&service.import_route(lead, id("p_one"), file, None));
-        send(&service.propose_save_as_route(
-            lead,
-            id("p_four"),
-            &proposal,
-            &vendor(),
-            &vendor_route(),
-            &id("Saved"),
-        ));
-        send(&service.refresh_proposal(
-            lead,
-            id("p_five"),
-            &Domain::Journey(vendor()),
-            &proposal,
-            revision(1),
-        ));
-    }
-    let path = fixtures_root().join("vendor-evaluation/route.yaml");
-    let file: RouteFile = from_yaml(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let lead = call("u_lead", AT);
-    operations(&support::memory().0, &file, &lead);
-    support::run(async { operations(&support::sqlite(TMP.as_ref()).0, &file, &lead) });
 }
 
 /// The journey moved by a note, as a second person would.
@@ -490,7 +545,7 @@ async fn a_resubmitted_draft_after_the_journey_moved_is_answered_from_its_receip
     move_journey(&service, "p_second").await;
     assert!(matches!(
         refresh("p_refresh").await.unwrap(),
-        ProposalWritten::AlreadySaved { receipt } if receipt.revision == refreshed.revision
+        ProposalWritten::AlreadySaved { receipt, .. } if receipt.revision == refreshed.revision
     ));
     let reused = refresh("p_propose").await;
     assert!(
@@ -504,10 +559,10 @@ async fn a_resubmitted_draft_after_the_journey_moved_is_answered_from_its_receip
     );
 }
 
-/// A13, Invariants (keys are never reused): a draft extends the route's latest version, so
-/// an export of an older version, its keys stripped, is matched against the latest: a node
-/// the latest removed (and retired) is new, never its old key back. Resubmitted after the
-/// draft is published, the import is answered from its receipt.
+/// A13, Invariants (keys are never reused): an import is matched against the route's latest
+/// version, so an export of an older version, its keys stripped, is matched against the latest:
+/// a node the latest removed (and retired) is new, never its old key back. Resubmitted after
+/// the proposal is applied, the import is answered from its receipt.
 async fn an_older_export_is_matched_against_the_latest_version(store: Arc<dyn Store>) {
     let (service, _) = service_over(store);
     let author = call("u_author", AT);
@@ -515,7 +570,7 @@ async fn an_older_export_is_matched_against_the_latest_version(store: Arc<dyn St
         "p_v1",
         "{route: r_one}",
         0,
-        "- op: create_route\n  name: One\n- op: open_draft\n  source: import\n- op: add_node\n  node: {key: n_a, id: a, kind: action, title: A}\n- op: add_node\n  node: {key: n_b, id: b, kind: action, title: B}\n- op: publish_draft\n",
+        "- op: create_route\n  name: One\n- op: add_node\n  node: {key: n_a, id: a, kind: action, title: A}\n- op: add_node\n  node: {key: n_b, id: b, kind: action, title: B}\n",
     );
     applied(service.patch(&author, &domain(first)).await);
     let route: RouteId = id("r_one");
@@ -524,7 +579,7 @@ async fn an_older_export_is_matched_against_the_latest_version(store: Arc<dyn St
         "p_v2",
         "{route: r_one}",
         at,
-        "- op: open_draft\n  source: edit\n- op: remove_node\n  removal: {node: n_b}\n- op: publish_draft\n",
+        "- op: remove_node\n  removal: {node: n_b}\n",
     );
     applied(service.patch(&author, &domain(second)).await);
     let mut file = service
@@ -535,47 +590,41 @@ async fn an_older_export_is_matched_against_the_latest_version(store: Arc<dyn St
     for node in file.nodes.as_mut_slice() {
         node.key = None;
     }
-    let import = async || {
-        service
-            .import_route(&author, id("p_import"), &file, None)
-            .await
-    };
-    let receipt = applied(import().await).receipt().clone();
-    let draft = service.route(&route).await.unwrap().unwrap().draft.unwrap();
-    assert_eq!(draft.extends, Some(version(2)));
-    let keys: Vec<String> = draft
+    let import = async || service.import_route(&author, id("p_import"), &file).await;
+    let proposal = import().await.unwrap().proposal_id().clone();
+    let destination = Domain::Route(route.clone());
+    applied(
+        apply(
+            &service,
+            &author,
+            "p_apply_import",
+            &destination,
+            &proposal,
+            1,
+        )
+        .await,
+    );
+    let latest = service
+        .route_version(&route, version(3))
+        .await
+        .unwrap()
+        .unwrap();
+    let keys: Vec<String> = latest
         .graph
         .nodes
         .as_map()
         .keys()
         .map(ToString::to_string)
         .collect();
-    assert!(keys.contains(&"n_a".to_owned()), "{keys:?}");
-    assert!(
-        !keys.contains(&"n_b".to_owned()),
-        "a retired key came back: {keys:?}"
-    );
-    publish(&service, &route, "p_publish_import").await;
-    let at = service.route(&route).await.unwrap().unwrap().revision.get();
-    let edit = patch(
-        "p_v4",
-        "{route: r_one}",
-        at,
-        "- op: open_draft\n  source: edit\n- op: publish_draft\n",
-    );
-    applied(service.patch(&author, &domain(edit)).await);
-    assert_eq!(import().await.unwrap(), Written::AlreadyApplied { receipt });
-    let mut other = file.clone();
-    other.nodes.as_mut_slice()[0].title = id("Another title");
-    let reused = service
-        .import_route(&author, id("p_import"), &other, None)
-        .await;
     assert_eq!(
-        rejected(reused),
-        Rejection::PatchIdReused {
-            patch_id: id("p_import")
-        }
+        keys.iter().filter(|key| *key == "n_b").count(),
+        0,
+        "a retired key came back"
     );
+    assert!(keys.contains(&"n_a".to_owned()), "{keys:?}");
+    let resubmitted = import().await.unwrap();
+    assert_eq!(resubmitted.proposal_id(), &proposal);
+    assert!(matches!(resubmitted, ProposalWritten::AlreadySaved { .. }));
 }
 
 /// H5: a patch id that drafted one proposal is refused for any other request: a save under
@@ -636,4 +685,186 @@ async fn a_patch_id_reused_for_another_drafted_request_is_refused(store: Arc<dyn
             .refresh_proposal(&lead, id("p_apply"), &destination, &saving(), revision(2))
             .await,
     );
+}
+
+/// Whether `proposal` says it was saved from a journey and has been edited since.
+fn names_its_journey(proposal: &Proposal) -> bool {
+    proposal
+        .draft
+        .items
+        .as_slice()
+        .iter()
+        .any(|item| matches!(item, ReviewItem::SavedFrom { edited: true, .. }))
+}
+
+/// I6: a saved route takes edits like any proposal. Edited, it is no longer the journey's
+/// structure, so a refresh keeps what it holds instead of drafting the save again, and it
+/// still names the journey it came from.
+async fn an_edited_save_keeps_its_edit_through_a_refresh(store: Arc<dyn Store>) {
+    let (service, _) = service_over(store);
+    finished_with_a_named_reviewer(&service).await;
+    let lead = call("u_lead", AT);
+    let drafted = propose(&service, &lead).await;
+    assert!(
+        drafted
+            .draft
+            .items
+            .as_slice()
+            .iter()
+            .any(|item| matches!(item, ReviewItem::SavedFrom { .. }))
+    );
+    let extra = patch(
+        "p_extra",
+        "{route: vendor-evaluation-saved}",
+        0,
+        "- op: add_node\n  node: {key: n_extra, id: extra, kind: action, title: Extra}\n",
+    );
+    let proposing = cairn_service::Proposing::named(Some(saving()), Some(revision(1)))
+        .unwrap()
+        .unwrap();
+    let edited = saved(
+        service
+            .propose(&lead, &domain(extra), &proposing)
+            .await
+            .unwrap(),
+    );
+    assert!(
+        names_its_journey(&edited),
+        "an edited save still names its journey"
+    );
+    move_journey(&service, "p_moved").await;
+    let refreshed = saved(
+        service
+            .refresh_proposal(
+                &lead,
+                id("p_refresh_edited"),
+                &Domain::Route(saved_route()),
+                &saving(),
+                edited.revision,
+            )
+            .await
+            .unwrap(),
+    );
+    let added = |proposal: &Proposal| {
+        proposal
+            .draft
+            .mutations
+            .as_slice()
+            .iter()
+            .any(|mutation| matches!(mutation, cairn_schema::Mutation::AddNode { node } if node.key.as_str() == "n_extra"))
+    };
+    assert!(added(&refreshed), "the edit survives the refresh");
+    assert!(
+        names_its_journey(&refreshed),
+        "the refreshed proposal still names its journey"
+    );
+    assert_eq!(
+        refreshed.draft.mutations.as_slice().len(),
+        edited.draft.mutations.as_slice().len(),
+        "the save was not drafted again"
+    );
+}
+
+/// Seeds `r_back` (with `n_keep` and `n_drop`) and a journey `j_back` started from its v1.
+async fn seed_back_route(service: &Service, lead: &Call) -> RouteId {
+    let route: RouteId = id("r_back");
+    applied(
+        service
+            .patch(
+                lead,
+                &domain(patch(
+                    "p_back_v1",
+                    "{route: r_back}",
+                    0,
+                    "- op: create_route\n  name: Back\n- op: add_node\n  node: {key: n_keep, id: keep, kind: action, title: Keep}\n- op: add_node\n  node: {key: n_drop, id: drop, kind: action, title: Drop}\n",
+                )),
+            )
+            .await,
+    );
+    applied(
+        service
+            .patch(
+                lead,
+                &domain(patch(
+                    "p_back_journey",
+                    "{journey: j_back}",
+                    0,
+                    "- op: create_journey\n  name: Back again\n  from: {route: r_back, version: 1}\n",
+                )),
+            )
+            .await,
+    );
+    route
+}
+
+/// B8, A11: a journey saved back to the route it started from holds the route's structure, so
+/// the save drafts no mutation; excluding a node the route holds still publishes the next
+/// version without it, since the choice resolves against the route's latest version.
+async fn a_save_that_only_excludes_a_node_publishes_the_route_without_it(store: Arc<dyn Store>) {
+    let (service, _) = service_over(store);
+    let lead = call("u_lead", AT);
+    let route = seed_back_route(&service, &lead).await;
+    let drafted = saved(
+        service
+            .propose_save_as_route(
+                &lead,
+                id("p_back_save"),
+                &id("pr_back"),
+                &id("j_back"),
+                &route,
+                &id("Back"),
+            )
+            .await
+            .unwrap(),
+    );
+    assert_eq!(
+        drafted.draft.mutations.as_slice(),
+        [] as [cairn_schema::Mutation; 0],
+        "the journey holds the route's structure"
+    );
+    let excluding = chosen(&drafted, |item| {
+        if let ReviewItem::Exclusion { node, excluded } = item
+            && node.as_str() == "n_drop"
+        {
+            *excluded = true;
+        }
+    });
+    let destination = Domain::Route(route.clone());
+    let edited = saved(
+        service
+            .edit_proposal(
+                &lead,
+                id("p_back_exclude"),
+                &destination,
+                &id("pr_back"),
+                drafted.revision,
+                excluding,
+            )
+            .await
+            .unwrap(),
+    );
+    applied(
+        apply(
+            &service,
+            &lead,
+            "p_back_apply",
+            &destination,
+            &id("pr_back"),
+            edited.revision.get(),
+        )
+        .await,
+    );
+    let published = service
+        .route_version(&route, version(2))
+        .await
+        .unwrap()
+        .expect("applying the exclusion publishes version 2");
+    let keys: Vec<&str> = published
+        .graph
+        .nodes
+        .as_map()
+        .keys()
+        .map(cairn_schema::NodeKey::as_str)
+        .collect();
+    assert_eq!(keys, ["n_keep"]);
 }

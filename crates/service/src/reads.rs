@@ -7,43 +7,41 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
-    Deployment, GraphId, IdentityKey, Journey, JourneyId, Revision, Route, RouteHeader, RouteId,
-    RouteVersion, VersionNumber,
+    Deployment, Domain, GraphId, IdentityKey, Journey, JourneyId, Revision, Route, RouteHeader,
+    RouteId, RouteVersion, VersionNumber,
 };
 use cairn_store::{
     Document, EventQuery, JourneyMatches, JourneyQuery, JourneySummary, LoadTarget, LoggedEvent,
-    Page, PageSize, RouteDetail, SearchQuery, Subscription, Watch,
+    Page, PageSize, ProposalQuery, ProposalScope, RouteDetail, SearchQuery, Subscription, Watch,
 };
 
 use crate::{Service, ServiceError};
 
-/// A route in the route index: its fields, revision, latest version, and whether a draft is
-/// open (A11).
+/// A route in the route index: its fields, revision, latest version, and how many proposals
+/// are open on it (A11).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteSummary {
     /// The route's fields.
     pub header: RouteHeader,
     /// Its revision.
     pub revision: Revision,
-    /// Its latest published version, if any.
-    pub latest_version: Option<VersionNumber>,
-    /// Whether it has an open draft.
-    pub draft_open: bool,
+    /// Its latest published version.
+    pub latest_version: VersionNumber,
+    /// How many open proposals it has.
+    pub open_proposals: u32,
 }
 
-/// E6: where a route refers to an identity: which of its graphs do.
+/// E6: where a route refers to an identity: which of its versions do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteReference {
     /// The route's fields.
     pub header: RouteHeader,
-    /// Whether its draft refers to the identity.
-    pub draft: bool,
     /// The published versions that refer to it.
     pub versions: Vec<VersionNumber>,
 }
 
 /// E6: everything that refers to an identity, directly or through an alias: the journeys, and
-/// the routes whose draft or published versions do.
+/// the routes whose published versions do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityReferences {
     /// The journeys, in id order, whatever their status.
@@ -94,7 +92,7 @@ impl Service {
 
     /// E6: the journeys and routes referring to the identity `identity`, or none when the
     /// deployment has no such identity. Authoritative: the store's exact references over every
-    /// graph (journeys, route drafts and published versions), the same set a delete is
+    /// graph (journeys and published route versions), the same set a delete is
     /// checked against. Cost: one reference query, then a journey-index read per page of the
     /// journeys and one route load per route.
     ///
@@ -115,27 +113,21 @@ impl Service {
         let journeys = self
             .journeys_referring_to(BTreeSet::from([identity.clone()]))
             .await?;
-        let mut drafts = BTreeSet::new();
         let mut versions: BTreeMap<RouteId, Vec<VersionNumber>> = BTreeMap::new();
         for graph in &graphs {
             match graph {
                 GraphId::Journey(_) => {}
-                GraphId::RouteDraft(route) => {
-                    drafts.insert(route.clone());
-                }
                 GraphId::RouteVersion { route, version } => {
                     versions.entry(route.clone()).or_default().push(*version);
                 }
             }
         }
-        let routes: BTreeSet<&RouteId> = drafts.iter().chain(versions.keys()).collect();
-        let mut referring = Vec::with_capacity(routes.len());
-        for id in routes {
+        let mut referring = Vec::with_capacity(versions.len());
+        for id in versions.keys() {
             // A route the references name always loads: routes are never deleted (A19).
             if let Some(route) = self.route(id).await? {
                 referring.push(RouteReference {
                     header: route.header,
-                    draft: drafts.contains(id),
                     versions: versions.get(id).cloned().unwrap_or_default(),
                 });
             }
@@ -169,9 +161,14 @@ impl Service {
             }
             // A route the revisions name always loads: routes are never deleted (A19).
             if let Some(route) = self.route(&id).await? {
+                let open = ProposalQuery {
+                    scope: ProposalScope::Destination(Domain::Route(id.clone())),
+                    after: None,
+                    size: PageSize::new(1),
+                };
                 items.push(RouteSummary {
-                    latest_version: route.versions.last().copied(),
-                    draft_open: route.draft.is_some(),
+                    latest_version: route.latest_version(),
+                    open_proposals: self.store.proposals(&open).await?.count,
                     revision: route.revision,
                     header: route.header,
                 });
@@ -193,7 +190,7 @@ impl Service {
         }))
     }
 
-    /// A route with its draft (A11), or none.
+    /// A route: its header and version numbers (A11), or none.
     ///
     /// # Errors
     ///

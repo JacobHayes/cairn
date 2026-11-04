@@ -202,8 +202,7 @@ pub struct WriteOutput {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     consequences: BTreeMap<JourneyId, Consequences>,
     // PRD: I6.
-    /// A write to a proposal: its id; absent when the answer is only a receipt
-    /// (`already_saved`).
+    /// A write to a proposal: its id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proposal: Option<ProposalId>,
     /// A write to a proposal: where it would land (a receipt names the destination too).
@@ -321,9 +320,10 @@ impl ToolSet {
     }
 
     // PRD: C16.
-    /// The answer to a write to the proposal `id`: its review page, under the destination the
-    /// answer or its receipt names.
-    pub(crate) fn proposed(&self, written: ProposalWritten, id: &ProposalId) -> WriteOutput {
+    /// The answer to a write to a proposal: its review page, under the destination the answer
+    /// or its receipt names.
+    pub(crate) fn proposed(&self, written: ProposalWritten) -> WriteOutput {
+        let id = written.proposal_id().clone();
         let review =
             |destination: &Domain| self.url(&WebAddress::Proposal(destination.clone(), id.clone()));
         match written {
@@ -331,7 +331,8 @@ impl ToolSet {
                 let url = review(&proposal.destination);
                 WriteOutput::held(WriteStatus::Saved, proposal, url)
             }
-            ProposalWritten::AlreadySaved { receipt } => WriteOutput {
+            ProposalWritten::AlreadySaved { receipt, proposal } => WriteOutput {
+                proposal: Some(proposal),
                 destination: Some(receipt.domain.clone()),
                 ..WriteOutput::receipt(
                     WriteStatus::AlreadySaved,

@@ -20,6 +20,7 @@ import { countCheck, useValueProblems } from "./form-problems.ts";
 import { canHoldChildren, childrenOf, kindOption, moveTargets, nodesByPath, pathOf, rolesForSlot, titleIn, type GraphNode, type Mutation, type NodeKind } from "./graph.ts";
 import { mintKey, slugOf, uniqueId } from "./keys.ts";
 import { CheckFailed, invalidAttrs, Picker, Problem } from "./parts.tsx";
+import { forgetRemoved } from "./unsaved.ts";
 import { domainOf, isJourney, named, type Authored } from "./target.ts";
 import { useAuthorWrite, type AuthorWrite } from "./write.ts";
 import { PIECE_KINDS } from "../detail/model.ts";
@@ -207,7 +208,7 @@ export function Breakdown({ authored, node }: NodeEditorProps) {
         >
           {proposing ? "Propose the breakdown" : "Break it down"}
         </Button>
-        <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" />
+        {isJourney(authored) ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
         {isJourney(authored) && node.placeholder === true ? (
           <Button disabled={write.disabled} onClick={() => void write.run([{ op: "set_atomic", node: node.key, atomic: !atomic }])}>
             {atomic ? "Needs breaking down after all" : "Mark atomic: nothing to break down"}
@@ -245,7 +246,11 @@ export function RemoveNode({ authored, node, onRemoved }: NodeEditorProps & { on
       plan={plan}
       dangling={plan.dangling}
       mutations={removalMutations(plan)}
-      onDone={onRemoved}
+      // The forms of the node and of everything under it are gone with it: input typed there is no longer anything a proposal waits for.
+      onDone={() => {
+        forgetRemoved(authored, plan.nodes);
+        onRemoved();
+      }}
       onCancel={() => { setOpen(false); }}
     />
   );

@@ -5,18 +5,17 @@ import { fileURLToPath } from "node:url";
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { importIntoDraft, journeyName, openRoute, publishDraft, startJourney, versionSelect } from "./around.ts";
+import { importFile, journeyName, openRoute, publishProposal, startJourney } from "./around.ts";
 import { nodeCard, openAt, settled, whenSettled } from "./shell.ts";
 
 /** The vendor evaluation's version 2 file (fixtures/README.md). */
 export const VERSION_TWO = fileURLToPath(new URL("../../../fixtures/vendor-evaluation/route-v2.yaml", import.meta.url));
 
-/** Publishes the vendor evaluation's version 2: its file imported as a draft, then published. */
+/** Publishes the vendor evaluation's version 2: its file imported as a proposal, then applied. */
 export async function publishVersionTwo(page: Page): Promise<void> {
   await openRoute(page, "vendor-evaluation");
-  await importIntoDraft(page, VERSION_TWO);
-  await expect(versionSelect(page)).toContainText("Draft");
-  await publishDraft(page);
+  await importFile(page, VERSION_TWO);
+  await publishProposal(page);
 }
 
 /** Starts a journey from the vendor evaluation and drafts a breakdown of its workload placeholder into one piece, as a person does from its node; the journey's id and the review's address. */
@@ -115,6 +114,7 @@ export async function marginIn(page: Page, node: string, room: { left: number; t
 /** The destinations and proposals the closed-proposal pictures open: made through the API, since applying or discarding the fixtures' own would change what the other states show. */
 export const CLOSED = {
   journey: { journey: "j_shot_closed", applied: "pr_shot_applied" },
+  made: { route: "r_shot_made", proposal: "pr_shot_made", later: "pr_shot_made_later" },
   dropped: { route: "r_shot_dropped", proposal: "pr_shot_dropped" },
 } as const;
 
@@ -128,7 +128,7 @@ async function closeThrough(page: Page, base: string, target: { journey: string 
   expect(closed.ok(), await closed.text()).toBe(true);
 }
 
-/** Makes the closed proposals of `CLOSED`, once per walk (each state of the walk has a demo of its own): a journey with one proposal that added a node and was applied, and a route a discarded proposal never made. */
+/** Makes the closed proposals of `CLOSED`, once per walk (each state of the walk has a demo of its own): a journey with one proposal that added a node and was applied, a route made by an applied proposal that saved that journey as a route and given a second version by another, and a route a discarded proposal never made. */
 export async function makeClosedProposals(page: Page): Promise<void> {
   const { journey } = CLOSED.journey;
   const created = await page.request.post(`/api/journeys/${journey}/patches`, {
@@ -136,6 +136,9 @@ export async function makeClosedProposals(page: Page): Promise<void> {
   });
   expect(created.ok(), await created.text()).toBe(true);
   await closeThrough(page, `/api/journeys/${journey}`, { journey }, CLOSED.journey.applied, 1, [{ op: "add_node", node: { key: "n_shot_extra", id: "shot-extra", kind: "action", title: "A step the proposal added" } }], "apply");
-  const saving = (name: string) => [{ op: "create_route", name }, { op: "open_draft", source: { save_as_route: { journey } } }];
+  const saving = (name: string) => [{ op: "create_route", name }, { op: "save_as_route", journey }];
+  await closeThrough(page, `/api/routes/${CLOSED.made.route}`, { route: CLOSED.made.route }, CLOSED.made.proposal, 0, saving("Vendor evaluation, saved"), "apply");
+  // A second applied proposal makes the saved route's version 2, so its version 1 is an older one.
+  await closeThrough(page, `/api/routes/${CLOSED.made.route}`, { route: CLOSED.made.route }, CLOSED.made.later, 1, [{ op: "add_node", node: { key: "n_shot_later", id: "shot-later", kind: "action", title: "A step the second version added" } }], "apply");
   await closeThrough(page, `/api/routes/${CLOSED.dropped.route}`, { route: CLOSED.dropped.route }, CLOSED.dropped.proposal, 0, saving("Vendor evaluation, dropped"), "discard");
 }

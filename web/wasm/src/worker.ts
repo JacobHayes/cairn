@@ -197,7 +197,8 @@ async function answer(request: WorkerRequest): Promise<string> {
     case "route_schedule":
       return holdingRoute(request.journey).derivation.scheduleText();
     case "apply_route":
-      return ready().applyRouteText(request.request);
+      ready().applyRoute(request.request);
+      return "";
     case "read_route_file":
       return ready().readRouteFileText(request.text);
     case "route_file_text":

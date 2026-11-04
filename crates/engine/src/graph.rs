@@ -234,7 +234,7 @@ impl Tree {
 }
 
 /// A graph that holds every structural invariant (PRD Invariants: graph), indexed by key,
-/// parent, and path. A route version or draft has empty state; a journey's graph carries
+/// parent, and path. A route version has empty state; a journey's graph carries
 /// its state, whose invariants hold too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Graph {

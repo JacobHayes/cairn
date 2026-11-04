@@ -57,13 +57,19 @@ export function landingOf(layer: Landing, outcome: Outcome): string {
   return routeLayerExit(route, search, kept);
 }
 
+/** `search` without edit mode, which belongs to the proposal while it is open. */
+function withoutEdit(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete("edit");
+  return params.toString();
+}
 /** The proposal's own address, which stays open for links, in the view the person was in. */
 function closedAddress(layer: Layer, proposal: string): string {
   const { destination, search } = layer;
   if (destination === "deployment") {
     return proposalAddress(destination, proposal);
   }
-  return "journey" in destination ? layerEntry({ journey: destination.journey }, search, proposal) : routePath(destination.route, { screen: routeScreenOf(new URLSearchParams(search)), proposal }, search);
+  return "journey" in destination ? layerEntry({ journey: destination.journey }, search, proposal) : routePath(destination.route, { screen: routeScreenOf(new URLSearchParams(search)), proposal }, withoutEdit(search));
 }
 
 /** The words for who closed a proposal and when: `"Title" was applied by Ana on Oct 31.` (the day on the viewer's clock), or just `"Title" was applied.` where nothing records who and when (its events were deleted with their journey or route). */

@@ -16,8 +16,8 @@ use rusqlite::types::Value;
 
 use crate::graph::{self, NODE_COLUMNS};
 use crate::sql::{
-    date, domain_columns, execute, first, flag, graph_id, int, json, json_enum, opt_int, opt_text,
-    opt_time, text, time,
+    date, domain_columns, execute, first, flag, graph_id, int, json, json_enum, opt_text, opt_time,
+    text, time,
 };
 
 /// The tables holding one graph's records, children before parents.
@@ -54,6 +54,8 @@ pub(crate) struct Writer<'connection> {
     revision: Revision,
     /// Graph rows known to exist.
     graphs: BTreeSet<String>,
+    /// The graph rows of the versions this commit publishes: the only ones it may write into.
+    publishing: BTreeSet<String>,
 }
 
 impl<'connection> Writer<'connection> {
@@ -62,6 +64,17 @@ impl<'connection> Writer<'connection> {
             connection,
             revision,
             graphs: BTreeSet::new(),
+            publishing: BTreeSet::new(),
+        }
+    }
+
+    /// A version is written only in the commit that publishes it.
+    fn writable(&self, graph: &GraphId) -> Result<(), CommitError> {
+        match graph {
+            GraphId::RouteVersion { .. } if !self.publishing.contains(&graph_id(graph)) => Err(
+                malformed(format!("{graph:?} is published and never written again")),
+            ),
+            GraphId::RouteVersion { .. } | GraphId::Journey(_) => Ok(()),
         }
     }
 
@@ -89,7 +102,6 @@ impl<'connection> Writer<'connection> {
         }
         let (kind, journey, route, version) = match graph {
             GraphId::Journey(journey) => ("journey", text(journey), Value::Null, Value::Null),
-            GraphId::RouteDraft(route) => ("route_draft", Value::Null, text(route), Value::Null),
             GraphId::RouteVersion { route, version } => (
                 "route_version",
                 Value::Null,
@@ -109,25 +121,12 @@ impl<'connection> Writer<'connection> {
     fn put(&mut self, record: &Record) -> Result<(), CommitError> {
         match record {
             Record::Graph { graph, record } => {
-                if matches!(graph, GraphId::RouteVersion { .. }) {
-                    return Err(malformed(format!(
-                        "{graph:?} is published and never written again"
-                    )));
-                }
+                self.writable(graph)?;
                 let id = self.graph_row(graph)?;
                 self.put_graph_record(&id, record)?;
             }
             Record::JourneyHeader(header) => self.put_journey_header(header)?,
             Record::RouteHeader(header) => self.put_route_header(header)?,
-            Record::RouteDraft { route, extends } => {
-                self.run(
-                    "INSERT OR REPLACE INTO route_drafts (route_id, extends) VALUES (?1, ?2)",
-                    vec![
-                        text(route),
-                        opt_int(extends.map(cairn_schema::VersionNumber::get)),
-                    ],
-                )?;
-            }
             Record::RouteVersion {
                 route,
                 version,
@@ -148,6 +147,10 @@ impl<'connection> Writer<'connection> {
                      VALUES (?1, ?2, ?3)",
                     params,
                 )?;
+                self.publishing.insert(graph_id(&GraphId::RouteVersion {
+                    route: route.clone(),
+                    version: *version,
+                }));
             }
             Record::Deleted { id, deleted_at } => {
                 let (kind, held) = deleted_columns(id);
@@ -546,23 +549,12 @@ impl<'connection> Writer<'connection> {
         match key {
             RecordKey::Domain(Domain::Journey(journey)) => self.remove_journey(journey)?,
             RecordKey::Domain(Domain::Route(route)) => self.remove_route(route)?,
-            RecordKey::Graph(graph @ (GraphId::Journey(_) | GraphId::RouteDraft(_))) => {
+            RecordKey::Graph(graph @ GraphId::Journey(_)) => {
                 self.clear_graph(graph)?;
             }
             RecordKey::InGraph { graph, key } => {
-                if matches!(graph, GraphId::RouteVersion { .. }) {
-                    return Err(malformed(format!(
-                        "{graph:?} is published and never written again"
-                    )));
-                }
+                self.writable(graph)?;
                 crate::write_state::remove(self, &graph_id(graph), key)?;
-            }
-            RecordKey::RouteDraft(route) => {
-                self.clear_graph(&GraphId::RouteDraft(route.clone()))?;
-                self.run(
-                    "DELETE FROM route_drafts WHERE route_id = ?1",
-                    vec![text(route)],
-                )?;
             }
             RecordKey::Identity(identity) => {
                 self.run(
@@ -612,10 +604,9 @@ impl<'connection> Writer<'connection> {
         Ok(())
     }
 
-    /// A19: a hard delete of a route: its fields, draft, every version and its
-    /// graph, its proposals, and its events.
+    /// A19: a hard delete of a route: its fields, every version and its graph, its proposals, and its events.
     fn remove_route(&mut self, route: &RouteId) -> Result<(), CommitError> {
-        let mut graphs = vec![GraphId::RouteDraft(route.clone())];
+        let mut graphs = Vec::new();
         let select = "SELECT version_number FROM route_versions WHERE route_id = ?1";
         for row in crate::sql::rows(self.connection, select, vec![text(route)])? {
             graphs.push(GraphId::RouteVersion {
@@ -627,7 +618,6 @@ impl<'connection> Writer<'connection> {
             self.clear_graph(graph)?;
         }
         let statements = [
-            "DELETE FROM route_drafts WHERE route_id = ?1",
             "DELETE FROM route_versions WHERE route_id = ?1",
             "DELETE FROM routes WHERE id = ?1",
             "DELETE FROM proposals WHERE destination_kind = 'route' AND destination_id = ?1",
@@ -655,11 +645,12 @@ impl<'connection> Writer<'connection> {
 
     fn copy(&mut self, from: &GraphId, to: &GraphId) -> Result<(), CommitError> {
         let target = graph_id(to);
+        self.writable(to)?;
         if matches!(to, GraphId::RouteVersion { .. })
             && self.exists("SELECT 1 FROM graphs WHERE id = ?1", vec![text(&target)])?
         {
             return Err(malformed(format!(
-                "{to:?} is published and never written again"
+                "{to:?} is copied into once, before its changes"
             )));
         }
         let source = graph::load(self.connection, from)?;

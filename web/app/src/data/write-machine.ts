@@ -102,7 +102,7 @@ interface DeliverInput {
 
 /** What goes with a patch: its note, and the proposal it is written to (I6). */
 function extrasOf(command: PatchCommand): PatchExtras {
-  return { ...(command.note === undefined ? {} : { note: command.note }), ...(command.proposal === undefined ? {} : { proposal: command.proposal }) };
+  return { ...(command.note === undefined ? {} : { note: command.note }), ...(command.proposal === undefined ? {} : { proposal: command.proposal }), ...(command.proposalRevision === undefined ? {} : { proposal_revision: command.proposalRevision }) };
 }
 
 /** A proposal write, sent as its call says: one request. */

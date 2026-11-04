@@ -21,6 +21,8 @@ import { titleOf, type Mutation, type Ready } from "./model.ts";
 export interface Seen {
   base: number;
   deployment: number;
+  /** A route's proposal the change is added to: the editing revision its author saw. */
+  proposal?: number;
 }
 
 /** A patch as it was sent: its mutations and what they were drafted against. */
@@ -139,7 +141,7 @@ export function useFormDraft<T>(journey: string, node: string, form: string) {
   return {
     draft,
     open: (value: T, seen: Seen) => {
-      setDraft({ value, base: seen.base, deployment: seen.deployment });
+      setDraft({ value, base: seen.base, deployment: seen.deployment, ...(seen.proposal === undefined ? {} : { proposal: seen.proposal }) });
     },
     change: (value: T) => {
       if (draft !== undefined) {

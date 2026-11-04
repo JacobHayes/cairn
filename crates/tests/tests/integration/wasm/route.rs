@@ -194,10 +194,14 @@ fn a_route_version_traces_as_a_journey_just_created_from_it_does() {
     assert!(traced_something, "some node has both sides to its trace");
 }
 
-fn route_apply(route: Option<Route>, patch: &str) -> Result<Route, HostError> {
+fn route_apply(
+    route: Option<Route>,
+    versions: Vec<cairn_schema::RouteVersion>,
+    patch: &str,
+) -> Result<(), HostError> {
     apply_route_locally(&RouteApplyRequest {
         route,
-        versions: Vec::new(),
+        versions,
         deployment: Deployment::default(),
         patch: serde_json::from_str(patch).unwrap(),
         today: "2026-10-06".parse().unwrap(),
@@ -206,31 +210,71 @@ fn route_apply(route: Option<Route>, patch: &str) -> Result<Route, HostError> {
     })
 }
 
-/// A route authored by hand (A12) is previewed locally: a new route with an empty
-/// draft, a node added to the draft, and a node whose id a sibling holds refused with the
-/// engine's violation (A15), each without committing anything.
-#[test]
-fn a_route_draft_is_authored_locally_and_refused_with_its_violations() {
-    let created = route_apply(
-        None,
+/// A route with one node, as the records of the engine hold it, to hand the local apply as the
+/// route and the version the host read.
+fn route_with_one_node() -> (Route, cairn_schema::RouteVersion) {
+    let mut records = cairn_engine::Records::default();
+    for patch in [
         r#"{"id": "p_one", "target": {"route": "drafted"}, "base_revision": 0, "mutations": [
-            {"op": "create_route", "name": "Drafted"}, {"op": "open_draft", "source": "edit"}]}"#,
+            {"op": "create_route", "name": "Drafted"}]}"#,
+        r#"{"id": "p_two", "target": {"route": "drafted"}, "base_revision": 1, "mutations": [
+            {"op": "add_node", "node": {"key": "n_first", "id": "same", "kind": "milestone", "title": "Same"}}]}"#,
+    ] {
+        let inputs = cairn_engine::ApplyInputs {
+            today: "2026-10-06".parse().unwrap(),
+            at: "2026-10-06T12:00:00Z".parse().unwrap(),
+            actor: serde_json::from_str(r#"{"user": "u_local"}"#).unwrap(),
+            note: None,
+        };
+        let patch = serde_json::from_str(patch).unwrap();
+        records = cairn_engine::apply(&records, &patch, &inputs)
+            .unwrap()
+            .records()
+            .clone();
+    }
+    let route = records.routes.values().next().unwrap().clone();
+    let latest = *route.versions.iter().next_back().unwrap();
+    let version = records
+        .versions
+        .values()
+        .find(|held| held.version == latest)
+        .unwrap()
+        .clone();
+    (route, version)
+}
+
+/// A route authored by hand (A12) is previewed locally: a patch that creates a route and one
+/// that adds a node to the route read are accepted, and a node whose id a sibling holds is
+/// refused with the engine's violations (A15), each without committing anything.
+#[test]
+fn a_route_is_authored_locally_and_refused_with_its_violations() {
+    route_apply(
+        None,
+        Vec::new(),
+        r#"{"id": "p_new", "target": {"route": "fresh"}, "base_revision": 0, "mutations": [
+            {"op": "create_route", "name": "Fresh"}]}"#,
     )
     .unwrap();
-    assert!(created.draft.as_ref().unwrap().graph.nodes.is_empty());
-    let node = |key: &str| {
+    let (route, version) = route_with_one_node();
+    let node = |key: &str, id: &str| {
         format!(
             r#"{{"id": "p_{key}", "target": {{"route": "drafted"}}, "base_revision": {}, "mutations": [
-            {{"op": "add_node", "node": {{"key": "n_{key}", "id": "same", "kind": "milestone", "title": "Same"}}}}]}}"#,
-            created.revision
+            {{"op": "add_node", "node": {{"key": "n_{key}", "id": "{id}", "kind": "milestone", "title": "Another"}}}}]}}"#,
+            route.revision
         )
     };
-    let added = route_apply(Some(created.clone()), &node("first")).unwrap();
-    assert_eq!(added.draft.as_ref().unwrap().graph.nodes.len(), 1);
-    assert!(added.revision > created.revision);
-    let mut again = added.clone();
-    again.revision = created.revision;
-    let refused = route_apply(Some(again), &node("second")).unwrap_err();
+    route_apply(
+        Some(route.clone()),
+        vec![version.clone()],
+        &node("second", "other"),
+    )
+    .unwrap();
+    let refused = route_apply(
+        Some(route.clone()),
+        vec![version.clone()],
+        &node("third", "same"),
+    )
+    .unwrap_err();
     let HostError::Rejected { rejection } = refused else {
         panic!("expected a rejection, got {refused:?}")
     };
@@ -245,8 +289,9 @@ fn a_route_draft_is_authored_locally_and_refused_with_its_violations() {
     // The two siblings sharing the id are each reported.
     assert_eq!(codes, [ViolationCode::DuplicateSiblingId; 2]);
     let elsewhere = route_apply(
-        Some(created),
-        r#"{"id": "p_x", "target": {"route": "other"}, "base_revision": 1, "mutations": [{"op": "publish_draft"}]}"#,
+        Some(route),
+        vec![version],
+        r#"{"id": "p_x", "target": {"route": "other"}, "base_revision": 1, "mutations": [{"op": "set_route_retired", "retired": true}]}"#,
     );
     assert!(matches!(elsewhere, Err(HostError::Missing { .. })));
 }

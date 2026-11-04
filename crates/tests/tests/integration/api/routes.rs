@@ -8,7 +8,7 @@ mod in_process {
     use axum::http::{Method, StatusCode};
     use cairn_api::client::Reply;
     use cairn_schema::{Domain, Proposal, ReviewItem, RouteFile, from_yaml};
-    use cairn_service::wire::{PatchAnswer, Problem, ProblemCode, ProposalAnswer};
+    use cairn_service::wire::{Problem, ProblemCode, ProposalAnswer};
     use serde_json::json;
 
     use crate::api::support::{self, World, get, ok, post};
@@ -32,11 +32,11 @@ mod in_process {
         (reply.status, problem.error)
     }
 
-    /// A13: version 1 exported names the version it extends; imported back under the same
-    /// route it opens a draft whose export is the same file; resubmitted it is answered from
-    /// its receipt.
+    /// A13: version 1 exported names the version it is, and an export without a version is the
+    /// latest; imported back unchanged it is refused, and with a title changed it is a
+    /// proposal, answered from its receipt when resubmitted, that publishes nothing.
     #[tokio::test]
-    async fn an_export_imports_back_as_a_new_draft() {
+    async fn an_export_imports_back_as_a_proposal() {
         let world = World::start().await;
         let ann = world.vendor_after(1).await;
         let exported: RouteFile = get(&ann, &format!("{ROUTE}/export?version=1")).await;
@@ -44,32 +44,40 @@ mod in_process {
             exported.extends.map(cairn_schema::VersionNumber::get),
             Some(1)
         );
-        let no_draft = ann
-            .send(Method::GET, &format!("{ROUTE}/export"), None)
-            .await;
-        assert_eq!(
-            problem(&no_draft.unwrap()),
-            (StatusCode::NOT_FOUND, ProblemCode::NotFound)
+        let latest: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
+        assert_eq!(latest, exported, "the latest is version 1");
+
+        let target = format!("{ROUTE}/import");
+        let unchanged = post(
+            &ann,
+            &target,
+            &json!({"patch_id": "p_same", "file": exported}),
+        )
+        .await;
+        assert!(
+            !unchanged.status.is_success(),
+            "a file with no change is refused"
         );
 
-        let import = json!({"patch_id": "p_import", "file": exported});
-        let target = format!("{ROUTE}/import");
+        let mut changed = exported.clone();
+        changed.nodes.as_mut_slice()[0].title = "A renamed first node".parse().unwrap();
+        let import = json!({"patch_id": "p_import", "file": changed});
         let reply = post(&ann, &target, &import).await;
-        let imported: PatchAnswer = ok(&reply);
+        let imported: ProposalAnswer = ok(&reply);
         assert!(
-            matches!(imported, PatchAnswer::Applied { .. }),
+            matches!(imported, ProposalAnswer::Saved { .. }),
             "{imported:?}"
         );
         // The file holds nodes nothing links to the final milestone; the answer lists no finding for them.
         let raw: serde_json::Value = reply.json().unwrap();
         assert_eq!(raw.get("notices"), None, "{raw}");
-        let again: PatchAnswer = ok(&post(&ann, &target, &import).await);
+        let again: ProposalAnswer = ok(&post(&ann, &target, &import).await);
         assert!(
-            matches!(again, PatchAnswer::AlreadyApplied { .. }),
+            matches!(again, ProposalAnswer::AlreadySaved { .. }),
             "{again:?}"
         );
-        let draft: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
-        assert_eq!(draft, exported, "the draft is version 1, every key kept");
+        let still: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
+        assert_eq!(still, exported, "an import publishes nothing");
         // A proposal adding one more such node previews without a finding of its own.
         let held: serde_json::Value = get(&ann, ROUTE).await;
         let spare = json!({
@@ -97,6 +105,42 @@ mod in_process {
         );
     }
 
+    /// A route has no draft to open, publish or discard: a patch naming one of those mutations
+    /// is refused whole, and the route is as it was.
+    #[tokio::test]
+    async fn a_patch_naming_a_draft_mutation_is_refused() {
+        let world = World::start().await;
+        let ann = world.vendor_after(1).await;
+        let before: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
+        for (op, former) in [
+            ("open_draft", json!({"op": "open_draft", "source": "edit"})),
+            ("publish_draft", json!({"op": "publish_draft"})),
+            ("discard_draft", json!({"op": "discard_draft"})),
+        ] {
+            let patch = json!({
+                "patch": {
+                    "id": format!("p_{op}"),
+                    "target": {"route": "vendor-evaluation"},
+                    "base_revision": 1,
+                    "mutations": [former],
+                }
+            });
+            let reply = post(&ann, &format!("{ROUTE}/patches"), &patch).await;
+            assert!(
+                reply.status.is_client_error(),
+                "{op} is refused: {}",
+                reply.status
+            );
+            let body = String::from_utf8_lossy(&reply.body);
+            assert!(
+                body.contains("unknown variant") && body.contains(op),
+                "{op} is not a mutation: {body}"
+            );
+        }
+        let after: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
+        assert_eq!(after, before);
+    }
+
     /// The patch that proposes saving the vendor evaluation as a draft of the new route
     /// `route`.
     fn saving(patch_id: &str, proposal: &str, route: &str, name: &str) -> serde_json::Value {
@@ -107,7 +151,7 @@ mod in_process {
                 "base_revision": 0,
                 "mutations": [
                     {"op": "create_route", "name": name},
-                    {"op": "open_draft", "source": {"save_as_route": {"journey": "j_vendor_eval"}}},
+                    {"op": "save_as_route", "journey": "j_vendor_eval"},
                 ],
             },
             "proposal": proposal,

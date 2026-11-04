@@ -240,18 +240,11 @@ fn reverify(candidate: &Records, patch: &Patch, published: &[cairn_schema::Linea
             .into_iter()
             .collect(),
         PatchTarget::Route(id) => {
-            let draft = candidate
-                .routes
-                .get(id)
-                .and_then(|route| route.draft.as_ref());
-            let versions = published
-                .iter()
-                .filter_map(|lineage| candidate.versions.get(lineage));
             assert!(published.iter().all(|lineage| lineage.route == *id));
-            draft
-                .map(|draft| &draft.graph)
-                .into_iter()
-                .chain(versions.map(|version| &version.graph))
+            published
+                .iter()
+                .filter_map(|lineage| candidate.versions.get(lineage))
+                .map(|version| &version.graph)
                 .collect()
         }
         PatchTarget::Deployment | PatchTarget::Proposal { .. } => Vec::new(),

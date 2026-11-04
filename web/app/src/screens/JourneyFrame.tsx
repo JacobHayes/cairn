@@ -12,11 +12,12 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
 import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
-import { JourneyAuthoringBar } from "../authoring/JourneyAuthoring.tsx";
+import { EditBand } from "../authoring/EditBand.tsx";
+import { HeaderEditor } from "../journeys/HeaderEditor.tsx";
 import { domainOf, journeyAuthored } from "../authoring/target.ts";
 import { stepsFor } from "../canvas/ladder.ts";
 import { useSelection, type Selection } from "../canvas/selection.ts";
-import { graphViewFrom, type GraphView } from "../canvas/settings.ts";
+import { graphPath, graphViewFrom, type GraphView } from "../canvas/settings.ts";
 import { useIsJourneyId, useJourney } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
 import { NodeDetailPanel } from "../detail/NodeDetail.tsx";
@@ -232,7 +233,7 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
         <div className="ws-head stack journey-head">
           <JourneyHeader ready={ready} view={authored === undefined ? { ...view, edit: false } : view} screen={screen} selected={selected} />
           <Band />
-          {authored === undefined ? null : <JourneyAuthoringBar ready={ready} authored={authored} view={view} drawing={drawing} />}
+          {authored === undefined ? null : <EditBand authored={authored} view={view} drawing={drawing} header={<HeaderEditor ready={ready} />} onAdded={(node) => { void navigate(graphPath(ready.journey.header.id, view, { node: node.key }, search)); }} />}
         </div>
         <div className={fills ? "ws-canvas journey-body" : "journey-body journey-scroll stack"}>
           <Workspace ready={ready} view={view} screen={screen} selected={selected} edge={line} authored={authored} drawing={drawing} selection={selection} preview={inserting.preview} onCard={setWalkCard} />

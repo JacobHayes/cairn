@@ -71,10 +71,10 @@ fn removals_and_identities_are_counted_apart() {
 }
 
 /// A route proposal's after is the engine's, whatever the route holds: a retirement of a route
-/// with no draft still answers the route with its new header, and a candidate that breaks a rule
+/// that publishes nothing still answers the route with its new header, and a candidate that breaks a rule
 /// has no after at all.
 #[test]
-fn a_routes_after_is_the_route_even_with_no_draft() {
+fn a_routes_after_is_the_route_even_when_it_publishes_nothing() {
     let records = support::vendor_after(1);
     let route = Domain::Route("vendor-evaluation".parse().unwrap());
     let revision = records.revision(&route).get();
@@ -89,15 +89,15 @@ fn a_routes_after_is_the_route_even_with_no_draft() {
         panic!("a route after");
     };
     assert!(shown.header.retired);
-    assert!(shown.draft.is_none(), "the route has no draft to show");
+    assert_eq!(shown.versions.len(), 1, "no version is published");
 
     let broken = support::draft(&format!(
-        "title: Broken\ndestination_revision: {revision}\nmutations:\n- op: publish_draft\n"
+        "title: Broken\ndestination_revision: {revision}\nmutations:\n- op: add_edge\n  edge: {{node: n_missing, requires: n_access}}\n"
     ));
     let made = candidate(&records, &route, &broken, &support::fixed_inputs());
     assert!(
         made.after.is_err(),
-        "publishing a draft that is not there is refused"
+        "a version that breaks a rule is refused"
     );
 }
 

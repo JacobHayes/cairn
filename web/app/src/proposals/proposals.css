@@ -243,7 +243,6 @@
   line-height: 1.5;
 }
 
-
 /* The count of changes the out-of-date panel does not tell: plain muted text, underlined, still a button for focus. */
 button.intervening-more {
   align-self: flex-start;
@@ -256,3 +255,14 @@ button.intervening-more {
   cursor: pointer;
 }
 
+/* On a phone the band's name takes its own wrapping line above the buttons, so the title is read where the outcome or the action is first. */
+@media (max-width: 719px) {
+  .layer-band {
+    flex-wrap: wrap;
+  }
+
+  .layer-band-text {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
+}

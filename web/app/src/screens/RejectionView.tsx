@@ -18,7 +18,7 @@ export function describeRecord(key: RecordKey, titleOf: (journey: string, node: 
     return undefined;
   }
   const { graph } = key.in_graph;
-  // A route draft's titles are not held by the tab, so a record of one has no words here.
+  // A route's titles are not held by the tab, so a record of one has no words here.
   if (!("journey" in graph)) {
     return undefined;
   }

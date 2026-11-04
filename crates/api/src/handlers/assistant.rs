@@ -1,6 +1,6 @@
 //! The assistant's endpoints (I5; ARCHITECTURE, Service layer and composition: an optional
 //! subsystem mounts itself): served only when the host's root assembled an assistant, each
-//! one turn of the caller's conversation about a journey or a route's draft. A turn waits on
+//! one turn of the caller's conversation about a journey or a route. A turn waits on
 //! the model provider, so these sit outside the API's request duration and are held to the
 //! assistant's own turn limits instead. Reading a conversation back is an ordinary read,
 //! inside the request duration.
@@ -26,10 +26,7 @@ pub fn reads() -> crate::Served {
             &at::ASSISTANT_JOURNEY_CONVERSATION,
             get(journey_conversation),
         ),
-        (
-            &at::ASSISTANT_ROUTE_DRAFT_CONVERSATION,
-            get(route_draft_conversation),
-        ),
+        (&at::ASSISTANT_ROUTE_CONVERSATION, get(route_conversation)),
     ]
 }
 
@@ -38,7 +35,7 @@ pub fn served() -> crate::Served {
     use crate::endpoints as at;
     vec![
         (&at::ASSISTANT_JOURNEY, post(journey)),
-        (&at::ASSISTANT_ROUTE_DRAFT, post(route_draft)),
+        (&at::ASSISTANT_ROUTE, post(route)),
     ]
 }
 
@@ -53,15 +50,15 @@ pub async fn journey(
     converse(&api, &actor, Target::Journey(id), request).await
 }
 
-/// `POST /api/routes/{id}/draft/assistant`.
-pub async fn route_draft(
+/// `POST /api/routes/{id}/assistant`.
+pub async fn route(
     State(api): State<Api>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
     JsonBody(request): JsonBody<AssistantRequest>,
 ) -> Answer<TurnReply> {
     let id: RouteId = segment(&id, "route")?;
-    converse(&api, &actor, Target::RouteDraft(id), request).await
+    converse(&api, &actor, Target::Route(id), request).await
 }
 
 /// `GET /api/journeys/{id}/assistant`.
@@ -74,14 +71,14 @@ pub async fn journey_conversation(
     kept(&api, &actor, &Target::Journey(id)).await
 }
 
-/// `GET /api/routes/{id}/draft/assistant`.
-pub async fn route_draft_conversation(
+/// `GET /api/routes/{id}/assistant`.
+pub async fn route_conversation(
     State(api): State<Api>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
 ) -> Answer<Conversation> {
     let id: RouteId = segment(&id, "route")?;
-    kept(&api, &actor, &Target::RouteDraft(id)).await
+    kept(&api, &actor, &Target::Route(id)).await
 }
 
 /// The conversation `actor`'s user holds about `target`, as kept; none started yet is empty.

@@ -10,8 +10,10 @@
 
 use cairn_store::StoreError;
 use rusqlite::Connection;
+use serde_json::Value;
 
 use crate::sql::{SqlError, execute, int, rows};
+use crate::stored_json::{column, failed};
 
 /// One step of a migration: statements, or code for what SQL cannot tell apart (JSON whose
 /// tags and keys sit among text a person wrote).
@@ -27,6 +29,7 @@ pub(crate) enum Step {
     OneRoute,
     PlainStages,
     ProposalClosing,
+    NoOpenRouteDrafts,
 }
 
 /// The first migration this store applies.
@@ -35,7 +38,7 @@ const FIRST: u32 = 13;
 /// Every migration, numbered from [`FIRST`], in order. A migration is never edited once
 /// released; a change is a new one. It is a list of steps run in one transaction with its
 /// number.
-pub(crate) const MIGRATIONS: [(u32, &[Step]); 21] = [
+pub(crate) const MIGRATIONS: [(u32, &[Step]); 22] = [
     (
         FIRST,
         &[Step::Sql(include_str!("migrations/0013_schema.sql"))],
@@ -153,6 +156,13 @@ pub(crate) const MIGRATIONS: [(u32, &[Step]); 21] = [
             Step::ProposalClosing,
         ],
     ),
+    (
+        34,
+        &[
+            Step::NoOpenRouteDrafts,
+            Step::Sql(include_str!("migrations/0034_versions_only.sql")),
+        ],
+    ),
 ];
 
 /// Puts the database in WAL mode and applies the migrations it lacks.
@@ -208,6 +218,7 @@ pub(crate) fn run(connection: &Connection) -> Result<(), StoreError> {
                 Step::OneRoute => crate::to_one_route::run(connection),
                 Step::PlainStages => crate::to_plain_stages::run(connection),
                 Step::ProposalClosing => crate::to_proposal_closing::run(connection),
+                Step::NoOpenRouteDrafts => no_open_route_drafts(connection),
             })
             .and_then(|()| {
                 execute(
@@ -225,4 +236,120 @@ pub(crate) fn run(connection: &Connection) -> Result<(), StoreError> {
     }
     execute(connection, "COMMIT", Vec::new())?;
     Ok(())
+}
+
+/// Removed draft mutations that cannot remain in open proposals or deserialize from history.
+const GONE_DRAFT_OPS: [&str; 3] = ["open_draft", "publish_draft", "discard_draft"];
+
+/// Refuses migration 34 if any unpublished route draft or open draft-mutation proposal exists,
+/// and strips removed draft writes, mutations and violations from historical JSON so stored
+/// events and closed proposals keep deserializing.
+fn no_open_route_drafts(connection: &Connection) -> Result<(), SqlError> {
+    let has_table = !rows(
+        connection,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'route_drafts'",
+        Vec::new(),
+    )?
+    .is_empty();
+    let draft_query = if has_table {
+        "SELECT route_id FROM route_drafts \
+         UNION SELECT route_id FROM graphs WHERE kind = 'route_draft' AND route_id IS NOT NULL \
+         ORDER BY 1"
+    } else {
+        "SELECT route_id FROM graphs WHERE kind = 'route_draft' AND route_id IS NOT NULL ORDER BY 1"
+    };
+    let drafts: Vec<String> = rows(connection, draft_query, Vec::new())?
+        .iter()
+        .map(|row| row.text(0).map_err(failed))
+        .collect::<Result<_, _>>()?;
+    if !drafts.is_empty() {
+        return Err(SqlError::Other(format!(
+            "unpublished route drafts exist for routes: {}; publish or discard those route drafts before upgrading",
+            drafts.join(", ")
+        )));
+    }
+    let mut draft_proposals = Vec::new();
+    for row in rows(
+        connection,
+        "SELECT id, mutations FROM proposals WHERE status = 'open' ORDER BY id",
+        Vec::new(),
+    )? {
+        let id = row.text(0).map_err(failed)?;
+        let raw = row.text(1).map_err(failed)?;
+        let parsed: Value = serde_json::from_str(&raw)
+            .map_err(|error| SqlError::Other(format!("stored JSON: {error}")))?;
+        if parsed.as_array().is_some_and(|list| {
+            list.iter().any(|mutation| {
+                mutation
+                    .get("op")
+                    .and_then(Value::as_str)
+                    .is_some_and(|op| GONE_DRAFT_OPS.contains(&op))
+            })
+        }) {
+            draft_proposals.push(id);
+        }
+    }
+    if !draft_proposals.is_empty() {
+        return Err(SqlError::Other(format!(
+            "open proposals contain removed route-draft mutations: {}; apply or discard those proposals before upgrading",
+            draft_proposals.join(", ")
+        )));
+    }
+    column(
+        connection,
+        "proposals",
+        "id",
+        &["mutations", "items"],
+        strip_draft_json,
+    )?;
+    column(connection, "events", "seq", &["delta"], strip_draft_delta)
+}
+
+fn mentions_route_draft(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.contains_key("route_draft") || map.values().any(mentions_route_draft)
+        }
+        Value::Array(items) => items.iter().any(mentions_route_draft),
+        _ => false,
+    }
+}
+
+fn strip_draft_json(value: &mut Value) -> bool {
+    match value {
+        Value::Array(items) => {
+            let before = items.len();
+            items.retain(|item| {
+                let gone_op = item
+                    .get("op")
+                    .and_then(Value::as_str)
+                    .is_some_and(|op| GONE_DRAFT_OPS.contains(&op));
+                let gone_violation = item.get("item").and_then(Value::as_str) == Some("violation")
+                    && item
+                        .pointer("/violation/code")
+                        .and_then(Value::as_str)
+                        .is_some_and(|code| code == "draft_exists" || code == "no_draft");
+                !gone_op && !gone_violation
+            });
+            let mut changed = items.len() != before;
+            for item in items {
+                changed |= strip_draft_json(item);
+            }
+            changed
+        }
+        Value::Object(map) => map
+            .values_mut()
+            .fold(false, |changed, v| changed | strip_draft_json(v)),
+        _ => false,
+    }
+}
+
+fn strip_draft_delta(delta: &mut Value) -> bool {
+    let mut changed = false;
+    if let Value::Array(writes) = delta {
+        let before = writes.len();
+        writes.retain(|write| !mentions_route_draft(write));
+        changed = writes.len() != before;
+    }
+    strip_draft_json(delta) | changed
 }

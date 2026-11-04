@@ -1,10 +1,10 @@
 // The routes index (`/routes`): the routes in one table (C17), each linking to its
 // detail with how much it is used (its active journeys, counted from their own lineage) and, with a
 // published version, the way to start a journey from it. A retired route (A19:
-// hidden from new-journey creation) or one with a draft open says so
-// in one chip. `New route` opens the
+// hidden from new-journey creation) says so in one chip; otherwise a chip counts the route's open
+// proposals, and a retired route's count is plain text beside its chip. `New route` opens the
 // form that starts a route empty, to author by hand (A12), or imports a route file as
-// a new route or draft (A13). Each read says whether it is still going or failed. Kept current (H6).
+// a proposal that creates a route or publishes its next version (A13). Each read says whether it is still going or failed. Kept current (H6).
 import { NewDestinations } from "../proposals/NewDestinations.tsx";
 import { Link } from "react-router";
 
@@ -13,6 +13,7 @@ import { useLive } from "../data/react.ts";
 import { indexKey, journeyIndex, routeIndex, type RouteSummary } from "../data/reads.ts";
 import { DEFAULT_FILTERS, indexPath, newJourneyPath } from "../journeys/address.ts";
 import { IndexHead } from "../ui/IndexHead.tsx";
+import { plural } from "../ui/words.ts";
 import { Badge, IndexState } from "../ui/kit.tsx";
 import { newRoutePath, routePath } from "./address.ts";
 import { activeJourneyCounts, inUseWords, startableVersion } from "./model.ts";
@@ -67,7 +68,10 @@ function RouteRow({ route, reading }: { route: RouteSummary; reading: UseReading
       <td data-column="name">
         <span className="cell-first">
           <Link to={routePath(header.id)}>{header.name}</Link>
-          {header.retired === true ? <RetiredBadge /> : route.draft_open ? <Badge tone="warn">Draft open</Badge> : null}
+          {header.retired === true ? <RetiredBadge /> : route.open_proposals > 0 ? <Badge>{plural(route.open_proposals, "proposal")}</Badge> : null}
+          {header.retired === true && route.open_proposals > 0 ? (
+            <span className="muted">{plural(route.open_proposals, "proposal")}</span>
+          ) : null}
         </span>
         {summary === undefined || summary === "" ? null : (
           <Tip tip={whole} kind={more ? "describe" : "cut"} tap={more}>

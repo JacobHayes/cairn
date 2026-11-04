@@ -1,5 +1,5 @@
 //! The stored records a patch reads and writes (ARCHITECTURE, Storage > Schema outline), held
-//! in memory: the deployment, journeys, routes with their drafts, published route versions,
+//! in memory: the deployment, journeys, routes, published route versions,
 //! proposals, and the ids of deleted journeys and routes. A host fills a [`Records`] with what it loaded for one
 //! patch; the scenario harness and replay hold every domain in one.
 //!
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cairn_schema::{
     DeletedId, Deployment, Domain, EventType, Graph, GraphId, GraphKey, GraphRecord, Journey,
     JourneyId, KeyRefs, Lineage, Node, NodeKey, Proposal, ProposalId, Record, RecordKey,
-    RetiredKey, Route, RouteDraft, RouteId, RouteVersion, Subject, Timestamp, Write,
+    RetiredKey, Route, RouteId, RouteVersion, Subject, Timestamp, Write,
 };
 
 use crate::edit;
@@ -30,7 +30,7 @@ pub struct Records {
     pub deployment: Deployment,
     /// Journeys by id, each with its graph and state.
     pub journeys: BTreeMap<JourneyId, Journey>,
-    /// Routes by id, each with its draft; versions are kept apart.
+    /// Routes by id; versions are kept apart.
     pub routes: BTreeMap<RouteId, Route>,
     /// Published route versions, by route and number (immutable, A11).
     pub versions: BTreeMap<Lineage, RouteVersion>,
@@ -44,16 +44,23 @@ pub struct Records {
 }
 
 impl Records {
+    /// The graph of `route`'s latest version, if it has one.
+    #[must_use]
+    pub fn latest_graph(&self, route: &RouteId) -> Option<&Graph> {
+        let version = self.routes.get(route)?.versions.iter().next_back()?;
+        self.versions
+            .get(&Lineage {
+                route: route.clone(),
+                version: *version,
+            })
+            .map(|found| &found.graph)
+    }
+
     /// The graph a [`GraphId`] names, if it exists.
     #[must_use]
     pub fn graph(&self, id: &GraphId) -> Option<&Graph> {
         match id {
             GraphId::Journey(journey) => self.journeys.get(journey).map(|journey| &journey.graph),
-            GraphId::RouteDraft(route) => self
-                .routes
-                .get(route)
-                .and_then(|route| route.draft.as_ref())
-                .map(|draft| &draft.graph),
             GraphId::RouteVersion { route, version } => self
                 .versions
                 .get(&Lineage {
@@ -70,11 +77,6 @@ impl Records {
                 .journeys
                 .get_mut(journey)
                 .map(|journey| &mut journey.graph),
-            GraphId::RouteDraft(route) => self
-                .routes
-                .get_mut(route)
-                .and_then(|route| route.draft.as_mut())
-                .map(|draft| &mut draft.graph),
             GraphId::RouteVersion { route, version } => self
                 .versions
                 .get_mut(&Lineage {
@@ -148,17 +150,8 @@ impl Records {
                         header: header.clone(),
                         revision: cairn_schema::Revision::NONE,
                         versions: BTreeSet::new(),
-                        draft: None,
                     });
                 route.header = header.clone();
-            }
-            Record::RouteDraft { route, extends } => {
-                let route = self.route_mut(route);
-                let graph = route.draft.take().map_or_default(|draft| draft.graph);
-                route.draft = Some(RouteDraft {
-                    extends: *extends,
-                    graph,
-                });
             }
             other => self.put_outside_graphs(other),
         }
@@ -201,10 +194,9 @@ impl Records {
             Record::Proposal(proposal) => {
                 self.proposals.insert(proposal.id.clone(), proposal.clone());
             }
-            Record::Graph { .. }
-            | Record::JourneyHeader(_)
-            | Record::RouteHeader(_)
-            | Record::RouteDraft { .. } => unreachable!("handled by Records::put"),
+            Record::Graph { .. } | Record::JourneyHeader(_) | Record::RouteHeader(_) => {
+                unreachable!("handled by Records::put")
+            }
         }
     }
 
@@ -220,7 +212,6 @@ impl Records {
             RecordKey::Domain(domain) => self.remove_domain(domain),
             RecordKey::Graph(graph) => *self.graph_mut(graph) = Graph::default(),
             RecordKey::InGraph { graph, key } => remove_in_graph(self.graph_mut(graph), key),
-            RecordKey::RouteDraft(route) => self.route_mut(route).draft = None,
             RecordKey::Identity(identity) => {
                 self.deployment.identities.remove(identity);
             }

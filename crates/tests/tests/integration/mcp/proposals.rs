@@ -107,7 +107,6 @@ fn fresh_route_writes() -> [serde_json::Value; 3] {
             json!({ "note": "Draft a route" }),
             json!([
                 { "op": "create_route", "name": "Fresh" },
-                { "op": "open_draft", "source": "edit" },
                 add("n_setup", "setup", "group", "Setup", None),
                 add("n_testing", "testing", "group", "Testing", None),
                 add("n_one", "one", "action", "One", Some("n_setup")),
@@ -175,7 +174,6 @@ async fn a_new_routes_draft_is_corrected_into_its_end_state() {
         ops,
         [
             "create_route".to_owned(),
-            "open_draft".to_owned(),
             r#"add "n_setup" under null with 0 resources and 0 requires"#.to_owned(),
             r#"add "n_testing" under null with 0 resources and 0 requires"#.to_owned(),
             r#"add "n_two" under "n_testing" with 1 resources and 0 requires"#.to_owned(),
@@ -265,7 +263,7 @@ async fn a_save_that_cannot_be_made_is_answered_by_its_kind() {
     let save = json!({ "target": { "route": "saved" }, "base_revision": 0, "patch_id": "p_save",
         "proposal": "pr_save", "mutations": [
             { "op": "create_route", "name": "Saved" },
-            { "op": "open_draft", "source": { "save_as_route": { "journey": "j_missing" } } },
+            { "op": "save_as_route", "journey": "j_missing" },
         ] });
     let answered = world.call(&ann, "apply_patch", save).await;
     assert!(
@@ -316,7 +314,7 @@ async fn a_write_to_a_proposal_is_refused_at_the_argument_at_fault() {
                 arguments["target"] = json!({ "route": "saved" });
                 arguments["mutations"] = json!([
                     { "op": "create_route", "name": "Saved" },
-                    { "op": "open_draft", "source": { "save_as_route": { "journey": "j_vendor_eval" } } },
+                    { "op": "save_as_route", "journey": "j_vendor_eval" },
                     ingest.clone(),
                 ]);
             }),
@@ -367,12 +365,9 @@ async fn a_stale_or_closed_proposal_takes_no_addition() {
 
 /// A route-creating proposal of a chain of `steps` actions, each requiring the one before: a
 /// proposal holds its net draft, so each edge is folded into the node it belongs to, and the
-/// draft is `2 + steps` mutations, in order.
+/// draft is `1 + steps` mutations, in order.
 fn chain(steps: usize) -> Vec<Value> {
-    let mut mutations = vec![
-        json!({ "op": "create_route", "name": "Chain" }),
-        json!({ "op": "open_draft", "source": "edit" }),
-    ];
+    let mut mutations = vec![json!({ "op": "create_route", "name": "Chain" })];
     for step in 0..steps {
         mutations.push(json!({ "op": "add_node", "node": {
             "key": format!("n_step_{step}"), "id": format!("step-{step}"),
@@ -395,7 +390,7 @@ fn chain(steps: usize) -> Vec<Value> {
 async fn a_proposal_read_leaves_the_draft_out_until_asked() {
     let world = World::new();
     let ann = user("u_ann");
-    let mutations = chain(298);
+    let mutations = chain(299);
     let create = json!({ "target": { "route": "chain" }, "base_revision": 0, "patch_id": "p_chain",
         "proposal": "pr_chain", "note": "A long chain", "mutations": mutations });
     world.ok(&ann, "apply_patch", create).await;
@@ -410,7 +405,7 @@ async fn a_proposal_read_leaves_the_draft_out_until_asked() {
         None,
         "a review leaves the draft out"
     );
-    assert_eq!(reviewed["proposal"]["outline"]["nodes_added"], 298);
+    assert_eq!(reviewed["proposal"]["outline"]["nodes_added"], 299);
     assert_eq!(reviewed["proposal"].get("draft"), None);
     let bytes = serde_json::to_vec(&reviewed).unwrap().len();
     assert!(bytes < 2048, "the review of 300 mutations is {bytes} bytes");
@@ -450,7 +445,7 @@ async fn a_saved_routes_items_are_read_without_its_mutations() {
     let save = json!({ "target": { "route": "saved" }, "base_revision": 0, "patch_id": "p_save",
         "proposal": "pr_save", "note": "Save it", "mutations": [
             { "op": "create_route", "name": "Saved" },
-            { "op": "open_draft", "source": { "save_as_route": { "journey": "j_vendor_eval" } } },
+            { "op": "save_as_route", "journey": "j_vendor_eval" },
         ] });
     world.ok(&ann, "apply_patch", save).await;
     let held = world
@@ -498,10 +493,7 @@ async fn a_saved_routes_items_are_read_without_its_mutations() {
 
 /// A route-creating proposal of `steps` independent actions, with one exclusion item for each.
 async fn wide(world: &World, steps: usize) -> (Vec<Value>, Vec<Value>) {
-    let mut mutations = vec![
-        json!({ "op": "create_route", "name": "Wide" }),
-        json!({ "op": "open_draft", "source": "edit" }),
-    ];
+    let mut mutations = vec![json!({ "op": "create_route", "name": "Wide" })];
     mutations.extend((0..steps).map(|step| {
         json!({ "op": "add_node", "node": {
             "key": format!("n_step_{step}"), "id": format!("step-{step}"),
@@ -551,7 +543,6 @@ fn drafting_message(base: u64, message: &str) -> Value {
     json!({ "target": { "route": "vendor-evaluation" }, "base_revision": base,
         "patch_id": "p_message", "note": "Draft the access request", "proposal": "pr_message",
         "mutations": [
-            { "op": "open_draft", "source": "edit" },
             { "op": "add_resource", "node": "n_access", "resource": {
                 "key": "a_access_ask", "message_draft": message } },
         ] })
@@ -581,7 +572,7 @@ async fn a_placeholder_naming_a_role_by_id_is_refused_with_the_form_a_write_take
     let Err(cairn_mcp::ToolError::Arguments { path, message }) = &by_id else {
         panic!("{by_id:?}");
     };
-    assert_eq!(path, "mutations[1].resource.message_draft");
+    assert_eq!(path, "mutations[0].resource.message_draft");
     assert!(
         message.starts_with("message draft: role \"reviewer\""),
         "{message}"

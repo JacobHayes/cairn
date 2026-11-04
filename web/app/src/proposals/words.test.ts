@@ -88,15 +88,15 @@ describe("outlineWords (C14)", () => {
     expect(outlineWords({}, "undone")).toBe("Would have changed nothing.");
   });
 
-  it("says a publish in each tense", () => {
-    const outline = { facts: [{ fact: "publishes_draft" as const }] };
-    expect(outlineWords(outline)).toBe("Publishes the draft.");
-    expect(outlineWords(outline, "done")).toBe("Published the draft.");
+  it("says a restore in each tense", () => {
+    const outline = { facts: [{ fact: "restores_route" as const }] };
+    expect(outlineWords(outline)).toBe("Restores the route.");
+    expect(outlineWords(outline, "done")).toBe("Restored the route.");
   });
 
   it("puts a lifecycle fact first, before the nodes", () => {
-    const words = outlineWords({ facts: [{ fact: "opens_draft" }], nodes_added: 1 });
-    expect(words.indexOf("opens")).toBeLessThan(words.indexOf("1"));
+    const words = outlineWords({ facts: [{ fact: "retires_route" }], nodes_added: 1 });
+    expect(words.indexOf("retires")).toBeLessThan(words.indexOf("1"));
   });
 });
 

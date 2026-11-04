@@ -5,7 +5,7 @@ import type { Answered, HttpFailure, Rejection } from "@cairn/client";
 import { describe, expect, it } from "vitest";
 
 import { aboutNode, renaming, startRoot } from "./edits.test-support.ts";
-import { inFlightOf, pendingOf, problemsOf, submitWrite, unansweredOf, unlandedWords, type Sent } from "./edit-manager.ts";
+import { inFlightOf, pendingOf, problemsOf, startingProposalOf, submitWrite, unansweredOf, unlandedWords, type Sent } from "./edit-manager.ts";
 import { CountingClock, FakeHost, deferred, settled } from "./fake.test-support.ts";
 import { RESEND_COUNT_MAX, writeView, type WriteSnapshot } from "./write-machine.ts";
 import { patchOf } from "./writes.ts";
@@ -360,5 +360,31 @@ describe("the problems in order", () => {
     await submitWrite(edits, { id: "p_i", command: { kind: "import", request: { patch_id: "p_i", file: {} as never } }, about: { edit: "import:new-route" } });
     await submitWrite(edits, sentOf(patchOf({ target: { journey: "j_one" }, baseRevision: 3, mutations: [] }, "p_c"), aboutNode("n_c"), () => Promise.resolve(invalid)));
     expect(problemsOf(edits.getSnapshot().context.writes, false).map((problem) => problem.id)).toEqual(["p_a", "p_i", "p_c"]);
+  });
+});
+
+describe("a route's first edit", () => {
+  const starting = (id: string, route: string, extra: { proposalRevision?: number } = {}): Sent => ({
+    id,
+    command: { kind: "patch", patch: patchOf({ target: { route }, baseRevision: 3, mutations: [] }, id), proposal: `pr_${id}`, ...extra },
+    about: { edit: `author:route:${route}:node-form:n_a` },
+  });
+
+  it("is out from its send until its page holds the proposal, only for its own route, and only as a start", async () => {
+    const { host, edits, writes } = await startRoot();
+    expect(startingProposalOf(writes(), "vendor")).toBe(false);
+    const held = deferred<Answered<HttpFailure>>();
+    host.answers = [held.promise, applied];
+    void submitWrite(edits, starting("p_a", "vendor"));
+    await settled();
+    expect(startingProposalOf(writes(), "vendor")).toBe(true);
+    expect(startingProposalOf(writes(), "other")).toBe(false);
+    held.resolve(applied);
+    await settled();
+    // An edit added to a proposal that exists starts nothing.
+    expect(startingProposalOf(writes(), "other")).toBe(false);
+    void submitWrite(edits, { ...starting("p_b", "other", { proposalRevision: 2 }), about: { edit: "author:proposal:pr_x:node-form:n_b" } });
+    await settled();
+    expect(startingProposalOf(writes(), "other")).toBe(false);
   });
 });

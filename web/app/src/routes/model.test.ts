@@ -3,7 +3,7 @@ import type { Schema } from "@cairn/client";
 import { describe, expect, it } from "vitest";
 
 import type { RouteRead } from "../data/reads.ts";
-import { activeJourneyCounts, exportName, inUseWords, routeMoves, startableVersion, versionRows } from "./model.ts";
+import { activeJourneyCounts, exportName, inUseWords, startableVersion, versionRows } from "./model.ts";
 
 type Summary = Schema<"JourneySummary">;
 
@@ -45,32 +45,24 @@ describe("route detail (C17)", () => {
 });
 
 describe("what an author can do to a route (A11, A19)", () => {
-  it("opens a draft only when none is open, and publishes or discards only an open one", () => {
-    const route = threeVersions(false).route;
-    expect(routeMoves(route)).toEqual({ open: true, publish: false, discard: false, retire: true });
-    expect(routeMoves({ ...route, draft: { extends: 3, graph: {} } })).toEqual({ open: false, publish: true, discard: true, retire: true });
-    expect(routeMoves({ ...route, header: { ...route.header, retired: true } }).retire).toBe(false);
-  });
-
-  it("names an exported file by route and version, or draft", () => {
-    expect(exportName("r", 2)).not.toBe(exportName("r", undefined));
+  it("names an exported file by route and version", () => {
+    expect(exportName("r", 2)).not.toBe(exportName("r", 3));
     expect(exportName("r", 2)).toMatch(/\.yaml$/);
   });
 });
 
 describe("the routes index", () => {
-  const route = (extra: Partial<Schema<"RouteSummary">["header"]>, latest: number | null): Schema<"RouteSummary"> => ({
+  const route = (extra: Partial<Schema<"RouteSummary">["header"]>, latest: number): Schema<"RouteSummary"> => ({
     header: { id: "r", name: "R", ...extra },
     revision: 1,
     latest_version: latest,
-    draft_open: false,
+    open_proposals: 0,
   });
 
-  it("starts a journey from the latest published version of a route that is not retired, a draft being open or not", () => {
+  it("starts a journey from the latest published version of a route that is not retired, proposals being open or not", () => {
     expect(startableVersion(route({}, 3))).toBe(3);
-    expect(startableVersion({ ...route({}, 3), draft_open: true })).toBe(3);
+    expect(startableVersion({ ...route({}, 3), open_proposals: 2 })).toBe(3);
     expect(startableVersion(route({ retired: true }, 3))).toBeUndefined();
-    expect(startableVersion(route({}, null))).toBeUndefined();
   });
 
   it("counts active journeys by the route they came from, and no others", () => {

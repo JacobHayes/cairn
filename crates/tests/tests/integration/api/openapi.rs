@@ -471,7 +471,7 @@ mod in_process {
                 "base_revision": 0,
                 "mutations": [
                     {"op": "create_route", "name": "Saved"},
-                    {"op": "open_draft", "source": {"save_as_route": {"journey": "j_vendor_eval"}}},
+                    {"op": "save_as_route", "journey": "j_vendor_eval"},
                 ],
             },
             "proposal": "pr_save",

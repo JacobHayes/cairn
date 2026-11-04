@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 use cairn_schema::{
     Deployment, Domain, GraphId, Identity, IdentityKey, IdentitySet, Journey, JourneyHeader,
     JourneyId, Lineage, PatchId, PatchReceipt, Proposal, ProposalClosing, ProposalDraft,
-    ProposalId, Revision, RevisionOf, Route, RouteDraft, RouteHeader, RouteId, RouteVersion,
-    VersionNumber,
+    ProposalId, Revision, RevisionOf, Route, RouteHeader, RouteId, RouteVersion, VersionNumber,
 };
 use cairn_store::backend::StoredReceipt;
 use cairn_store::{Document, LoadTarget, Revisions, StoreError};
@@ -117,19 +116,10 @@ pub(crate) fn route(connection: &Connection, id: &RouteId) -> Result<Option<Rout
     for row in rows(connection, select, vec![text(id)])? {
         versions.insert(row.number::<VersionNumber>(0)?);
     }
-    let select = "SELECT extends FROM route_drafts WHERE route_id = ?1";
-    let draft = match first(connection, select, vec![text(id)])? {
-        Some(row) => Some(RouteDraft {
-            extends: row.opt_int(0)?.map(crate::sql::number).transpose()?,
-            graph: graph::load(connection, &GraphId::RouteDraft(id.clone()))?,
-        }),
-        None => None,
-    };
     Ok(Some(Route {
         header,
         revision,
         versions,
-        draft,
     }))
 }
 

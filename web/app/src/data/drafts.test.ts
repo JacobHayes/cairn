@@ -3,7 +3,7 @@
 // screen reused for another journey or node.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { draftAt, draftKeys, readDraft, writeDraft } from "./drafts.ts";
+import { draftAt, draftKeys, moveDrafts, readDraft, writeDraft } from "./drafts.ts";
 import { memoryStorage } from "./fake.test-support.ts";
 
 function storing(): void {
@@ -21,6 +21,13 @@ describe("drafts kept per tab", () => {
     expect(readDraft("title:j_a:n_x")).toEqual({ text: "Typed" });
     writeDraft("title:j_a:n_x", undefined);
     expect(readDraft("title:j_a:n_x")).toBeUndefined();
+  });
+
+  it("never read a draft an older build kept in the shape it had then", () => {
+    storing();
+    sessionStorage.setItem("cairn:draft:node-form:journey:j_a:n_x", JSON.stringify({ edits: {}, base: 7 }));
+    expect(readDraft("node-form:journey:j_a:n_x")).toBeUndefined();
+    expect(draftKeys("node-form:")).toEqual([]);
   });
 
   it("are listed by what follows a prefix, so a screen can tell what is unsent", () => {
@@ -67,5 +74,21 @@ describe("a draft follows its key, not the screen it was typed on", () => {
     const copy = draftAt({ key: "title:j_hiring:n_offer", value: "Offer, typed" }, "title:j_copy:n_offer");
     expect(copy).toEqual({ key: "title:j_copy:n_offer", value: undefined });
     expect(draftAt(copy, "title:j_hiring:n_offer").value).toBe("Offer, typed");
+  });
+});
+
+describe("drafts moved with their editing session", () => {
+  it("follow the domain a key names, wherever it stands in the key, and leave other domains alone", () => {
+    storing();
+    writeDraft("node-form:route:a:n_one", { edits: { title: "One" } });
+    writeDraft("add-node:route:a", { title: "New" });
+    writeDraft("header:route:a:route", { name: "Name" });
+    writeDraft("node-form:route:ab:n_other", { edits: {} });
+    writeDraft("node-form:proposal:pr_x:n_kept", { edits: {} });
+    moveDrafts("route:a", "proposal:pr_x");
+    expect(readDraft("node-form:proposal:pr_x:n_one")).toEqual({ edits: { title: "One" } });
+    expect(readDraft("add-node:proposal:pr_x")).toEqual({ title: "New" });
+    expect(readDraft("header:proposal:pr_x:route")).toEqual({ name: "Name" });
+    expect(draftKeys("")).toEqual(["add-node:proposal:pr_x", "header:proposal:pr_x:route", "node-form:proposal:pr_x:n_kept", "node-form:proposal:pr_x:n_one", "node-form:route:ab:n_other"]);
   });
 });

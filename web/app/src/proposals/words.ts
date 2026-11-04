@@ -221,6 +221,8 @@ export function itemHeading(item: ReviewItem, names: Names): string {
       return `Removal of ${quoted(names.node(item.removal.node))}`;
     case "violation":
       return "Violation";
+    case "saved_from":
+      return "Saved from a journey";
   }
 }
 
@@ -241,9 +243,6 @@ const VERBS = {
   set: ["sets", "set"],
   retire: ["retires", "retired"],
   restore: ["restores", "restored"],
-  open: ["opens", "opened"],
-  discard: ["discards", "discarded"],
-  publish: ["publishes", "published"],
   insert: ["inserts", "inserted"],
   merge: ["merges", "merged"],
   delete: ["deletes", "deleted"],
@@ -274,12 +273,6 @@ function factWords(fact: OutlineFact, say: Say): string {
       return `${say("retire")} the route`;
     case "restores_route":
       return `${say("restore")} the route`;
-    case "opens_draft":
-      return `${say("open")} a draft`;
-    case "discards_draft":
-      return `${say("discard")} the draft`;
-    case "publishes_draft":
-      return `${say("publish")} the draft`;
     case "inserts_route":
       return `${say("insert")} a route`;
   }

@@ -122,6 +122,7 @@ impl MemoryStore {
         violations.extend(candidate.violations(&shape)?);
         backend::reject_violations(violations)?;
         candidate.advance(&shape)?;
+        candidate.publishing.clear();
         if self.faults.take_failure(CommitPoint::BetweenStateAndEvents) {
             return Err(injected(CommitPoint::BetweenStateAndEvents));
         }
@@ -291,7 +292,7 @@ impl Domains {
             let content = self.graph(graph);
             if content != cairn_schema::Graph::default() && !self.owns(graph) {
                 return Err(StoreError::Malformed(format!(
-                    "{graph:?} has content but no journey, draft, or version holds it"
+                    "{graph:?} has content but no journey or version holds it"
                 )));
             }
             violations.extend(backend::graph_violations(graph, &content));
@@ -307,7 +308,6 @@ impl Domains {
         use cairn_schema::GraphId;
         match graph {
             GraphId::Journey(journey) => self.journeys.contains_key(journey),
-            GraphId::RouteDraft(route) => self.drafts.contains_key(route),
             GraphId::RouteVersion { route, version } => {
                 self.versions.contains_key(&(route.clone(), *version))
             }

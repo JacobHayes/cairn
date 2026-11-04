@@ -5,6 +5,7 @@ mod fold;
 mod preview;
 mod resolve;
 
+#[cfg(feature = "testing")]
 pub(crate) use fold::fold_counted;
 pub use fold::{Taken, fold};
 pub use preview::{Candidate, candidate, destination_after, preview, preview_of};

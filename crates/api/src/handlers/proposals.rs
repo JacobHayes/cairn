@@ -212,7 +212,7 @@ pub async fn refresh(
             .await
     })
     .await?;
-    drafted_written(&logged_patch, &logged_id, "refresh", drafted)
+    drafted_written(&logged_patch, Some(&logged_id), "refresh", drafted)
 }
 
 /// `POST /api/{destination}/proposals/{proposal}/preview` (C14, D7, I6).
@@ -279,13 +279,19 @@ pub(crate) fn proposal_written(
     write: &'static str,
     written: Result<ProposalWritten, WriteError>,
 ) -> Answer<ProposalAnswer> {
-    drafted_written(patch_id, id, write, written.map_err(ProposeError::Write))
+    drafted_written(
+        patch_id,
+        Some(id),
+        write,
+        written.map_err(ProposeError::Write),
+    )
 }
 
-/// Logs and counts a proposal write that drafts, and answers it.
+/// Logs and counts a proposal write that drafts, and answers it. `id` is the proposal it
+/// wrote, none when the write was refused before one was named.
 pub(crate) fn drafted_written(
     patch_id: &PatchId,
-    id: &ProposalId,
+    id: Option<&ProposalId>,
     write: &'static str,
     written: Result<ProposalWritten, ProposeError>,
 ) -> Answer<ProposalAnswer> {
@@ -294,7 +300,7 @@ pub(crate) fn drafted_written(
         Ok(answer) => answer.outcome(),
         Err(error) => refusal_outcome(error),
     };
-    tracing::info!(patch_id = %patch_id, proposal = %id, write, outcome, "proposal");
+    tracing::info!(patch_id = %patch_id, proposal = id.map(tracing::field::display), write, outcome, "proposal");
     observe::patch_outcome(outcome);
     Ok(Json(answer?))
 }

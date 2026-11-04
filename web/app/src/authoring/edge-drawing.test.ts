@@ -38,6 +38,8 @@ const authored: Authored = {
   deployment: { revision: 1 },
   today: "2026-10-06",
   route: undefined,
+  versions: [],
+  proposal: undefined,
 };
 
 const receipt = { patch_id: "p_x", domain: { route: "r_one" }, content_hash: "h", revision: 4 };
@@ -75,6 +77,7 @@ function fakeKeys() {
 /** A drawing over a real edit manager and a fake host; the previews wait for the test. */
 async function drawing(options: { host?: FakeHost } = {}) {
   const root = await startRoot(options);
+  const startedBy: string[] = [];
   const keys = fakeKeys();
   const previews: { mutations: unknown[]; answer: ReturnType<typeof deferred<Preview>> }[] = [];
   const flags = { compatible: true };
@@ -86,6 +89,7 @@ async function drawing(options: { host?: FakeHost } = {}) {
       return answer.promise;
     },
     compatible: () => flags.compatible,
+    started: (proposal) => { startedBy.push(proposal); },
     keys: keys.source,
   };
   const actor = createActor(edgeDrawing, { input });
@@ -101,8 +105,9 @@ async function drawing(options: { host?: FakeHost } = {}) {
     start: (from: string) => {
       actor.send({ type: "start", from });
     },
-    pick: (to: string) => {
-      actor.send({ type: "pick", to, authored, user: "u_fake", address: "/routes/r_one/draft" });
+    startedBy,
+    pick: (to: string, starts?: { id: string; title: string }) => {
+      actor.send({ type: "pick", to, authored, user: "u_fake", address: "/routes/r_one/draft", ...(starts === undefined ? {} : { starts }) });
     },
     cancel: () => {
       actor.send({ type: "cancel" });
@@ -342,6 +347,29 @@ describe("the drawing follows its write wherever it is dealt with (H5)", () => {
   });
 });
 
+describe("the first edge of a route starts its proposal (A3, A11)", () => {
+  it("sends the edge to a new proposal, and tells the page to follow it once the write lands", async () => {
+    const d = await drawing();
+    d.host.answers = [applied];
+    d.start("n_a");
+    d.pick("n_c", { id: "pr_first", title: "Edit One" });
+    await d.answerPreview(accepted);
+    expect(d.host.extras[0]).toMatchObject({ proposal: "pr_first", note: "Edit One" });
+    expect(d.view()).toEqual({ state: "inactive" });
+    expect(d.startedBy).toEqual(["pr_first"]);
+  });
+
+  it("tells the page of nothing for an edge added to a proposal the page holds", async () => {
+    const d = await drawing();
+    d.host.answers = [applied];
+    d.start("n_a");
+    d.pick("n_c");
+    await d.answerPreview(accepted);
+    expect(d.view()).toEqual({ state: "inactive" });
+    expect(d.startedBy).toEqual([]);
+  });
+});
+
 describe("a write with no answer keeps the drawing saving while it is resent (H5)", () => {
   it("closes when a resend lands", async () => {
     const d = await drawing();
@@ -460,7 +488,7 @@ interface Walk {
 }
 
 const walkKeys: KeySource = { listen: () => () => undefined };
-const walkInput = (compatible: boolean): DrawingInput => ({ edits: {} as EditsRef, preview: () => new Promise<Preview>(() => undefined), compatible: () => compatible, keys: walkKeys });
+const walkInput = (compatible: boolean): DrawingInput => ({ edits: {} as EditsRef, preview: () => new Promise<Preview>(() => undefined), compatible: () => compatible, keys: walkKeys, started: () => undefined });
 const picks = (["n_c", "n_d", "n_group"] as const).map((to): DrawingEvent => ({ type: "pick", to, authored, user: "u_fake", address: undefined }));
 const previewAnswers = [accepted, { outcome: "unavailable", message: "no engine" } as const, rejected].map((output) => ({ type: "xstate.done.actor.preview", output }) as unknown as Event);
 const walkEvents: Event[] = [

@@ -52,7 +52,7 @@ on_both_stores!(
     a_resubmitted_apply_is_answered_from_its_receipt,
     a_proposal_write_ticks_the_proposal_and_its_apply_ticks_both,
     another_destinations_proposal_is_missing_never_rejected,
-    a_proposal_discarding_a_draft_leaves_the_latest_version_on_show,
+    a_proposal_editing_a_route_shows_the_version_it_would_publish,
 );
 
 const AT: &str = "2026-10-06T12:00:00Z";
@@ -416,11 +416,32 @@ async fn a_proposal_creates_its_destination_at_revision_zero(store: Arc<dyn Stor
         .unwrap()
         .unwrap();
     assert_eq!(created.revision, revision(1));
+    // Revision 0 says the destination does not exist: a second create of it is stale at once,
+    // not a proposal that could never apply.
+    let again: ProposalDraft = from_yaml(
+        "title: Again\ndestination_revision: 0\nmutations:\n- op: create_journey\n  name: Fresh\n",
+    )
+    .unwrap();
+    let Rejection::Stale { conflicts, .. } = refused(
+        service
+            .create_proposal(
+                &agent,
+                patch_id("p_again"),
+                &fresh,
+                &"pr_two".parse().unwrap(),
+                again,
+            )
+            .await,
+    ) else {
+        panic!("a create of a destination that exists is stale");
+    };
+    assert_eq!(conflicts[0].of, RevisionOf::Domain(fresh));
+    assert_eq!(conflicts[0].current, revision(1));
 }
 
-/// C14, A11: a proposal that discards a route's draft shows the route as it would be left,
-/// the published version it falls back to, and not the draft it discards.
-async fn a_proposal_discarding_a_draft_leaves_the_latest_version_on_show(store: Arc<dyn Store>) {
+/// C14, A11: a proposal that edits a route shows the route as it would be left: the next
+/// version it would publish, holding the edit and what was there.
+async fn a_proposal_editing_a_route_shows_the_version_it_would_publish(store: Arc<dyn Store>) {
     let (service, _) = service_over(store);
     let author = call("u_lead", AT);
     let route = Domain::Route("r_one".parse().unwrap());
@@ -428,16 +449,9 @@ async fn a_proposal_discarding_a_draft_leaves_the_latest_version_on_show(store: 
         "p_v1",
         "{route: r_one}",
         0,
-        "- op: create_route\n  name: One\n- op: open_draft\n  source: import\n- op: add_node\n  node: {key: n_a, id: a, kind: action, title: A}\n- op: publish_draft\n",
+        "- op: create_route\n  name: One\n- op: add_node\n  node: {key: n_a, id: a, kind: action, title: A}\n",
     );
     applied(service.patch(&author, &domain(made)).await);
-    let reopened = patch(
-        "p_v2",
-        "{route: r_one}",
-        1,
-        "- op: open_draft\n  source: edit\n",
-    );
-    applied(service.patch(&author, &domain(reopened)).await);
     let at = service
         .route(&"r_one".parse().unwrap())
         .await
@@ -446,7 +460,7 @@ async fn a_proposal_discarding_a_draft_leaves_the_latest_version_on_show(store: 
         .revision
         .get();
     let draft: ProposalDraft = from_yaml(&format!(
-        "title: Drop the draft\ndestination_revision: {at}\nmutations:\n- op: discard_draft\n"
+        "title: Add a step\ndestination_revision: {at}\nmutations:\n- op: add_node\n  node: {{key: n_b, id: b, kind: action, title: B}}\n"
     ))
     .unwrap();
     saved(
@@ -462,9 +476,10 @@ async fn a_proposal_discarding_a_draft_leaves_the_latest_version_on_show(store: 
     let Some(DestinationAfter::Route { route, latest }) = review.after else {
         panic!("the route it would leave");
     };
-    assert!(route.draft.is_none(), "the draft is gone");
-    let latest = latest.expect("the published version it falls back to");
+    assert_eq!(route.versions.len(), 2, "the proposal publishes version 2");
+    let latest = latest.expect("the version it publishes");
     assert!(latest.graph.nodes.get(&"n_a".parse().unwrap()).is_some());
+    assert!(latest.graph.nodes.get(&"n_b".parse().unwrap()).is_some());
 }
 
 /// I6: a discarded proposal stays discarded: applying it is refused.

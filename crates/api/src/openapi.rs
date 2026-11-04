@@ -262,7 +262,7 @@ fn writes() -> Vec<Operation> {
             path: &[ROUTE_ID],
             ..patch(
                 &at::PATCH_ROUTE,
-                "Applies a route patch, its draft included.",
+                "Applies a route patch; one that changes its structure publishes the next version.",
             )
         },
         patch(
@@ -386,12 +386,12 @@ fn bulk() -> Vec<Operation> {
         Operation {
             path: &[ROUTE_ID],
             body: Some(schema_of::<RouteImport>),
-            success: json::<PatchAnswer>(),
+            success: json::<ProposalAnswer>(),
             patch: true,
             ..operation(
                 &at::IMPORT_ROUTE,
-                "Imports a route file as a new route or a new draft extending a published \
-                 version, matched by key or path; one route patch.",
+                "Imports a route file as a proposal: a new route, or the next version of an \
+                 existing one, matched to the latest version by key or path.",
             )
         },
         Operation {
@@ -399,8 +399,8 @@ fn bulk() -> Vec<Operation> {
             query: query::EXPORT_PARAMS,
             ..read::<RouteFile>(
                 &at::EXPORT_ROUTE,
-                "A published version, or the draft, as a route file: every key kept, in one \
-                 sorted order, naming the version it extends.",
+                "A published version (the latest by default) as a route file: every key kept, \
+                 in one sorted order.",
             )
         },
     ]
@@ -432,7 +432,7 @@ fn reads() -> Vec<Operation> {
         },
         Operation {
             path: &[ROUTE_ID],
-            ..read::<Route>(&at::ROUTE, "A route with its draft.")
+            ..read::<Route>(&at::ROUTE, "A route with its published versions.")
         },
         Operation {
             path: &[ROUTE_ID],
@@ -609,10 +609,10 @@ fn assistant() -> Vec<Operation> {
 : its direct writes with their consequences, and its proposals for review.",
         ),
         turn(
-            &at::ASSISTANT_ROUTE_DRAFT,
+            &at::ASSISTANT_ROUTE,
             &[ROUTE_ID],
-            "One assistant turn about a route's draft, when the capabilities offer the \
-             assistant: what it drafts arrives as proposals on the draft.",
+            "One assistant turn about a route, when the capabilities offer the \
+             assistant: what it drafts arrives as proposals on the route.",
         ),
         Operation {
             path: &[JOURNEY_ID],
@@ -627,8 +627,8 @@ fn assistant() -> Vec<Operation> {
             path: &[ROUTE_ID],
             success: json::<Conversation>(),
             ..operation(
-                &at::ASSISTANT_ROUTE_DRAFT_CONVERSATION,
-                "The caller's conversation with the assistant about a route's draft, as \
+                &at::ASSISTANT_ROUTE_CONVERSATION,
+                "The caller's conversation with the assistant about a route, as \
                  kept, when the capabilities offer the assistant.",
             )
         },

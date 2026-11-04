@@ -10,12 +10,13 @@ import { Link, useNavigate } from "react-router";
 
 import type { Kind, Role } from "../authoring/graph.ts";
 import { treeOf } from "../authoring/graph.ts";
-import { useDeployment, useUserWords } from "../data/react.ts";
+import { useDeployment, useJourney, useUserWords } from "../data/react.ts";
 import { Section } from "../detail/parts.tsx";
 import { ShortfallView } from "../detail/ShortfallView.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { Inspector } from "../shell/frame.tsx";
 import { Badge, Button } from "../ui/kit.tsx";
+import { namedList } from "../ui/words.ts";
 import { Markdown } from "../ui/markdown.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
 import { Additions, ChangeList } from "./Changes.tsx";
@@ -25,14 +26,15 @@ import { RailLine, useLineOf, type LineOf } from "./lineSlot.tsx";
 import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
 import { useLand } from "./landing.ts";
-import { identityDiff, useLayer, type Layer, type LayerModel } from "./layer.ts";
-import { ADD_NODE_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type DiffKind, type DiffMark, type Proposal } from "./model.ts";
+import { identityDiff, useLayer, type Layer, type LayerModel, type Reviewing } from "./layer.ts";
+import { ADD_NODE_EDITOR, AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type DiffKind, type DiffMark, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
 import { subjectOf, violationNode } from "../data/writes.ts";
 import { fieldValueWords, itemHeading, mutationWords, outlineWords, stateValueWords } from "./words.ts";
 import { fieldWords } from "../status/words.ts";
 import { stateOf, type Blocker } from "./model.ts";
+import { unsavedLabel } from "../authoring/unsaved.ts";
 import "./proposals.css";
 
 /** What each thing that stops an apply says, in the rail's "Apply waits for" line and on Apply's hover. */
@@ -45,22 +47,34 @@ const BLOCKER_WORDS: Record<Exclude<Blocker, "editing">, string> = {
   no_preview: "its preview",
 };
 
-/** What an editor still holding something is waiting on, said for what it holds: a node typed and not added, or an edit with a problem. */
-function editingWords(invalid: ReadonlySet<string>): string[] {
+/** What an editor still holding something is waiting on, said for what it holds: a node typed and not added, input typed in a form and not saved (`unsent` names the forms), or an edit with a problem. */
+function editingWords(invalid: ReadonlySet<string>, unsent: readonly string[]): string[] {
   return [
     ...(invalid.has(ADD_NODE_EDITOR) ? ["the node you are adding to be added or cleared"] : []),
-    ...([...invalid].some((editor) => editor !== ADD_NODE_EDITOR) ? ["an edit with a problem to be fixed or dropped"] : []),
+    ...(invalid.has(AUTHORING_EDITOR) ? [`what you typed in ${namedList(unsent)} to be saved or cleared`] : []),
+    ...([...invalid].some((editor) => editor !== ADD_NODE_EDITOR && editor !== AUTHORING_EDITOR) ? ["an edit with a problem to be fixed or dropped"] : []),
   ];
 }
 
+/** What the layer's Apply is called: a route's is Publish, which makes its next version. */
+export function holdVerb(layer: Layer): string {
+  return layer.kind === "route" ? "publishing it" : "applying it";
+}
+
 /** "Apply waits for a refresh and the choices below": the holds in words, without counts; none when nothing holds. `invalid` names the editors holding something. */
-export function holdsWords(blockers: readonly Blocker[], invalid: ReadonlySet<string>): string | undefined {
-  const words = blockers.flatMap((blocker) => (blocker === "not_open" ? [] : blocker === "editing" ? editingWords(invalid) : [BLOCKER_WORDS[blocker]]));
+export function holdsWords(blockers: readonly Blocker[], invalid: ReadonlySet<string>, verb = "Apply", unsent: readonly string[] = []): string | undefined {
+  const words = blockers.flatMap((blocker) => (blocker === "not_open" ? [] : blocker === "editing" ? editingWords(invalid, unsent) : [BLOCKER_WORDS[blocker]]));
   if (words.length === 0) {
     return undefined;
   }
   const last = words.at(-1) ?? "";
-  return `Apply waits for ${words.length === 1 ? last : `${words.slice(0, -1).join(", ")} and ${last}`}.`;
+  return `${verb} waits for ${words.length === 1 ? last : `${words.slice(0, -1).join(", ")} and ${last}`}.`;
+}
+
+/** What holds the layer's Apply (Publish for a route), in words; none when nothing does. */
+export function layerHolds(layer: Layer, reviewing: Reviewing, blockers: readonly Blocker[] = reviewing.blockers): string | undefined {
+  const titleOf = (key: string) => layer.model?.names.node(key) ?? key;
+  return holdsWords(blockers, reviewing.invalid, layer.kind === "route" ? "Publish" : "Apply", reviewing.unsent.map((form) => unsavedLabel(form, titleOf)));
 }
 
 /** Before and after for the node picked: the fields that differ with what they were and are, or what it is to be added or removed. */
@@ -119,7 +133,7 @@ function Violations({ layer, model }: { layer: Layer; model: LayerModel }) {
   const move = model.editable && reviewing !== undefined ? (next: Schema<"Mutation">) => { reviewing.edit(withMutationsAdded(model.draft, [next])); } : undefined;
   return (
     <div className="callout callout-bad stack" role="alert" data-testid="proposal-violations">
-      <strong>As it stands, applying it would be refused:</strong>
+      <strong>As it stands, {holdVerb(layer)} would be refused:</strong>
       <ul className="detail-list">
         {violations.map((violation, at) => {
           const node = violationNode(violation);
@@ -196,12 +210,20 @@ function Unsaved({ layer }: { layer: Layer }) {
 /** Who proposed it, and with which agent: where "Proposed by you" lives now (the rows say what it changes). */
 function Origin({ proposal }: { proposal: Proposal }) {
   const userWords = useUserWords();
+  const from = (proposal.draft.items ?? []).find((item) => item.item === "saved_from");
   return (
     <p className="meta muted" data-testid="proposal-origin">
       Proposed by {userWords(proposal.created_by)}
-      {proposal.proposing_agent == null ? "" : " with an agent"}.
+      {proposal.proposing_agent == null ? "" : " with an agent"}
+      {from === undefined ? "" : <>, saved from <SavedFromName journey={from.journey} /></>}.
     </p>
   );
+}
+
+/** The journey a saved route came from, by name. */
+function SavedFromName({ journey }: { journey: string }) {
+  const view = useJourney(journey);
+  return <>{view.status === "ready" ? view.journey.header.name : "a journey"}</>;
 }
 
 const NO_EDITORS: ReadonlySet<string> = new Set();
@@ -354,7 +376,10 @@ function ChoicesFold({ model, contexts, onPick }: { model: LayerModel; contexts:
 function NodeEditor({ layer, model, node, back }: { layer: Layer; model: LayerModel; node: string; back: string }) {
   const contexts = useContexts(layer, model);
   const own = (key: string | undefined) => key === node;
-  const items = (model.draft.items ?? []).some((item) => itemNode(item) === node);
+  const itemsOf = (model.draft.items ?? []).filter((item) => itemNode(item) === node);
+  const items = itemsOf.length > 0;
+  // A choice is owed; leaving a node out is optional and says so, so ticking it never reads as progress.
+  const owes = itemsOf.some((item) => item.item !== "exclusion");
   const mark = model.marks[node];
   const changes = (model.draft.mutations ?? []).some((mutation) => subjectOf(mutation) === node);
   return (
@@ -374,7 +399,7 @@ function NodeEditor({ layer, model, node, back }: { layer: Layer; model: LayerMo
         <BeforeAfter node={node} mark={mark} model={model} />
       </Section>
       {items ? (
-        <Section title="To decide" open testId="item-decide">
+        <Section title={owes ? "To decide" : "In the route"} open testId="item-decide">
           <ItemList context={contexts.items} itemNode={itemNode} only={own} />
         </Section>
       ) : null}
@@ -457,6 +482,27 @@ function Closed({ layer }: { layer: Layer }) {
   );
 }
 
+/** What holds Apply, in words; at a phone's peek the short line. */
+function HoldsLine({ holds, blockers }: { holds: string | undefined; blockers: readonly Blocker[] }) {
+  if (holds === undefined) {
+    return null;
+  }
+  return (
+    <p tabIndex={-1} className="rail-holds" role="status" data-testid="apply-waits" data-blockers={blockers.join(" ")}>
+      {blockers.includes("unresolved") ? (
+        <>
+          <span className="rail-holds-full">{holds}</span>
+          <span className="rail-holds-peek" aria-hidden="true">
+            Choices needed. Apply shows them.
+          </span>
+        </>
+      ) : (
+        holds
+      )}
+    </p>
+  );
+}
+
 /** C14: the review rail of the layer on the page; `selected` is the node picked, if any, whose item editor replaces the proposal's folds, and `edge` the line picked (`<from>~<to>`), whose card does. */
 export function Rail({ selected, edge }: { selected: string | undefined; edge?: string | undefined }) {
   const layer = useLayer();
@@ -480,29 +526,18 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
   // A requirement the proposal adds or removes opens the line the view draws for it.
   const onLine = (from: string, to: string) => void navigate(addresses.line(from, to));
   const lined = selected === undefined && edge !== undefined && layer.kind !== "deployment";
-  const holds = holdsWords(reviewing.blockers.filter((blocker) => blocker !== "stale"), reviewing.invalid); // the out-of-date panel says the refresh
+  const holds = layerHolds(layer, reviewing, reviewing.blockers.filter((blocker) => blocker !== "stale")); // the out-of-date panel says the refresh
   const body: ReactNode =
     selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} lineOf={lineOf} onPick={onPick} onLine={onLine} />;
   return (
-    <Inspector focus={`proposal:${layer.id}:${selected ?? edge ?? ""}`} reveal={selected !== undefined || lined}>
-      <aside className="detail-panel panel stack" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>
+    <Inspector focus={`proposal:${layer.id}:${selected ?? edge ?? ""}`} reveal={selected !== undefined || lined || reviewing.blockers.some((blocker) => blocker !== "editing")}>
+      <aside className="detail-panel panel stack rail" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>
         <div className="stack rail-lead">
           <Head
             proposal={proposal}
             notes={
               <div className="stack rail-notes" data-testid="rail-notes">
-                {holds === undefined ? null : (
-                  <p tabIndex={-1} className="rail-holds" role="status" data-testid="apply-waits" data-blockers={reviewing.blockers.join(" ")}>
-                    {reviewing.blockers.includes("unresolved") ? (
-                      <>
-                        <span className="rail-holds-full">{holds}</span>
-                        <span className="rail-holds-peek" aria-hidden="true">Choices needed. Apply shows them.</span>
-                      </>
-                    ) : (
-                      holds
-                    )}
-                  </p>
-                )}
+                <HoldsLine holds={holds} blockers={reviewing.blockers} />
                 <StalePanel review={review} disabled={!model.editable} onRefresh={reviewing.refresh} />
                 <Problem write={reviewing.write} onRebase={reviewing.rebase} />
                 <Receipt receipt={reviewing.write.receipt} />

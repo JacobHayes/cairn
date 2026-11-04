@@ -54,7 +54,10 @@ is done, snoozes the baseline on a node, pins the report earlier than its derive
 finishes the workload and the baseline (which completes testing and opens reporting), answers
 the reviewer with a person created in the same patch, and ends by giving a pin (the
 findings), a snooze (the decision meeting) and a date answer (the meeting date) a time of
-day.
+day. It leaves two proposals open on the route itself: one renames the plan review and adds a
+sign-off item to its checklist, which publishes version 2 when applied, and one removes the
+plan drafting action without the requirement the plan review holds on it, which the route cannot
+publish until that is dealt with.
 
 Derived at each decision point: the relevance and participations `derive` gives
 after steps 1, 2, 6, and 8. `fixture_readme.rs` reads this table and checks it against what the engine derives.

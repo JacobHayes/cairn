@@ -219,15 +219,12 @@ interface RouteHostProps {
   children: (shown: Shown | undefined, route: Route | undefined) => ReactNode;
 }
 
-/** The route as the proposal's after leaves it: the draft it holds, else its latest version; none when it holds no graph. */
+/** The route as the proposal's after leaves it: the latest version it holds; none when it holds no graph. */
 export function shownAfter(after: ProposalReview["after"]): { shown: Shown | undefined; route: Route | undefined } {
   if (after?.destination !== "route") {
     return { shown: undefined, route: undefined };
   }
   const { route, latest } = after;
-  if (route.draft != null) {
-    return { shown: { route, graph: route.draft.graph, of: "draft" }, route };
-  }
   return { shown: latest == null ? undefined : { route, graph: latest.graph, of: latest.version }, route };
 }
 
@@ -237,9 +234,10 @@ function RouteReviewing({ id, selected, review, refetch, before, children }: Omi
   const deployment = useDeployment();
   const proposal = review.proposal;
   const creates = createsIt(review);
-  const edits = useEdits(review, refetch);
-  const draft = edits.kept?.draft ?? proposal.draft;
   const { shown: after, route } = shownAfter(review.after);
+  const present = useMemo(() => (after === undefined ? undefined : new Set((after.graph.nodes ?? []).map((node) => node.key))), [after]);
+  const edits = useEdits(review, refetch, present);
+  const draft = edits.kept?.draft ?? proposal.draft;
   const known = after !== undefined;
   const model = useLayerModel({
     review,
@@ -286,7 +284,7 @@ export function RouteLayerHost({ id, selected, proposal: pid, children }: RouteH
   const read = useReview(destination, pid);
   const beforeRead = useKeyedRead(ROUTE_GRAPH, routeGraphKey(host, id, undefined, [read.review?.proposal.status])).view;
   const found = valueOf(beforeRead);
-  const before = found !== undefined && "shown" in found ? found.shown : undefined;
+  const before = found;
   const base = { destination, kind: "route" as const, id: pid, proposals: proposalsAddress(destination), search, selected };
   if (read.review === undefined && read.status !== "gone") {
     return <Reading status={read.status} error={read.error} what="The proposal" />;

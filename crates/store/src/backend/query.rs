@@ -102,7 +102,7 @@ pub fn journeys_among(graphs: &BTreeSet<GraphId>) -> BTreeSet<JourneyId> {
         .iter()
         .filter_map(|graph| match graph {
             GraphId::Journey(journey) => Some(journey.clone()),
-            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. } => None,
+            GraphId::RouteVersion { .. } => None,
         })
         .collect()
 }

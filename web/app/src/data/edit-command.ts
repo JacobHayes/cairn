@@ -18,6 +18,8 @@ export interface PatchCommand {
   patch: Patch;
   note?: Markdown;
   proposal?: string;
+  /** The proposal's editing revision, when the patch adds to one that exists. */
+  proposalRevision?: number;
 }
 
 /**

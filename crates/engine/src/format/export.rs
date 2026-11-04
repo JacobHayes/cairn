@@ -1,4 +1,4 @@
-//! Exporting a route version or draft to the file document (A13; ARCHITECTURE, File format):
+//! Exporting a route version to the file document (A13; ARCHITECTURE, File format):
 //! every key kept, every reference written as a path or an id, and everything in one order
 //! (nodes by path, so a parent precedes its children; roles and kinds by id; a node's fields
 //! in the schema's order), so two exports of one graph are the same bytes and an edit shows
@@ -30,7 +30,7 @@ pub struct RouteHeading {
     pub extends: Option<VersionNumber>,
 }
 
-/// A13: the file document for a route version or draft, deterministic.
+/// A13: the file document for a route version, deterministic.
 ///
 /// # Panics
 ///

@@ -476,48 +476,41 @@ pub fn empty_deployment(at_revision: u32) -> Deployment {
     }
 }
 
-/// A route's creation with its fields and an open, empty draft.
+/// A route's creation with its fields; its versions are published after.
 #[must_use]
 pub fn create_route(patch: &str, route: &str) -> PatchBuilder {
     let route_id: RouteId = id(route);
-    route_patch(patch, route, 0)
-        .event(
-            EventType::RouteCreated,
-            Subject::Route(route_id.clone()),
-            vec![Write::Put(Record::RouteHeader(route_header(route, route)))],
-        )
-        .event(
-            EventType::DraftOpened,
-            Subject::Route(route_id.clone()),
-            vec![Write::Put(Record::RouteDraft {
-                route: route_id,
-                extends: None,
-            })],
-        )
+    route_patch(patch, route, 0).event(
+        EventType::RouteCreated,
+        Subject::Route(route_id),
+        vec![Write::Put(Record::RouteHeader(route_header(route, route)))],
+    )
 }
 
-/// Publishing a route's draft as `number`: the copy and the version's record.
+/// Publishing a route's version `number`: its record, which opens the version to the writes
+/// of its graph in the same commit, then a copy of the previous version's graph when there is
+/// one.
 #[must_use]
 pub fn publish(builder: PatchBuilder, route: &str, number: u32, minute: i64) -> PatchBuilder {
     let route_id: RouteId = id(route);
-    builder.event(
-        EventType::RoutePublished,
-        Subject::Route(route_id.clone()),
-        vec![
-            Write::CopyGraph {
-                from: GraphId::RouteDraft(route_id.clone()),
-                to: GraphId::RouteVersion {
-                    route: route_id.clone(),
-                    version: version(number),
-                },
+    let mut writes = vec![Write::Put(Record::RouteVersion {
+        route: route_id.clone(),
+        version: version(number),
+        published_at: at(minute),
+    })];
+    if number > 1 {
+        writes.push(Write::CopyGraph {
+            from: GraphId::RouteVersion {
+                route: route_id.clone(),
+                version: version(number - 1),
             },
-            Write::Put(Record::RouteVersion {
-                route: route_id,
+            to: GraphId::RouteVersion {
+                route: route_id.clone(),
                 version: version(number),
-                published_at: at(minute),
-            }),
-        ],
-    )
+            },
+        });
+    }
+    builder.event(EventType::RoutePublished, Subject::Route(route_id), writes)
 }
 
 /// Puts of every record of `graph` into `into`, content before state.

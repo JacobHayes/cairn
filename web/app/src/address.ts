@@ -136,6 +136,17 @@ export function proposalPageAt(pathname: string): { destination: Domain; proposa
   return found?.params.proposal === undefined ? undefined : { destination: "deployment", proposal: found.params.proposal };
 }
 
+/** The route a page at `pathname` shows (not a proposal's layer), with the node it has picked if any: none for any other page. */
+export function routePageAt(pathname: string): { route: string; node?: string } | undefined {
+  for (const name of ["route", "routeNode", "routeEdge"] as const) {
+    const found = matchPath({ path: entryOf(name).path, end: true }, pathname);
+    if (found?.params.route !== undefined) {
+      return { route: found.params.route, ...(found.params.key === undefined ? {} : { node: found.params.key }) };
+    }
+  }
+  return undefined;
+}
+
 /** The rail entry the page at `pathname` belongs to, or none for a path that is no page. */
 export function sectionOf(pathname: string): Section | undefined {
   return ADDRESSES.find(({ path }) => matchPath({ path, end: true }, pathname) !== null)?.section;

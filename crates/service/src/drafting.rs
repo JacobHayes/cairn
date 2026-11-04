@@ -4,7 +4,8 @@
 //! stores the draft as an ordinary proposal, reviewed and applied like any other (C14, I6,
 //! I7). A proposal whose destination moved is refreshed (I6): a save is drafted again on the
 //! new base with the reviewer's choices carried over by what they are about (identity, node),
-//! anything else is re-based as it stands, and the edit gives it a new revision, so it must be
+//! anything else is re-based as it stands (a save that has been edited is no longer a save: it
+//! holds what it holds), and the edit gives it a new revision, so it must be
 //! reviewed again before it can be applied. A write resubmitted under its patch id is answered
 //! from its receipt before anything is drafted, since the destination may have moved since
 //! (H5).
@@ -17,8 +18,8 @@ use std::fmt;
 
 use cairn_engine::{ApplyInputs, DraftError};
 use cairn_schema::{
-    BoundedVec, Domain, DraftSource, JourneyId, Markdown, Mutation, NodeKey, PatchId, Proposal,
-    ProposalDraft, ProposalId, Rejection, ReviewItem, Revision, RouteId, Title,
+    BoundedVec, Domain, JourneyId, Markdown, Mutation, NodeKey, PatchId, Proposal, ProposalDraft,
+    ProposalId, Rejection, ReviewItem, Revision, RouteId, Title,
 };
 
 use crate::proposals::proposal_patch;
@@ -147,7 +148,7 @@ impl Service {
     /// The proposal is created when it does not exist, open, against the patch's base
     /// revision (0 creates the destination), titled by the patch's note; when it does, the
     /// patch's mutations are added to it, against the proposal's editing revision and the
-    /// destination revision it was drafted against. A save as route (an `open_draft` from a
+    /// destination revision it was drafted against. A save as route (a `save_as_route` of a
     /// journey, after the `create_route` when the route does not exist) is the whole content
     /// of a create, drafted by Cairn with a participation item per explicit identity and an
     /// exclusion item per node for the reviewer (B8).
@@ -181,23 +182,18 @@ impl Service {
                 .create_proposed(call, submitted, &destination, id, save)
                 .await;
         };
-        let Some(held) = self.store.proposal(id).await? else {
+        if self.store.proposal(id).await?.is_none() {
             return Err(ProposeError::refused(
                 "proposal_revision",
                 format!(
                     "there is no proposal {id} to add to: leave proposal_revision out to create it"
                 ),
             ));
-        };
-        if save.is_some()
-            || matches!(
-                drafted(&held.destination, &held.draft),
-                Drafted::Save { .. }
-            )
-        {
+        }
+        if save.is_some() {
             return Err(ProposeError::refused(
                 "mutations",
-                "a save as route is a proposal of its own: it takes nothing added, and nothing is added to it",
+                "a save as route is a proposal of its own: it cannot be added to another proposal",
             ));
         }
         self.addressed(&destination, id).await?;
@@ -274,6 +270,21 @@ impl Service {
                 .await?
         {
             return Ok(answer);
+        }
+        // Revision 0 says the destination does not exist yet: one that does is stale.
+        if !is_save && patch.base_revision == Revision::NONE {
+            let current = self.current_revision(destination).await?;
+            if let Some(stale) = self
+                .stale_base(destination, patch.base_revision, current)
+                .await?
+            {
+                return Err(ProposeError::Write(WriteError::Rejected(
+                    Rejection::Stale {
+                        conflicts: vec![stale.conflict],
+                        intervening: stale.intervening,
+                    },
+                )));
+            }
         }
         Ok(self
             .put_new_proposal(call, patch.id.clone(), destination, id, draft)
@@ -428,8 +439,8 @@ impl Service {
     }
 }
 
-/// The journey, route and route name of a save as route a patch asks for: `open_draft` from a
-/// journey, after the `create_route` that names a route not yet there. None when the patch
+/// The journey, route and route name of a save as route a patch asks for: `save_as_route` of
+/// a journey, after the `create_route` that names a route not yet there. None when the patch
 /// holds no save.
 fn save_of(
     destination: &Domain,
@@ -441,27 +452,16 @@ fn save_of(
                 name,
                 description: None,
             },
-            Mutation::OpenDraft {
-                source: DraftSource::SaveAsRoute { journey },
-            },
+            Mutation::SaveAsRoute { journey },
         ] => (Some(name), journey),
-        [
-            Mutation::OpenDraft {
-                source: DraftSource::SaveAsRoute { journey },
-            },
-        ] => (None, journey),
-        _ if mutations.iter().any(|mutation| {
-            matches!(
-                mutation,
-                Mutation::OpenDraft {
-                    source: DraftSource::SaveAsRoute { .. }
-                }
-            )
-        }) =>
+        [Mutation::SaveAsRoute { journey }] => (None, journey),
+        _ if mutations
+            .iter()
+            .any(|mutation| matches!(mutation, Mutation::SaveAsRoute { .. })) =>
         {
             return Err(ProposeError::refused(
                 "mutations",
-                "a save as route is an open_draft from a journey, after a create_route that names the route when it does not exist yet (its description is the journey's), and nothing else",
+                "a save as route is a save_as_route of a journey, after a create_route that names the route when it does not exist yet (its description is the journey's), and nothing else",
             ));
         }
         _ => return Ok(None),
@@ -497,31 +497,35 @@ fn title_of(note: &Markdown) -> Result<Title, ProposeError> {
 }
 
 /// What `draft`, a proposal for `destination`, was drafted as: a save of a journey into the
-/// route it is for, or something else.
+/// route it is for, which its items say, or something else.
 fn drafted(destination: &Domain, draft: &ProposalDraft) -> Drafted {
-    let mutations = draft.mutations.as_slice();
-    match destination {
-        Domain::Route(route) => {
-            let name = mutations.iter().find_map(|mutation| match mutation {
-                Mutation::CreateRoute { name, .. } => Some(name.clone()),
-                _ => None,
-            });
-            mutations
-                .iter()
-                .find_map(|mutation| match mutation {
-                    Mutation::OpenDraft {
-                        source: DraftSource::SaveAsRoute { journey },
-                    } => Some(Drafted::Save {
-                        journey: journey.clone(),
-                        route: route.clone(),
-                        name: name.clone(),
-                    }),
-                    _ => None,
-                })
-                .unwrap_or(Drafted::Other)
-        }
-        Domain::Journey(_) | Domain::Deployment => Drafted::Other,
-    }
+    let Domain::Route(route) = destination else {
+        return Drafted::Other;
+    };
+    let name = draft
+        .mutations
+        .as_slice()
+        .iter()
+        .find_map(|mutation| match mutation {
+            Mutation::CreateRoute { name, .. } => Some(name.clone()),
+            _ => None,
+        });
+    draft
+        .items
+        .as_slice()
+        .iter()
+        .find_map(|item| match item {
+            ReviewItem::SavedFrom {
+                journey,
+                edited: false,
+            } => Some(Drafted::Save {
+                journey: journey.clone(),
+                route: route.clone(),
+                name: name.clone(),
+            }),
+            _ => None,
+        })
+        .unwrap_or(Drafted::Other)
 }
 
 /// H5: whether a stored proposal drafted as `stored` is what `request` asks for: the same
@@ -557,7 +561,9 @@ fn about(item: &ReviewItem) -> Option<About> {
     Some(match item {
         ReviewItem::Participation { identity, .. } => About::Identity(identity.clone()),
         ReviewItem::Exclusion { node, .. } => About::Exclusion(node.clone()),
-        ReviewItem::Cascade { .. } | ReviewItem::Violation { .. } => {
+        ReviewItem::SavedFrom { .. }
+        | ReviewItem::Cascade { .. }
+        | ReviewItem::Violation { .. } => {
             return None;
         }
     })

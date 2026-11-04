@@ -1,7 +1,7 @@
 //! The graph (PRD glossary, Graph; ARCHITECTURE, Engine > Model) in its two forms: the
 //! [`RouteFile`], the file document as written (paths and ids, keys optional), and the
 //! [`Graph`], the graph document resolved (keys everywhere), which also carries journey
-//! state. Route versions and drafts are graphs with empty state.
+//! state. Route versions are graphs with empty state.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -121,7 +121,7 @@ impl From<FormatVersion> for u32 {
 
 // PRD: A13, A14.
 // ARCHITECTURE: File format.
-/// The file document: a route version or draft as
+/// The file document: a route version as
 /// written, unresolved. Nodes refer to each other by path and to roles and kinds by id;
 /// keys may be left out for import to match by path against the version extended, or mint.
 /// The JSON Schema in `schema/` describes this type.
@@ -201,7 +201,7 @@ pub struct Graph {
     /// Every key the graph has retired.
     #[serde(default, skip_serializing_if = "RetiredKeys::is_empty")]
     pub retired_keys: RetiredKeys,
-    /// Journey state; empty for a route version or draft.
+    /// Journey state; empty for a route version.
     #[serde(default, skip_serializing_if = "JourneyState::is_empty")]
     pub state: JourneyState,
 }

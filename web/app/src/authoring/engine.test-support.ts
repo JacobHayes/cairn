@@ -57,7 +57,7 @@ export class Fixtures {
     }
     const versions = new Map<string, Schema<"RouteVersion">>();
     for (const route of (await fetched<Schema<"RoutePage">>(origin, "/api/routes")).items) {
-      for (let version = 1; version <= (route.latest_version ?? 0); version += 1) {
+      for (let version = 1; version <= route.latest_version; version += 1) {
         versions.set(`${route.header.id}@${String(version)}`, await fetched(origin, `/api/routes/${route.header.id}/versions/${String(version)}`));
       }
     }
@@ -152,16 +152,21 @@ export function planMutations(plan: Schema<"RemovalPlan">): Mutation[] {
   return [...(plan.dangling ?? []).map((each) => each.mutation), ...(plan.removal == null ? [] : [{ op: "remove_node" as const, removal: plan.removal }])];
 }
 
-/** A route whose draft holds `graph`, at revision 1, as a route read answers it. */
-export function routeHolding(graph: Graph, id = "authored"): Schema<"Route"> {
-  return { header: { id, name: "Authored" }, revision: 1, draft: { graph } };
+/** A route whose version 1 holds `graph`, at revision 1, as a route read answers it, with that version. */
+export function routeHolding(graph: Graph, id = "authored"): { route: Schema<"Route">; versions: Schema<"RouteVersion">[] } {
+  return {
+    route: { header: { id, name: "Authored" }, revision: 1, versions: [1] },
+    versions: [{ route: id, version: 1, published_at: "2026-10-01T00:00:00Z", graph }],
+  };
 }
 
-/** `mutations` applied locally to a route whose draft is `graph`. */
+/** `mutations` applied locally to a route whose latest version is `graph`. */
 export function applyToDraft(engine: Engine, deployment: Schema<"Deployment">, graph: Graph, mutations: Mutation[]): Outcome {
-  const route = routeHolding(graph);
+  const { route, versions } = routeHolding(graph);
   const patch = { id: "p_test", target: { route: route.header.id }, base_revision: route.revision, mutations };
-  return outcomeOf(() => engine.applyRoute({ route, deployment, patch, today: "2026-10-06", at, actor }));
+  return outcomeOf(() => {
+    engine.applyRoute({ route, versions, deployment, patch, today: "2026-10-06", at, actor });
+  });
 }
 
 /** `mutations` applied locally to a journey's document text (a fixture's, by default). */

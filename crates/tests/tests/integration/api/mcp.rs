@@ -226,30 +226,48 @@ mod mcp_in_process {
         );
     }
 
-    /// A13, A11, B8: a version exported and imported back as a draft, published as
-    /// version 2; a new route opened; and the journey's save drafted.
+    /// A13, A11, B8: a version exported and imported back with a title changed is a proposal
+    /// that publishes nothing; a direct structural patch publishes version 2; a new route is
+    /// created; and the journey's save drafted.
     async fn routes(agent: &Agent) {
         let exported = agent
             .ok("export_route", json!({ "route": ROUTE, "version": 1 }))
             .await;
-        let file = exported["file"].as_str().unwrap();
+        let file = exported["file"]
+            .as_str()
+            .unwrap()
+            .replacen("title: ", "title: Renamed ", 1);
         let import = json!({ "patch_id": "p_import", "file": file });
         let imported = agent.ok("import_route", import).await;
-        assert_eq!(imported["status"], "applied");
+        assert_eq!(imported["status"], "saved");
         let route = agent.ok("get_route", json!({ "route": ROUTE })).await;
         assert_eq!(
-            route["graph"]["extends"], 1,
-            "the import is a draft extending version 1"
+            route["graph"]["version"], 1,
+            "the import published nothing; the latest version is 1"
         );
-        let publish = json!({ "target": { "route": ROUTE }, "patch_id": "p_publish",
-            "base_revision": route["revision"], "mutations": [{ "op": "publish_draft" }] });
-        agent.ok("apply_patch", publish).await;
+        assert_eq!(
+            route["proposals"]["items"],
+            json!([{ "id": imported["proposal"], "title": route["proposals"]["items"][0]["title"], "url": imported["url"] }]),
+            "the route names its open proposal by id and title"
+        );
+        assert_eq!(route["proposals"]["total"], 1);
+        let edit = json!({ "target": { "route": ROUTE }, "patch_id": "p_publish",
+            "base_revision": route["revision"], "mutations": [
+                { "op": "set_node_field", "node": "n_purpose", "value": { "title": "Why buy" } }] });
+        let edited = agent.ok("apply_patch", edit).await;
+        assert_eq!(edited["status"], "applied");
+        let route = agent.ok("get_route", json!({ "route": ROUTE })).await;
+        assert_eq!(
+            route["graph"]["version"], 2,
+            "the patch published version 2"
+        );
         let open = json!({ "target": { "route": "checklist" }, "patch_id": "p_checklist",
-            "base_revision": 0, "mutations": [
-                { "op": "create_route", "name": "Checklist" },
-                { "op": "open_draft", "source": "edit" },
-            ] });
+            "base_revision": 0, "mutations": [{ "op": "create_route", "name": "Checklist" }] });
         agent.ok("apply_patch", open).await;
+        route_proposals(agent).await;
+    }
+
+    async fn route_proposals(agent: &Agent) {
         // B8: each kind Cairn drafts reaches review at its destination holding the draft of its
         // kind, a saved route at the new route; asked again under its patch id,
         // it is answered.
@@ -257,10 +275,10 @@ mod mcp_in_process {
             json!({ "target": { "route": "saved-evaluation" }, "base_revision": 0, "patch_id": "p_save", "proposal": "pr_save",
                 "mutations": [
                     { "op": "create_route", "name": "Saved evaluation" },
-                    { "op": "open_draft", "source": { "save_as_route": { "journey": JOURNEY } } },
+                    { "op": "save_as_route", "journey": JOURNEY },
                 ] }),
             json!({ "route": "saved-evaluation" }),
-            json!({ "op": "open_draft", "source": { "save_as_route": { "journey": JOURNEY } } }),
+            json!({ "item": "saved_from", "journey": JOURNEY }),
         )];
         // A route proposal that adds a node linked to nothing reviews clean: nothing advisory is listed.
         let checklist = agent.ok("get_route", json!({ "route": "checklist" })).await;
@@ -285,16 +303,14 @@ mod mcp_in_process {
             assert_eq!(proposed["status"], "saved", "{arguments}");
             assert_eq!(proposed["destination"], destination, "{arguments}");
             let id = &arguments["proposal"];
-            let held = agent
-                .ok("get_proposal", json!({ "proposal": id, "mutations": true }))
-                .await;
-            let mutations = held["mutations"]["items"].as_array().unwrap();
+            let held = agent.ok("get_proposal", json!({ "proposal": id })).await;
+            let items = held["items"]["items"].as_array().unwrap();
             let fields = drafts.as_object().unwrap();
             assert!(
-                mutations
+                items
                     .iter()
-                    .any(|mutation| fields.iter().all(|(key, value)| &mutation[key] == value)),
-                "{id} drafts {drafts}: {mutations:?}"
+                    .any(|item| fields.iter().all(|(key, value)| &item[key] == value)),
+                "{id} drafts {drafts}: {items:?}"
             );
             let again = agent.ok("apply_patch", arguments.clone()).await;
             assert_eq!(again["status"], "already_saved", "{arguments}");

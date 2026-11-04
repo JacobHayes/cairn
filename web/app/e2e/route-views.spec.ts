@@ -7,18 +7,13 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./test.ts";
 
-import { openRoute, pickVersion, publishDraft, versionSelect } from "./around.ts";
+import { openRoute, pickVersion, publishProposal, startEditing, versionSelect } from "./around.ts";
+import { addNode } from "./authoring.ts";
 import { formField, saveForm } from "./authoring.ts";
 import { publishVersionTwo } from "./proposals.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
 import { expectAddress, follow, goWithin, nodeCard, readable, setDepth, settled, whenSettled } from "./shell.ts";
 import { search } from "./view-state.ts";
-
-/** Opens a draft on the route being shown (a version) and waits for the draft view. */
-async function openDraftHere(page: Page): Promise<void> {
-  await page.getByTestId("open-draft-button").click();
-  await expect(versionSelect(page)).toContainText("Draft");
-}
 
 /** The route frame's current view. */
 const view = (page: Page) => page.getByTestId("route-frame");
@@ -45,7 +40,6 @@ async function selectCard(page: Page, key: string): Promise<void> {
 
 test("C17, C2, C9: v cycles a route's views and m does nothing; the depth and the search follow a route across Graph, List and Timeline and the address keeps them; ?mine=1 is written away", async ({ page }) => {
   await openRoute(page, "vendor-evaluation");
-  await openDraftHere(page);
   await expectAddress(page, "/routes/vendor-evaluation");
   // A route has no map: v cycles its views and m does nothing.
   await page.getByTestId("route-frame").click({ position: { x: 5, y: 5 } });
@@ -77,12 +71,20 @@ test("C17, C2, C9: v cycles a route's views and m does nothing; the depth and th
   await expect(view(page)).toHaveAttribute("data-screen", "list");
 });
 
-test("C19: a draft opened on a version shows without a version in the address, and a saved link to a version stays that version; the version selector names the graph shown, and picking a version shows its card and keeps the view and the depth", async ({ page }) => {
+test("C19: the latest version shows without a version in the address, in edit mode too, and a saved link to a version stays that version; the version selector names the graph shown, and picking an older version shows its card and keeps the view and the depth", async ({ page }) => {
   await publishVersionTwo(page);
   expect(new URL(page.url()).searchParams.get("version")).toBeNull();
-  await openDraftHere(page);
+  await startEditing(page);
   expect(new URL(page.url()).searchParams.get("version")).toBeNull();
-  await publishDraft(page);
+  // The first edit moves the page to a proposal, which publishes the third version when it is applied.
+  await expect(page.getByTestId("edit-line")).toContainText("Your changes collect in a proposal until you publish them");
+  const key = await addNode(page, "action", "An extra step");
+  await expect(page).toHaveURL(new RegExp(`/routes/vendor-evaluation/proposals/[^/]+/nodes/${key}.*edit=on`));
+  await expect(nodeCard(page, key)).toHaveAttribute("data-diff", "added");
+  await expect(page.getByTestId("apply-proposal")).toContainText("Publish version 3");
+  await publishProposal(page);
+  await expect(versionSelect(page)).toContainText("Version 3");
+  await expect(page).not.toHaveURL(/edit=on/);
   // Version 2 by name stays version 2 once a third is published.
   await goWithin(page, "/routes/vendor-evaluation?version=2");
   await expect(versionSelect(page)).toContainText("Version 2");
@@ -93,7 +95,9 @@ test("C19: a draft opened on a version shows without a version in the address, a
   expect(url.searchParams.get("version")).toBe("1");
   expect(url.searchParams.get("view")).toBe("list");
   expect(url.searchParams.get("depth")).toBe("stages");
-  await expect(page.getByTestId("publish-draft")).toHaveCount(0);
+  // An older version has no primary: its card says so and points to the latest.
+  await expect(page.getByTestId("edit-route")).toHaveCount(0);
+  await expect(page.getByTestId("older-version")).toBeVisible();
   await expect(page.getByTestId("version-card")).toBeVisible();
   await expect(page.locator('[data-testid="version-journey"][data-journey="j_vendor_eval"]')).toBeVisible();
 });
@@ -117,9 +121,8 @@ async function timelineLaysFromDayZero(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/nodes\/n_features/);
 }
 
-test("C13: the route timeline lays the product launch from day 0, panning its axis moves it and Fit brings the span back; a track opens its node, on a draft and on a version", async ({ page }) => {
+test("C13: the route timeline lays the product launch from day 0, panning its axis moves it and Fit brings the span back; a track opens its node, on the latest version and on a version the address names", async ({ page }) => {
   await openRoute(page, "product-launch");
-  await openDraftHere(page);
   await timelineLaysFromDayZero(page);
   const fitted = await firstTickDay(page);
   await page.getByTestId("timeline").hover();
@@ -130,7 +133,7 @@ test("C13: the route timeline lays the product launch from day 0, panning its ax
   // The title link selected n_features, so a track of another node shows the track's own selection.
   await page.locator('[data-testid="timeline-track"][data-node="n_launch"] .timeline-hit').click();
   await expect(page).toHaveURL(/\/nodes\/n_launch/);
-  await pickVersion(page, 1);
+  await goWithin(page, "/routes/product-launch?version=1&view=timeline");
   await expect(page.getByTestId("version-card")).toBeVisible();
   await expect(view(page)).toHaveAttribute("data-screen", "timeline");
   await page.locator('[data-testid="timeline-track"][data-node="n_features"] .timeline-hit').click();
@@ -138,7 +141,7 @@ test("C13: the route timeline lays the product launch from day 0, panning its ax
   await expect(page.getByTestId("route-node")).toHaveAttribute("data-node", "n_features");
 });
 
-/** Selecting a node on a route draft traces it: tagged cards, faded others, and a contributor's mark; a draft edit keeps the trace on the edited graph. */
+/** Selecting a node on a route in edit mode traces it: tagged cards, faded others, and a contributor's mark; an edit keeps the trace on the edited graph. */
 async function draftTraces(page: Page): Promise<void> {
   await selectCard(page, "n_plan_review");
   await expect(nodeCard(page, "n_plan_draft")).toHaveAttribute("data-trace", "needs");
@@ -147,7 +150,7 @@ async function draftTraces(page: Page): Promise<void> {
   // A node that adds to the selected node's gravity says so on its tag; a group, which weighs nothing, does not.
   await expect(nodeCard(page, "n_baseline").getByTestId("card-mark")).toHaveAttribute("data-contributor", "");
   await expect(nodeCard(page, "n_testing").getByTestId("card-mark")).not.toHaveAttribute("data-contributor", "");
-  // A draft edit while a node is traced keeps the trace on the edited graph.
+  // An edit while a node is traced keeps the trace on the edited graph.
   await formField(page, "title").getByRole("textbox").fill("Review the plan twice");
   await saveForm(page);
   await expect(nodeCard(page, "n_plan_review").getByTestId("title")).toHaveText("Review the plan twice");
@@ -155,31 +158,11 @@ async function draftTraces(page: Page): Promise<void> {
   await expect(nodeCard(page, "n_baseline")).toHaveAttribute("data-trace", "unblocks");
 }
 
-test("C7: selecting a node on a route draft traces it, as on a journey, through an edit; Reveal and Hide, a hidden-prerequisites marker, and a click on the empty canvas clears it", async ({ page }) => {
+test("C7: selecting a node on a route in edit mode traces it, as on a journey, through an edit", async ({ page }) => {
   await readable(page);
   await openRoute(page, "vendor-evaluation");
-  await openDraftHere(page);
+  await startEditing(page);
   await draftTraces(page);
-  // At Stages a folded stage traces what is folded into it; Reveal draws the nodes it reaches and Hide takes them off.
-  await setDepth(page, "Stages");
-  await selectCard(page, "n_setup");
-  await expect(nodeCard(page, "n_reporting").getByTestId("card-mark")).toHaveText("unblocks");
-  await expect(page.getByTestId("trace-reveal")).toContainText("Reveal");
-  await page.getByTestId("trace-reveal").click();
-  await expect(page.getByTestId("trace-reveal")).toHaveText("Hide revealed nodes");
-  await page.getByTestId("trace-reveal").click();
-  await expect(page.getByTestId("trace-reveal")).toContainText("Reveal");
-  // The empty canvas clears the selection and its marks.
-  const pane = (await whenSettled(page, () => page.locator(".react-flow__pane").boundingBox())) ?? { x: 0, y: 0, width: 0, height: 0 };
-  await page.mouse.click(pane.x + pane.width - 12, pane.y + pane.height - 60);
-  await expect(page).not.toHaveURL(/\/nodes\//);
-  await expect(page.getByTestId("card-mark")).toHaveCount(0);
-  // With nothing selected, a hidden-prerequisites marker selects its node and traces it.
-  const marker = page.getByTestId("hidden-prerequisites").first();
-  await expect(marker).toBeVisible();
-  await marker.click();
-  await expect(page).toHaveURL(/\/nodes\/n_/);
-  await expect(page.getByTestId("card-mark").first()).toBeVisible();
 });
 
 /** On a version the inspector put away comes back when the same node is picked again from the List and the Timeline. */
@@ -197,7 +180,7 @@ async function putAwayInspectorReturns(page: Page): Promise<void> {
   await expect(page.getByTestId("route-node")).toBeVisible();
 }
 
-test("C7, C19: a node of a published version is selected like a draft's: its address keeps the version, its panel is read only, it traces, a search that hides it still draws it on every view, Esc clears it, and a version's node says when it applies", async ({ page }) => {
+test("C7, C19: a node of a published version is selected as in edit mode: its address keeps the version, its panel is read only, it traces (Reveal and Hide at Stages, and a hidden-prerequisites marker with nothing selected), a search that hides it still draws it on every view, Esc clears it, and a version's node says when it applies", async ({ page }) => {
   await readable(page);
   await openRoute(page, "vendor-evaluation", "?version=1");
   await selectCard(page, "n_plan_review");
@@ -219,6 +202,21 @@ test("C7, C19: a node of a published version is selected like a draft's: its add
   await expect(page).toHaveURL(/version=1/);
   await goWithin(page, "/routes/vendor-evaluation?version=1");
   await putAwayInspectorReturns(page);
+  // At Stages a folded stage traces what is folded into it; Reveal draws the nodes it reaches and Hide takes them off.
+  await goWithin(page, "/routes/vendor-evaluation?version=1&depth=stages");
+  await selectCard(page, "n_setup");
+  await expect(nodeCard(page, "n_reporting").getByTestId("card-mark")).toHaveText("unblocks");
+  await page.getByTestId("trace-reveal").click();
+  await expect(page.getByTestId("trace-reveal")).toHaveText("Hide revealed nodes");
+  await page.getByTestId("trace-reveal").click();
+  await expect(page.getByTestId("trace-reveal")).toContainText("Reveal");
+  // With nothing selected, a hidden-prerequisites marker selects its node and traces it.
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/\/nodes\//);
+  await expect(page.getByTestId("card-mark")).toHaveCount(0);
+  await page.getByTestId("hidden-prerequisites").first().click();
+  await expect(page).toHaveURL(/\/nodes\/n_.*version=1/);
+  await expect(page.getByTestId("card-mark").first()).toBeVisible();
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_partner_results?version=1");
   // Its own node has no condition; the one it follows is its container's, named and linked.
   await expect(page.getByTestId("version-applies").locator('li[data-node="n_partner_led"]')).toContainText("Applies only if ");
@@ -260,18 +258,19 @@ async function versionLineOpensCard(page: Page): Promise<void> {
   await expect(card).toHaveCount(0);
 }
 
-test("C1, C7, C19: a line on a route opens its card: on a version the address keeps the version and the card says no state, a row's link opens the read-only panel, and the empty canvas clears it; on a draft it takes the draft card's place, a second click brings a hidden inspector back, and Esc brings the draft card back", async ({ page }) => {
+test("C1, C7, C19: a line on a route opens its card: on a version the address keeps the version and the card says no state, a row's link opens the read-only panel, and the empty canvas clears it; in edit mode it takes the version card's place, a second click brings a hidden inspector back, and Esc brings the version card back", async ({ page }) => {
   await readable(page);
   await versionLineOpensCard(page);
-  await openDraftHere(page);
+  await openRoute(page, "vendor-evaluation");
+  await startEditing(page);
   await clickLine(page, "n_access", "n_plan");
   await expect(page.getByTestId("edge-card")).toHaveAttribute("data-from", "n_access");
-  await expect(page.getByTestId("draft-card")).toHaveCount(0);
+  await expect(page.getByTestId("version-card")).toHaveCount(0);
   await page.keyboard.press("]");
   await expect(page.getByTestId("edge-card")).toBeHidden();
   await clickLine(page, "n_access", "n_plan");
   await expect(page.getByTestId("edge-card")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/routes\/vendor-evaluation(\?|$)/);
-  await expect(page.getByTestId("draft-card")).toBeVisible();
+  await expect(page.getByTestId("version-card")).toBeVisible();
 });

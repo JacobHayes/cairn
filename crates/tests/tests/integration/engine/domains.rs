@@ -68,8 +68,8 @@ fn declared_ops() -> BTreeSet<String> {
 const ROUTE: &str = "{route: vendor-evaluation}";
 const JOURNEY: &str = "{journey: j_vendor_eval}";
 
-/// Draft edits touching every structural mutation.
-const DRAFT_EDITS: &str = "\
+/// Edits touching every structural mutation.
+const EDITS: &str = "\
 - op: edit_route\n  name: Vendor evaluation revised\n\
 - op: set_node_field\n  node: n_access\n  value: {estimate: 3}\n\
 - op: add_node\n  node: {key: n_signoff, id: signoff, kind: milestone, title: Sign-off}\n\
@@ -92,40 +92,29 @@ const DRAFT_EDITS: &str = "\
 - op: add_node\n  node: {key: n_temporary, id: temporary, kind: action, title: Temporary}\n\
 - op: remove_node\n  removal: {node: n_temporary}\n";
 
-/// A11: a draft opened from the latest version, edited, and published as the next version;
-/// an imported draft discarded; a route created, retired, and brought back.
+/// A11: a structural patch to a route publishes its next version and leaves the earlier
+/// one as it was; a route is created, retired, and brought back.
 fn walk_route(records: &Records, ops: &mut BTreeSet<String>) -> Records {
-    let records = accept(records, ROUTE, "- op: open_draft\n  source: edit\n", ops);
-    let draft = &records.routes.values().next().unwrap().draft;
-    let first = records.versions.values().next().unwrap();
-    assert_eq!(
-        draft.as_ref().unwrap().graph,
-        first.graph,
-        "the draft copies version 1"
-    );
-    let records = accept(&records, ROUTE, DRAFT_EDITS, ops);
-    let records = accept(&records, ROUTE, "- op: publish_draft\n", ops);
+    let first = records.versions.values().next().unwrap().graph.clone();
+    let records = accept(records, ROUTE, EDITS, ops);
     let route = records.routes.values().next().unwrap();
-    assert!(route.draft.is_none(), "publishing clears the draft");
-    assert_eq!(route.versions.len(), 2);
-    let version = Lineage {
+    assert_eq!(route.versions.len(), 2, "the patch published one version");
+    let lineage = |number| Lineage {
         route: route.header.id.clone(),
-        version: VersionNumber::FIRST.next(),
+        version: number,
     };
+    assert_eq!(
+        records.versions[&lineage(VersionNumber::FIRST)].graph,
+        first,
+        "version 1 is as it was"
+    );
     assert!(
-        records.versions[&version]
+        records.versions[&lineage(VersionNumber::FIRST.next())]
             .graph
             .nodes
             .get(&support::key("n_signoff"))
             .is_some()
     );
-    let records = accept(&records, ROUTE, "- op: open_draft\n  source: import\n", ops);
-    let again = support::patch_to(&records, ROUTE, "- op: open_draft\n  source: edit\n");
-    assert_eq!(
-        support::codes(support::apply(&records, &again, &support::fixed_inputs())),
-        [ViolationCode::DraftExists]
-    );
-    let records = accept(&records, ROUTE, "- op: discard_draft\n", ops);
     let records = accept(
         &records,
         ROUTE,
@@ -146,12 +135,25 @@ fn walk_route(records: &Records, ops: &mut BTreeSet<String>) -> Records {
         "- op: set_route_retired\n  retired: false\n",
         ops,
     );
-    accept(
+    let records = accept(
         &records,
         "{route: scratch}",
         "- op: create_route\n  name: Scratch\n",
         ops,
-    )
+    );
+    // A11: creating a route alone publishes its version 1, an empty graph.
+    let scratch = records
+        .routes
+        .values()
+        .find(|route| route.header.id.as_str() == "scratch")
+        .unwrap();
+    assert_eq!(scratch.versions.len(), 1);
+    let empty = &records.versions[&Lineage {
+        route: scratch.header.id.clone(),
+        version: VersionNumber::FIRST,
+    }];
+    assert!(empty.graph.nodes.is_empty(), "version 1 holds no node");
+    records
 }
 
 /// B13: a second insert under the same parent finds no free root id when the id is at the
@@ -171,9 +173,7 @@ fn walk_insertion(records: &Records, ops: &mut BTreeSet<String>) -> Records {
     let records = accept(
         records,
         REUSE,
-        &format!(
-            "- op: create_route\n  name: Reuse\n- op: open_draft\n  source: import\n{root}{child}- op: publish_draft\n"
-        ),
+        &format!("- op: create_route\n  name: Reuse\n{root}{child}"),
         ops,
     );
     let insert = "- op: insert_route\n  insertion: i_reuse\n  route: {route: reuse, version: 1}\n  parent: n_reporting\n";
@@ -522,7 +522,7 @@ fn a_patch_to_the_wrong_kind_of_target_is_rejected() {
             "deployment",
             "- op: add_node\n  node: {key: n_x, id: x, kind: action, title: X}\n",
         ),
-        (JOURNEY, "- op: publish_draft\n"),
+        (JOURNEY, "- op: set_route_retired\n  retired: true\n"),
     ];
     for (target, mutations) in cases {
         let patch = support::patch_to(&records, target, mutations);
@@ -532,19 +532,6 @@ fn a_patch_to_the_wrong_kind_of_target_is_rejected() {
             "{target}"
         );
     }
-    let no_draft = support::patch_to(
-        &records,
-        ROUTE,
-        "- op: add_node\n  node: {key: n_x, id: x, kind: action, title: X}\n",
-    );
-    assert_eq!(
-        support::codes(support::apply(
-            &records,
-            &no_draft,
-            &support::fixed_inputs()
-        )),
-        [ViolationCode::NoDraft]
-    );
 }
 
 /// H3: an identity has a name, an email, or both: one with neither is rejected, whether it
@@ -574,4 +561,23 @@ fn an_identity_with_neither_a_name_nor_an_email_is_rejected() {
         "- op: create_identity\n  identity: {key: who_bare, emails: [bare@example.org]}\n";
     let patch = support::patch_to(&records, "deployment", unnamed);
     assert!(support::apply(&records, &patch, &support::fixed_inputs()).is_ok());
+}
+
+/// A11: a patch that only edits a route's header (its name, its retirement) publishes no
+/// version, though it moves the route's revision.
+#[test]
+fn a_header_only_patch_to_a_route_publishes_no_version() {
+    let records = support::vendor_after(1);
+    let route = records.routes.keys().next().unwrap().clone();
+    let held = records.routes[&route].clone();
+    let after = support::accepted_to(
+        &records,
+        ROUTE,
+        "- op: edit_route\n  name: Renamed\n- op: set_route_retired\n  retired: true\n",
+    );
+    let changed = &after.routes[&route];
+    assert_eq!(changed.versions, held.versions, "no version was published");
+    assert_eq!(changed.header.name.as_str(), "Renamed");
+    assert!(changed.revision > held.revision);
+    assert_eq!(after.versions, records.versions);
 }

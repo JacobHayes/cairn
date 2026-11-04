@@ -330,7 +330,7 @@ impl Assistant {
         })
     }
 
-    /// Whether `target` exists. A journey must, or the turn is refused; a route's draft may
+    /// Whether `target` exists. A journey must, or the turn is refused; a route may
     /// not yet, since its first proposal creates it (A12).
     async fn exists(&self, target: &Target) -> Result<bool, TurnError> {
         let missing = || TurnError::TargetMissing(target.clone());
@@ -340,7 +340,7 @@ impl Assistant {
                 Ok(None) => Err(missing()),
                 Err(error) => Err(TurnError::Failed(format!("{error:?}"))),
             },
-            Target::RouteDraft(route) => match self.service.route(route).await {
+            Target::Route(route) => match self.service.route(route).await {
                 Ok(read) => Ok(read.is_some()),
                 Err(error) => Err(TurnError::Failed(error.to_string())),
             },

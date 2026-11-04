@@ -35,7 +35,7 @@ use crate::target::{Document, LoadTarget};
 /// reopened.
 #[async_trait]
 pub trait Store: AuthStore + ConversationStore + FeedbackStore + Send + Sync {
-    /// One read of one graph by typed target: a journey, a route with its draft, a published
+    /// One read of one graph by typed target: a journey, a route's header and versions, a published
     /// version, or the deployment. `None` when it does not exist; the deployment always
     /// does. Derive needs no events, so none are loaded.
     async fn load(&self, target: &LoadTarget) -> Result<Option<Document>, StoreError>;
@@ -95,10 +95,10 @@ pub trait Store: AuthStore + ConversationStore + FeedbackStore + Send + Sync {
     /// route delete is checked against.
     async fn graphs_using(&self, route: &RouteId) -> Result<BTreeSet<GraphId>, StoreError>;
 
-    /// E6: the graphs referring to any of `identities`, directly or through an alias: journeys,
-    /// route drafts and published route versions, in an answer, a role fill, an explicit
-    /// participation, or an identity-typed condition. What an identity merge and an identity
-    /// delete are checked against.
+    /// E6: the graphs referring to any of `identities`, directly or through an alias: journeys
+    /// and published route versions, in an answer, a role fill, an explicit participation,
+    /// or an identity-typed condition. What an identity merge and an identity delete are
+    /// checked against.
     async fn graphs_referencing(
         &self,
         identities: &BTreeSet<IdentityKey>,

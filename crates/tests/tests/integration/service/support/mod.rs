@@ -151,7 +151,7 @@ pub fn sqlite_store(root: &Path) -> Arc<SqliteStore> {
     Arc::new(SqliteStore::open(&sqlite_path(root)).unwrap())
 }
 
-pub use crate::fixtures::{fixtures_root, publish_fixture_route, scenario};
+pub use crate::fixtures::{publish_fixture_route, scenario};
 
 /// A proposal drafted the way a test states it: a draft (title, base revision, mutations) or
 /// a save as route, written through the one entry a patch with `proposal` takes.
@@ -226,10 +226,8 @@ impl Drafts for Service {
                 description: None,
             });
         }
-        mutations.push(cairn_schema::Mutation::OpenDraft {
-            source: cairn_schema::DraftSource::SaveAsRoute {
-                journey: journey.clone(),
-            },
+        mutations.push(cairn_schema::Mutation::SaveAsRoute {
+            journey: journey.clone(),
         });
         let patch = Patch {
             id: patch_id,

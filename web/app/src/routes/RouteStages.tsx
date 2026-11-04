@@ -1,4 +1,4 @@
-// The Stages list on a route's card, draft or version.
+// The Stages list on a route's card.
 import type { RouteSchedule } from "@cairn/wasm";
 
 import { valueOf, type ReadView } from "../data/keyed-read.ts";

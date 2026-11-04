@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { canHoldChildren, type Graph, nodesByPath, pathOf, titleIn } from "../authoring/graph.ts";
 import { Picker } from "../authoring/parts.tsx";
-import { domainOf, type JourneyAuthored } from "../authoring/target.ts";
+import { basisOf, domainOf, type JourneyAuthored } from "../authoring/target.ts";
 import { authorCommand } from "../authoring/write.ts";
 import { readDraft, writeDraft } from "../data/drafts.ts";
 import { newPatchId } from "../data/writes.ts";
@@ -217,7 +217,7 @@ export function InsertStepper({ authored, parent, onClose, onPreview }: InsertSt
   const review = (copy: RouteCopy, mutation: Plan["mutation"]) => {
     const patch = newPatchId();
     // Drafted, the insertion is no longer unsent: the stepper and its choices go with it.
-    start(authored.target, (id) => authorCommand(authored, [mutation], authored.revision, patch, { id, title: `Insert ${copy.route.header.name}` }), onClose);
+    start(authored.target, (id) => authorCommand(authored, [mutation], basisOf(authored), patch, { id, title: `Insert ${copy.route.header.name}` }), onClose);
   };
   const last = step === 3 || (step === 2 && !people);
   return (

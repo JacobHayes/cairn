@@ -83,7 +83,7 @@ describe("nodeFormProblems", () => {
 
 const valueProblems = (checks: ValueCheck[]): ValueProblem[] => JSON.parse(host.engine.valueProblemsText(checks)) as ValueProblem[];
 
-/** Whether the patch reader takes `mutation`, on a route draft holding the deliverable. */
+/** Whether the patch reader takes `mutation`, on a route holding the deliverable. */
 function takes(mutation: Mutation): boolean {
   try {
     return applyToDraft(host.engine, host.deployment(), { nodes: [deliverable] }, [mutation]).accepted;

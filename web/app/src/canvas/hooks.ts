@@ -33,7 +33,7 @@ export function useLayouts(): Layouts {
  * A derivation the worker holds, which projections are asked of: a journey's (its `Ready`) or a
  * route's graph (route-reads.ts, `Derived`). `reads` names what its projections are of when that
  * is not the derivation's own name: a route's slot is new for each load, but the reads of one
- * route's draft stay one read, so an edit keeps the last answers on screen until the next arrive.
+ * route's graph stay one read, so an edit keeps the last answers on screen until the next arrive.
  */
 export interface Held {
   key: DerivationKey;

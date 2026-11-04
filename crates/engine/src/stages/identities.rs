@@ -162,9 +162,7 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
                     .map_or_else(Vec::new, |journey| journey.identity_mentions()),
                 Some(journey),
             ),
-            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. } => {
-                (document.identity_mentions(), None)
-            }
+            GraphId::RouteVersion { .. } => (document.identity_mentions(), None),
         };
         let deployment = &candidate.deployment;
         check

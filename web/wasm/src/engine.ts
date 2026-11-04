@@ -155,14 +155,9 @@ export class Engine {
     return parsed<AppliedLocally>(this.applyText(documentText, request));
   }
 
-  /** Applies a draft patch to a route locally (A12: a route authored by hand), as the module wrote it. */
-  applyRouteText(request: RouteApplyRequest): string {
-    return hosted(() => applyRoute(JSON.stringify(request)));
-  }
-
-  /** Applies a draft patch to a route locally, committing nothing: the route as the patch leaves it. */
-  applyRoute(request: RouteApplyRequest): Schema<"Route"> {
-    return parsed<Schema<"Route">>(this.applyRouteText(request));
+  /** Applies a draft patch to a route locally, committing nothing (A12: a route authored by hand): it returns when the patch is accepted and throws the engine's rejection. */
+  applyRoute(request: RouteApplyRequest): void {
+    hosted(() => { applyRoute(JSON.stringify(request)); });
   }
 
   /** Previews a proposal against the document's journey (C14), as the module wrote it. */

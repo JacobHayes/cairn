@@ -19,3 +19,4 @@ mod proposal_closing_migration;
 mod reason_migration;
 mod receipts_migration;
 mod tour_migration;
+mod versions_only_migration;

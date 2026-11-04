@@ -4,7 +4,6 @@
 import type { Schema } from "@cairn/client";
 
 import type { JourneySummary, RouteRead } from "../data/reads.ts";
-import type { Mutation } from "../data/writes.ts";
 import { plural } from "../ui/words.ts";
 
 /** One journey on a version, as route detail lists it. */
@@ -36,32 +35,9 @@ export function versionRows(read: RouteRead): VersionRow[] {
   return rows.reverse();
 }
 
-/** A11: what an author can do to the route as it is: each one route patch. */
-export interface RouteMoves {
-  /** Open a draft extending the latest version (or an empty route's first). */
-  open: boolean;
-  publish: boolean;
-  discard: boolean;
-  /** Retire, or bring back (A19). */
-  retire: boolean;
-}
-
-export function routeMoves(route: Schema<"Route">): RouteMoves {
-  const draft = route.draft != null;
-  return { open: !draft, publish: draft, discard: draft, retire: route.header.retired !== true };
-}
-
-export function openDraft(): Mutation {
-  return { op: "open_draft", source: "edit" };
-}
-
-export function retireMutation(retired: boolean): Mutation {
-  return { op: "set_route_retired", retired };
-}
-
 /** A13: the name an exported file is saved under. */
-export function exportName(route: string, version: number | undefined): string {
-  return `${route}-${version === undefined ? "draft" : `v${String(version)}`}.yaml`;
+export function exportName(route: string, version: number): string {
+  return `${route}-v${String(version)}.yaml`;
 }
 
 /** Hands the browser `text` to save as `name`. */
@@ -87,6 +63,15 @@ export function activeJourneyCounts(journeys: readonly JourneySummary[]): Map<st
   return counts;
 }
 
+/** A loaded route's latest published version: creating a route publishes version 1, so a route that was read always has one. */
+export function latestVersion(route: Pick<Schema<"Route">, "header" | "versions">): number {
+  const versions = route.versions ?? [];
+  if (versions.length === 0) {
+    throw new Error(`route ${route.header.id} has no version`);
+  }
+  return Math.max(...versions);
+}
+
 /** The use in words: `2 active journeys`, and what none says. */
 export function inUseWords(count: number): string {
   return count === 0 ? "No active journeys" : plural(count, "active journey");
@@ -97,7 +82,7 @@ export function startsJourneys(header: Pick<Schema<"RouteSummary">["header"], "r
   return header.retired !== true;
 }
 
-/** The version a journey starts from by default: the latest published, of a route that starts journeys; none otherwise. A draft being open does not stop it. */
+/** The version a journey starts from by default: the latest published, of a route that starts journeys; none otherwise. */
 export function startableVersion(route: Schema<"RouteSummary">): number | undefined {
-  return startsJourneys(route.header) ? (route.latest_version ?? undefined) : undefined;
+  return startsJourneys(route.header) ? route.latest_version : undefined;
 }

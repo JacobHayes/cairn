@@ -233,9 +233,9 @@ fn a_person_is_not_kept_to_a_journey_that_does_not_exist() {
     assert_eq!(found[0].code, ViolationCode::TargetMissing, "{found:#?}");
 }
 
-/// E8: a route draft names no kept person.
+/// E8: a route version names no kept person.
 #[test]
-fn a_route_draft_cannot_name_a_kept_person() {
+fn a_route_version_cannot_name_a_kept_person() {
     let records = support::vendor_after(1);
     let records = accepted(
         &records,
@@ -243,13 +243,12 @@ fn a_route_draft_cannot_name_a_kept_person() {
         "- op: create_identity\n  identity: {key: who_kept, name: Kept, journey: j_vendor_eval}\n",
     );
     let route = "{route: vendor-evaluation}";
-    let opened = accepted(&records, route, "- op: open_draft\n  source: edit\n");
     let naming = |who: &str| {
         format!(
             "- op: add_node\n  node: {{key: n_local, id: local, kind: action, title: Local, participations: {{k_owner: [{who}]}}}}\n"
         )
     };
-    let found = violations(apply(&opened, route, &naming("who_kept")));
+    let found = violations(apply(&records, route, &naming("who_kept")));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert_eq!(found[0].code, ViolationCode::IdentityNotShared);
     assert!(
@@ -259,7 +258,7 @@ fn a_route_draft_cannot_name_a_kept_person() {
         "{}",
         found[0].message
     );
-    apply(&opened, route, &naming(ANA)).unwrap();
+    apply(&records, route, &naming(ANA)).unwrap();
 }
 
 /// E8: a journey's proposal creates a person kept to its destination, previews clean, and

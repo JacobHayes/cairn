@@ -7,7 +7,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { checkpoint } from "./invariants.ts";
 import { expect, test } from "./test.ts";
 
-import { addIdentity, identityRow, mergeIdentities } from "./around.ts";
+import { addIdentity, identityRow, mergeIdentities, publishProposal, startEditing } from "./around.ts";
 import { addNode, newRoute, routeName } from "./authoring.ts";
 import { section } from "./detail.ts";
 import {
@@ -210,6 +210,7 @@ test("a route's canvas keeps its graph while its reads fail, says BEHIND, and ca
   await Promise.all([readable(one), readable(two)]);
   const id = await newRoute(one, routeName("Behind"));
   await addNode(one, "decision", "First choice");
+  await publishProposal(one);
   await open(two, `/routes/${id}`);
   await live(two);
   await expect(two.locator("[data-testid=node-card]")).toHaveCount(1);
@@ -222,7 +223,9 @@ test("a route's canvas keeps its graph while its reads fail, says BEHIND, and ca
       await route.continue();
     }
   });
+  await startEditing(one);
   await addNode(one, "decision", "Second choice");
+  await publishProposal(one);
   await expect(syncChip(two)).toHaveAttribute("data-state", "behind");
   // What it showed stays: the canvas is not replaced by an error.
   await expect(two.locator("[data-testid=node-card]")).toHaveCount(1);

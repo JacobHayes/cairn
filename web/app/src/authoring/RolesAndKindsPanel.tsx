@@ -19,7 +19,7 @@ import { countCheck, useValueProblems } from "./form-problems.ts";
 import { mintKey, slugOf, uniqueId } from "./keys.ts";
 import { CheckFailed, invalidAttrs, Labelled, Picker, Problem } from "./parts.tsx";
 import { Refusal } from "./StructureEditors.tsx";
-import { domainOf, named, type Authored } from "./target.ts";
+import { basisOf, domainOf, named, sameBasis, type Authored, type Basis } from "./target.ts";
 import { useAuthorWrite, type AuthorWrite } from "./write.ts";
 
 /** A role or a kind: the same shape, a slot with an id, a label, and a cardinality. */
@@ -60,7 +60,7 @@ const KINDS: SlotKind = {
   prefix: "k_",
 };
 
-function SlotForm({ editing, setEditing, kind, slots, write, revision }: { editing: Editing<Slot>; setEditing: (next: Editing<Slot> | undefined) => void; kind: SlotKind; slots: readonly Slot[]; write: AuthorWrite; revision: number }) {
+function SlotForm({ editing, setEditing, kind, slots, write, basis }: { editing: Editing<Slot>; setEditing: (next: Editing<Slot> | undefined) => void; kind: SlotKind; slots: readonly Slot[]; write: AuthorWrite; basis: Basis }) {
   const { value: slot, base, opened } = editing;
   const setSlot = (next: Slot) => {
     setEditing({ value: next, base, opened });
@@ -85,7 +85,7 @@ function SlotForm({ editing, setEditing, kind, slots, write, revision }: { editi
   const [idMessage, labelMessage] = [useId(), useId()];
   const sendable = checks.checked && idProblem === undefined && labelProblem === undefined;
   const save = (from = base) => {
-    if (from !== base) {
+    if (!sameBasis(from, base)) {
       setEditing({ value: slot, base: from, opened });
     }
     // A label left blank is none: the engine reads a label as a title, which is never blank.
@@ -116,7 +116,7 @@ function SlotForm({ editing, setEditing, kind, slots, write, revision }: { editi
         </Button>
         <Button onClick={onClose}>Cancel</Button>
       </span>
-      <Refusal write={write} onRetry={() => { save(revision); }} />
+      <Refusal write={write} onRetry={() => { save(basis); }} />
     </span>
   );
 }
@@ -134,7 +134,7 @@ function SlotList({ authored, kind, slots }: { authored: Authored; kind: SlotKin
           <li key={slot.key} className="row" data-testid={kind.name} data-key={slot.key}>
             <strong>{named(slot)}</strong> <span className="muted mono">{slot.id}</span>
             {slot.multi === true ? <span className="badge">several</span> : <span className="badge">one</span>}
-            <Button held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setEditing({ value: slot, base: authored.revision, opened: slot }); }}>Edit</Button>
+            <Button held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setEditing({ value: slot, base: basisOf(authored), opened: slot }); }}>Edit</Button>
             <Button aria-label={`Remove the ${kind.words} ${named(slot)}`} onClick={() => { setRemoving(slot); }}>Remove</Button>
           </li>
         ))}
@@ -160,13 +160,13 @@ function SlotList({ authored, kind, slots }: { authored: Authored; kind: SlotKin
       )}
       {editing === undefined ? (
         <span className="row">
-          <Button disabled={room.problems.count !== undefined} onClick={() => { const blank: Slot = { key: mintKey(kind.prefix), id: "", title: "", multi: false }; setEditing({ value: blank, base: authored.revision, opened: blank }); }}>
+          <Button disabled={room.problems.count !== undefined} onClick={() => { const blank: Slot = { key: mintKey(kind.prefix), id: "", title: "", multi: false }; setEditing({ value: blank, base: basisOf(authored), opened: blank }); }}>
             Add a {kind.words}
           </Button>
           {room.problems.count === undefined ? null : <span className="muted small">{room.problems.count}</span>}
         </span>
       ) : (
-        <SlotForm editing={editing} setEditing={setEditing} kind={kind} slots={slots} write={write} revision={authored.revision} />
+        <SlotForm editing={editing} setEditing={setEditing} kind={kind} slots={slots} write={write} basis={basisOf(authored)} />
       )}
     </div>
   );

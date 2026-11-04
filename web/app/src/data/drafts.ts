@@ -6,9 +6,8 @@
 // reads one written by the old.
 import { useCallback, useState, useSyncExternalStore } from "react";
 
-/** What every draft's storage key starts with. */
-export const DRAFT_PREFIX = "cairn:draft:";
-const PREFIX = DRAFT_PREFIX;
+/** What every draft's storage key starts with; the number changes whenever a kept draft's shape does (the forms keep the basis they opened at, a revision and a proposal's). */
+const PREFIX = "cairn:draft:2:";
 
 /** This tab's session storage, or none where the browser refuses it. */
 export function tabStorage(): Storage | undefined {
@@ -70,6 +69,26 @@ export function draftKeys(prefix: string): string[] {
     // Only what this tab wrote.
   }
   return [...kept].sort();
+}
+
+/**
+ * Moves every draft kept for the authoring domain `from` (a name inside a key, between its
+ * colons: `kind:domain:rest` or `kind:domain`) to the same key under `to`, replacing what `to`
+ * kept: the input a person left unsent follows the editing session to where its edits now go.
+ */
+export function moveDrafts(from: string, to: string): void {
+  for (const key of draftKeys("")) {
+    const inside = key.indexOf(`:${from}:`);
+    const end = key.endsWith(`:${from}`) ? key.length - from.length - 1 : -1;
+    const at = inside >= 0 ? inside : end;
+    if (at < 0) {
+      continue;
+    }
+    const moved = `${key.slice(0, at)}:${to}${key.slice(at + from.length + 1)}`;
+    const draft = readDraft<unknown>(key);
+    writeDraft(key, undefined);
+    writeDraft(moved, draft);
+  }
 }
 
 /** Calls `notify` whenever a draft is kept or forgotten; stops when the returned function is called. */

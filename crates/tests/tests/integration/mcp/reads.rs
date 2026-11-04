@@ -38,13 +38,12 @@ async fn the_route_tools_read_what_was_published() {
         .unwrap();
     assert_eq!(version["graph"]["nodes"]["total"], held.graph.nodes.len());
     assert_eq!(version["versions"]["items"], json!([1]));
-    let draft = world
+    let latest = world
         .ok(&ann, "get_route", json!({ "route": "vendor-evaluation" }))
         .await;
     assert_eq!(
-        draft.get("graph"),
-        None,
-        "no draft is open after publishing"
+        latest["graph"]["version"], 1,
+        "the latest version is read when none is asked for"
     );
 
     let exported = json!({ "route": "vendor-evaluation", "version": 1 });

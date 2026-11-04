@@ -153,9 +153,9 @@ export class DeriveWorker {
     return parsed<AppliedLocally>(await this.applyText(journey, request));
   }
 
-  /** A draft patch applied to a route locally, committing nothing: the route as it would leave it. */
-  async applyRoute(request: RouteApplyRequest): Promise<Schema<"Route">> {
-    return parsed<Schema<"Route">>(await this.#ask({ op: "apply_route", request }));
+  /** A draft patch applied to a route locally, committing nothing: it returns when the patch is accepted and throws the engine's rejection. */
+  async applyRoute(request: RouteApplyRequest): Promise<void> {
+    await this.#ask({ op: "apply_route", request });
   }
 
   /**

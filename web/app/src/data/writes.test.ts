@@ -102,9 +102,12 @@ describe("saveOf", () => {
     expect(save?.unlocked).toEqual(unlockedOf(intent, applied, 5));
   });
 
-  it("records an imported file and an applied proposal, with their consequences", () => {
+  it("records an imported file proposal and an applied proposal, with their consequences", () => {
     const file = { format: 1, route: "r_one", name: "One", nodes: [] } as never;
-    expect(saveOf({ kind: "import", request: { patch_id: "p_x", file } }, applied, 5, titleOf)).toMatchObject({ text: expect.stringContaining("One") as string, lines: consequenceLines(applied) });
+    const saved = { outcome: "saved" as const, receipt, proposal: { id: "pr_import_x", revision: 1 } } as never;
+    const again = { outcome: "already_saved" as const, receipt, proposal: "pr_import_x" } as never;
+    expect(saveOf({ kind: "import", request: { patch_id: "p_x", file } }, saved, 5, titleOf)).toMatchObject({ text: expect.stringContaining("One") as string, lines: [], address: "/routes/r_one/proposals/pr_import_x" });
+    expect(saveOf({ kind: "import", request: { patch_id: "p_x", file } }, again, 5, titleOf)).toMatchObject({ text: expect.stringContaining("One") as string, lines: [], address: "/routes/r_one/proposals/pr_import_x" });
     expect(saveOf(call("apply"), applied, 5, titleOf)).toMatchObject({ lines: consequenceLines(applied) });
   });
 

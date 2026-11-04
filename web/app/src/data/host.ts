@@ -105,10 +105,10 @@ export interface Host {
   routes(after?: string): Promise<RoutePage>;
   /** C17: a route's versions with the journeys on each; `Missing` when there is none. */
   routeDetail(route: string): Promise<RouteDetail>;
-  /** A13: a route version as its file, or the route's draft with no version. */
+  /** A13: a route version as its file, the latest with no version. */
   exportRoute(route: string, version?: number): Promise<RouteFile>;
-  /** A13: imports a route file: a new route, or a new draft of the file's route. */
-  importRoute(request: RouteImport): Promise<Answered<HttpFailure>>;
+  /** A13: imports a route file as a proposal that creates the file's route or publishes its next version. */
+  importRoute(request: RouteImport): Promise<Answered<HttpFailure, PatchSubmitted>>;
   /** The caller, their logins, and the identities their verified emails name (H3). */
   caller(): Promise<Caller>;
   /** The caller's place in the tour of Cairn, and today in the deployment's zone. */
@@ -125,7 +125,7 @@ export interface Host {
   deployment(): Promise<Deployment>;
   /** E6: the journeys and routes that refer to identity `identity`, directly or through a merged key, over every graph; `Missing` when there is no such identity. */
   identityReferences(identity: string): Promise<IdentityReferences>;
-  /** A route with its draft (A11); `Missing` when there is none. */
+  /** A route: its header and the numbers of its versions (A11); `Missing` when there is none. */
   route(route: string): Promise<Route>;
   /** One published version of a route (A11); `Missing` when there is none. */
   routeVersion(route: string, version: number): Promise<RouteVersion>;
@@ -133,7 +133,7 @@ export interface Host {
   history(journey: string, node?: string, after?: number): Promise<HistoryPage>;
   /** Sends one patch, its events carrying `note` (J1). */
   send(patch: Patch, extras?: PatchExtras): Promise<Answered<HttpFailure, PatchSubmitted>>;
-  /** I6, C14: proposals, and the save-as-route draft (B8). */
+  /** I6, C14: proposals, and a save as route drafted as one (B8). */
   readonly proposals: ProposalHost;
   /** I5: the assistant's calls; the capabilities say whether the server has one. */
   readonly assistant: AssistantHost;
@@ -170,8 +170,8 @@ export interface Deriver {
    * A journey the proposal leaves is derived and held under `slot`.
    */
   preview(source: DerivationKey, request: PreviewRequest, slot: string): Promise<LocalPreview>;
-  /** A draft patch applied to a route, committing nothing: the route as it would leave it. */
-  applyRoute(request: RouteApplyRequest): Promise<Route>;
+  /** A draft patch applied to a route, committing nothing: it returns when the patch is accepted and throws the engine's rejection. */
+  applyRoute(request: RouteApplyRequest): Promise<void>;
   /** Frees the derivation `handle`'s load made, unless a later load of the journey replaced it. */
   release(handle: DerivationHandle): Promise<void>;
   /** A13: a route file's text (YAML, or JSON) as the file document. */

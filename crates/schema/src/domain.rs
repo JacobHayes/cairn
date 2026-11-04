@@ -1,6 +1,7 @@
-//! The patch domains (A17; ARCHITECTURE, Terms: Domain): a journey, a route with its draft,
-//! and the deployment, each loaded and revision-checked as one unit, plus the route
-//! versions a route publishes, which are immutable graphs loaded one at a time.
+//! The patch domains (A17; ARCHITECTURE, Terms: Domain): a journey, a route (its header and
+//! the numbers of its versions), and the deployment, each loaded and revision-checked as one
+//! unit, plus the route versions a route publishes, which are immutable graphs loaded one at
+//! a time.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -29,7 +30,7 @@ use jiff::civil::Date;
 pub enum Domain {
     /// A journey.
     Journey(JourneyId),
-    /// A route, including its draft.
+    /// A route: its header and its versions.
     Route(RouteId),
     /// The deployment: its identities and aliases.
     Deployment,
@@ -55,7 +56,7 @@ impl fmt::Display for Domain {
 pub enum DeletedId {
     /// A journey.
     Journey(JourneyId),
-    /// A route, with its draft and every version.
+    /// A route, with every version.
     Route(RouteId),
 }
 
@@ -95,8 +96,6 @@ impl fmt::Display for DeletedId {
 pub enum GraphId {
     /// A journey's graph.
     Journey(JourneyId),
-    /// A route's draft.
-    RouteDraft(RouteId),
     /// A published route version.
     RouteVersion {
         /// The route.
@@ -246,34 +245,35 @@ pub struct RouteHeader {
     pub retired: bool,
 }
 
-// PRD: A11.
-/// A route's single mutable draft.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RouteDraft {
-    /// The latest published version when the draft was opened, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub extends: Option<VersionNumber>,
-    /// The draft graph (no state).
-    pub graph: Graph,
-}
-
-/// A route domain: its fields, revision, published version numbers, and draft. Versions
-/// themselves are separate graphs, never part of the domain load.
+/// A route domain: its fields, revision, and published version numbers. Versions themselves
+/// are separate graphs, never part of the domain load.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     /// The route's own fields.
     pub header: RouteHeader,
     // PRD: H5.
-    /// The route revision, covering the draft.
+    /// The route revision.
     pub revision: Revision,
     /// The published versions.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub versions: BTreeSet<VersionNumber>,
-    /// The draft, if one is open.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub draft: Option<RouteDraft>,
+}
+
+impl Route {
+    /// The latest published version. A stored route always has one: creating it publishes
+    /// version 1.
+    ///
+    /// # Panics
+    ///
+    /// When the route has no version, which no stored route does.
+    #[must_use]
+    pub fn latest_version(&self) -> VersionNumber {
+        let Some(latest) = self.versions.last() else {
+            panic!("route {} has no version", self.header.id)
+        };
+        *latest
+    }
 }
 
 // PRD: A11.

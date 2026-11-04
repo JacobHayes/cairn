@@ -331,7 +331,7 @@ fn produced_violations(
         let content = crate::graph::load(connection, graph)?;
         if content != cairn_schema::Graph::default() && !owned(connection, graph)? {
             return Err(StoreError::Malformed(format!(
-                "{graph:?} has content but no journey, draft, or version holds it"
+                "{graph:?} has content but no journey or version holds it"
             ))
             .into());
         }
@@ -348,10 +348,6 @@ fn produced_violations(
 fn owned(connection: &Connection, graph: &GraphId) -> Result<bool, CommitError> {
     let (select, params) = match graph {
         GraphId::Journey(journey) => ("SELECT 1 FROM journeys WHERE id = ?1", vec![text(journey)]),
-        GraphId::RouteDraft(route) => (
-            "SELECT 1 FROM route_drafts WHERE route_id = ?1",
-            vec![text(route)],
-        ),
         GraphId::RouteVersion { route, version } => (
             "SELECT 1 FROM route_versions WHERE route_id = ?1 AND version_number = ?2",
             vec![text(route), int(version.get())],

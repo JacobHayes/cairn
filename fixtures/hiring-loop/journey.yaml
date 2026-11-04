@@ -206,7 +206,5 @@ steps:
         mutations:
         - op: create_route
           name: Platform engineer hiring
-        - op: open_draft
-          source:
-            save_as_route:
-              journey: j_hiring
+        - op: save_as_route
+          journey: j_hiring

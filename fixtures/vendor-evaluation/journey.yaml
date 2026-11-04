@@ -232,3 +232,56 @@ steps:
       node: n_decision_meeting
       until:
         date: 2026-10-28T16:00-05:00
+- note: A colleague proposes a clearer plan review name and a sign-off item on it.
+  today: "2026-10-27"
+  at: "2026-10-27T15:00:00Z"
+  actor:
+    user: u_ben
+  patch:
+    id: p_ve_10
+    target:
+      proposal:
+        id: pr_route_plan_review
+        destination:
+          route: vendor-evaluation
+    base_revision: 0
+    mutations:
+    - op: create_proposal
+      proposal:
+        title: Rename the plan review and add a sign-off item
+        destination_revision: 1
+        mutations:
+        - op: set_node_field
+          node: n_plan_review
+          value:
+            title: Review the plan with the team
+        - op: set_node_field
+          node: n_plan_review
+          value:
+            checklist:
+            - id: signoff
+              title: Sign-off recorded
+- note: >-
+    A second proposal removes a step another step still requires, which the route
+    cannot publish.
+  today: "2026-10-27"
+  at: "2026-10-27T15:30:00Z"
+  actor:
+    user: u_ben
+  patch:
+    id: p_ve_11
+    target:
+      proposal:
+        id: pr_route_drop_draft
+        destination:
+          route: vendor-evaluation
+    base_revision: 0
+    mutations:
+    - op: create_proposal
+      proposal:
+        title: Drop the plan drafting step
+        destination_revision: 1
+        mutations:
+        - op: remove_node
+          removal:
+            node: n_plan_draft

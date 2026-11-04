@@ -25,8 +25,8 @@ export function useRouteOffers(): { offers: RouteOffer[]; loading: boolean } {
   const offers = useMemo(
     () =>
       (indexed ?? [])
-        .filter((route) => route.header.retired !== true && route.latest_version != null)
-        .map((route): RouteOffer => ({ id: route.header.id, name: route.header.name, description: route.header.description ?? undefined, latest: route.latest_version ?? 1 })),
+        .filter((route) => route.header.retired !== true)
+        .map((route): RouteOffer => ({ id: route.header.id, name: route.header.name, description: route.header.description ?? undefined, latest: route.latest_version })),
     [indexed],
   );
   const loading = index.status === "idle" || index.status === "loading";

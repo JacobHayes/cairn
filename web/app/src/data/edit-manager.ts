@@ -164,6 +164,22 @@ export function writeOf(writes: EditsContext["writes"], edit: string): Entry | u
   return Object.values(writes).find((entry) => entry.snapshot.context.about.edit === edit);
 }
 
+/** Whether a write that starts a proposal of `route` (its first edit) is out, being resent or waiting for a Retry, or has just landed: the proposal exists or is about to, and a second first edit would start another. */
+export function startingProposalOf(writes: EditsContext["writes"], route: string): boolean {
+  return Object.values(writes).some(({ snapshot }) => {
+    const { command } = snapshot.context;
+    return (
+      command.kind === "patch" &&
+      command.proposal !== undefined &&
+      command.proposalRevision === undefined &&
+      typeof command.patch.target === "object" &&
+      "route" in command.patch.target &&
+      command.patch.target.route === route &&
+      (snapshot.hasTag("busy") || snapshot.matches("landed"))
+    );
+  });
+}
+
 /** Whether any write is out or may have committed and is being resent or waiting for a Retry: what the browser asks about before the tab is left. */
 export function pendingOf(writes: EditsContext["writes"]): boolean {
   return Object.values(writes).some(({ snapshot }) => snapshot.hasTag("busy"));

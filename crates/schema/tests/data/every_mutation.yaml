@@ -28,16 +28,8 @@ mutations:
   retired: true
 - op: set_route_retired
   retired: false
-- op: open_draft
-  source: edit
-- op: open_draft
-  source: import
-- op: open_draft
-  source:
-    save_as_route:
-      journey: j_sample
-- op: discard_draft
-- op: publish_draft
+- op: save_as_route
+  journey: j_sample
 - op: add_node
   node:
     key: n_plan

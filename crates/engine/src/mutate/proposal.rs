@@ -153,7 +153,15 @@ fn extended(
         .chain(added)
         .cloned()
         .collect();
-    let (all, items) = crate::proposal::fold(&all, found.draft.items.as_slice(), &taken);
+    let (all, mut items) = crate::proposal::fold(&all, found.draft.items.as_slice(), &taken);
+    // A proposal saved from a journey that is edited is no longer that journey's structure:
+    // it still says where it came from, and a refresh keeps what it holds instead of
+    // drafting the save again.
+    for item in &mut items {
+        if let ReviewItem::SavedFrom { edited, .. } = item {
+            *edited = true;
+        }
+    }
     let Ok(mutations) = BoundedVec::new(all) else {
         reject(
             session,
@@ -364,7 +372,13 @@ fn run_mutations(
     delta: &mut Vec<Write>,
 ) -> bool {
     let found_before = session.violations.len();
-    let mutations = match crate::proposal::resolve(&found.draft) {
+    let mutations = match crate::proposal::resolve(
+        &found.draft,
+        match &session.patch.target {
+            cairn_schema::PatchTarget::Route(route) => session.candidate.latest_graph(route),
+            _ => None,
+        },
+    ) {
         Ok(mutations) => mutations,
         Err(unresolved) => {
             unresolved_items(session, found, &unresolved);

@@ -57,16 +57,19 @@ mod in_process {
         let after = first.next.clone().unwrap();
         let rest: RoutePage = get(&ann, &format!("/api/routes?after={after}")).await;
         assert_eq!(rest.next, None);
-        let listed: Vec<(String, Option<u32>, bool)> = first
+        let listed: Vec<(String, u32, u32)> = first
             .items
             .iter()
             .chain(&rest.items)
             .map(|route| {
-                let latest = route.latest_version.map(cairn_schema::VersionNumber::get);
-                (route.header.id.to_string(), latest, route.draft_open)
+                (
+                    route.header.id.to_string(),
+                    route.latest_version.get(),
+                    route.open_proposals,
+                )
             })
             .collect();
-        let published = |id: &str| (id.to_owned(), Some(1), false);
+        let published = |id: &str| (id.to_owned(), 1, 0);
         assert_eq!(
             listed,
             [published("hiring-loop"), published("vendor-evaluation")]

@@ -19,7 +19,7 @@ import { titleIn, type Tree, treeOf } from "../authoring/graph.ts";
 import { useDatesShown } from "../detail/datesShown.ts";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { useReviewing } from "../proposals/layer.ts";
-import { routePath } from "../routes/address.ts";
+import { routePath, versionIn } from "../routes/address.ts";
 import { useRouteBefore } from "../screens/route-views.ts";
 import { nodesOf, type Derived, type Shown } from "../screens/route-reads.ts";
 import { EmptyPanel, NothingMatches, ResetView, routeSubject, ViewControls } from "../screens/ViewControls.tsx";
@@ -89,7 +89,8 @@ function useActions(shown: Derived<Shown>, view: GraphView, selected: string | u
   const { search } = useLocation();
   const addresses = useNodeAddresses();
   const id = shown.route.header.id;
-  const version = shown.of === "draft" ? undefined : shown.of;
+  // The address keeps its own say on the version: a bare address stays bare, a named version stays named.
+  const version = versionIn(new URLSearchParams(search));
   const nodes = nodesOf(shown);
   return useMemo<CardActions>(() => {
     const select = (key: string) => {
@@ -154,7 +155,7 @@ export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvas
       dates={dates}
       selectedEdge={opening.selected}
       actions={actions}
-      viewKey={refitKey(laidOut, shown.of === "draft" || layer !== undefined)}
+      viewKey={refitKey(laidOut, onPick !== undefined || layer !== undefined)}
       label={`${shown.route.header.name}: canvas`}
       reveal={reveal}
       onEdge={opening.onEdge}
@@ -164,7 +165,7 @@ export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvas
           {controls}
           {laidOut.model.cards.length > 0 ? null : (
             <EmptyPanel testId="nothing-matches">
-              {nodesOf(shown).length > 0 ? <NothingMatches /> : shown.of === "draft" ? "The draft has no nodes yet: + Add starts it." : "This version has no nodes."}
+              {nodesOf(shown).length > 0 ? <NothingMatches /> : onPick === undefined ? "This version has no nodes." : "This version has no nodes yet: + Add starts it."}
             </EmptyPanel>
           )}
         </>

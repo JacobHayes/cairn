@@ -17,7 +17,8 @@ import { addedRoles, insertionMembers } from "../insert/model.ts";
 import { useRouteNames } from "../insert/read.ts";
 import type { Outcome } from "./landing.ts";
 import { applyRevision, layerMarks, type Kept, type LayerModel, type ProposalOutline, type Reviewing } from "./layer.ts";
-import { ADD_NODE_EDITOR, applyBlockers, type DiffMark, type Proposal, type ProposalDraft, type ProposalPreview, type UnresolvedReason } from "./model.ts";
+import { useUnsavedForms } from "../authoring/unsaved.ts";
+import { ADD_NODE_EDITOR, AUTHORING_EDITOR, applyBlockers, type DiffMark, type Proposal, type ProposalDraft, type ProposalPreview, type UnresolvedReason } from "./model.ts";
 import { useNodeTyped } from "./typed.ts";
 import { namesOf } from "./words.ts";
 import { useProposalWrite } from "./write.ts";
@@ -43,7 +44,7 @@ function useInvalidEditors() {
 }
 
 /** The reviewer's edits to a proposal and the writes that carry them (I6): kept in the tab until saved. */
-export function useEdits(review: ProposalReview, refetch: () => void) {
+export function useEdits(review: ProposalReview, refetch: () => void, present?: ReadonlySet<string>) {
   const proposal = review.proposal;
   const id = proposal.id;
   const write = useProposalWrite(`proposal:${id}`, proposal.draft.title);
@@ -51,14 +52,17 @@ export function useEdits(review: ProposalReview, refetch: () => void) {
   const { invalid: problems, setInvalid } = useInvalidEditors();
   // A node typed in the additions and not yet added is left out of the proposal: Apply waits for it, whichever editor is shown.
   const typed = useNodeTyped(id);
-  const invalid = useMemo(() => (typed ? new Set([...problems, ADD_NODE_EDITOR]) : problems), [problems, typed]);
+  // A route's forms hold changes the proposal does not until they are saved: Apply waits for them too, while the proposal's graph (`present`) still holds their node.
+  const unsent = useUnsavedForms(typeof proposal.destination === "object" && "route" in proposal.destination ? id : undefined, present);
+  const forms = unsent.length > 0;
+  const invalid = useMemo(() => new Set([...problems, ...(typed ? [ADD_NODE_EDITOR] : []), ...(forms ? [AUTHORING_EDITOR] : [])]), [problems, typed, forms]);
   /** Reads the proposal again once a write landed, if the review is still there to read it. */
   const reread = () => {
     if (write.mounted()) {
       refetch();
     }
   };
-  return { write, kept, setKept, invalid, editing: invalid.size > 0, setInvalid, reread };
+  return { write, kept, setKept, invalid, unsent, editing: invalid.size > 0, setInvalid, reread };
 }
 
 export type Edits = ReturnType<typeof useEdits>;
@@ -72,7 +76,7 @@ export type Edits = ReturnType<typeof useEdits>;
  * longer on the proposal's address.
  */
 export function reviewing(edits: Edits, review: ProposalReview, preview: ProposalPreview | undefined, drawn: number | undefined): Reviewing {
-  const { write, kept, invalid, setKept, editing, setInvalid, reread } = edits;
+  const { write, kept, invalid, unsent, setKept, editing, setInvalid, reread } = edits;
   const proposal = review.proposal;
   const id = proposal.id;
   const done = (outcome: Outcome, landed: (outcome: Outcome) => void) => (answer: Awaited<ReturnType<typeof write.run>>) => {
@@ -87,6 +91,7 @@ export function reviewing(edits: Edits, review: ProposalReview, preview: Proposa
     kept,
     editing,
     invalid,
+    unsent,
     setInvalid,
     blockers: applyBlockers({ proposal, dirty: kept !== undefined, editing, stale: review.stale != null, preview: drawn === undefined ? undefined : preview }),
     edit: (next) => {

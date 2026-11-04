@@ -1,6 +1,7 @@
 //! What a load names and what it returns (ARCHITECTURE, Store trait: `load` by a typed
 //! target). Loads and size caps are per graph, so a route's published versions never weigh
-//! on its draft: a route loads with its draft, and each version loads alone.
+//! on one another: a route loads with its header and the numbers of its versions, and each
+//! version loads alone.
 
 use cairn_schema::{
     Deployment, Journey, JourneyId, Revision, Route, RouteId, RouteVersion, VersionNumber,

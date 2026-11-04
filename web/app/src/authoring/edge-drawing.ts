@@ -19,9 +19,9 @@ import type { EditsRef } from "../data/session-root.ts";
 import type { About, OperationId, PatchCommand } from "../data/edit-command.ts";
 import type { Rejection } from "../data/writes.ts";
 import { titleIn, type Mutation } from "./graph.ts";
-import type { Authored } from "./target.ts";
+import { basisOf, type Authored } from "./target.ts";
 import type { Preview } from "./write.ts";
-import { authoredPatchOf } from "./write.ts";
+import { authorCommand } from "./write.ts";
 
 /** Where Escape is heard while drawing: `listen` starts hearing and answers how to stop. */
 export interface KeySource {
@@ -35,6 +35,8 @@ export interface DrawingInput {
   /** Whether the tab is not in version skew. */
   compatible: () => boolean;
   keys: KeySource;
+  /** Told when a write that started a route's proposal landed: the page follows it. */
+  started: (proposal: string) => void;
 }
 
 /** Why a pick sent nothing. */
@@ -52,12 +54,16 @@ interface Picked {
   about: About;
   authored: Authored;
   user: string;
+  /** The proposal this edge starts (a route's first edit), titled for its route. */
+  starts: { id: string; title: string } | undefined;
 }
 
 /** A pick handed to the edit manager: what the drawing watches and shows. The manager sends the command as it is; a pick is not kept. */
 export interface Sent {
   to: string;
   id: OperationId;
+  /** The proposal the write starts, for the page to follow once it lands. */
+  starts: string | undefined;
 }
 
 interface DrawingContext extends DrawingInput {
@@ -71,7 +77,7 @@ interface DrawingContext extends DrawingInput {
 
 export type DrawingEvent =
   | { type: "start"; from: string }
-  | { type: "pick"; to: string; authored: Authored; user: string; address: string | undefined }
+  | { type: "pick"; to: string; authored: Authored; user: string; address: string | undefined; starts?: { id: string; title: string } }
   | { type: "cancel" }
   /** The write the drawing sent landed. */
   | { type: "write.landed" }
@@ -166,20 +172,28 @@ export const edgeDrawing = setup({
     forget: assign(FORGOTTEN),
     begin: assign(({ event }) => ({ ...FORGOTTEN, from: startOf(event).from })),
     take: assign(({ context, event }) => {
-      const { authored, to, user, address } = pickOf(event);
+      const { authored, to, user, address, starts } = pickOf(event);
       const from = context.from ?? "";
-      const patch = authoredPatchOf(authored, [{ op: "add_edge", edge: { node: from, requires: to } }]);
+      const command = authorCommand(authored, [{ op: "add_edge", edge: { node: from, requires: to } }], basisOf(authored), undefined, starts);
+      const id = command.patch.id;
       const about: About = { edit: edgeEdit(authored, from, to), label: titleIn(authored.tree, from), ...(address === undefined ? {} : { address }) };
-      return { refused: undefined, sent: undefined, picked: { to, id: patch.id, command: { kind: "patch" as const, patch }, about, authored, user } };
+      return { refused: undefined, sent: undefined, picked: { to, id, command, about, authored, user, starts } };
     }),
     submit: ({ context }) => {
       const { id, command, about } = pickedOf(context);
       context.edits.send({ type: "submit", id, command, about });
     },
     handOver: assign(({ context }) => {
-      const { to, id } = pickedOf(context);
-      return { sent: { to, id }, picked: undefined };
+      const { to, id, starts } = pickedOf(context);
+      return { sent: { to, id, starts: starts?.id }, picked: undefined };
     }),
+    // A write that started a route's proposal landed: the page follows the proposal.
+    followStarted: ({ context }) => {
+      const started = sentOf(context).starts;
+      if (started !== undefined) {
+        context.started(started);
+      }
+    },
     refusePreview: assign((_, preview: Preview) => ({ refused: preview.outcome === "rejected" ? { by: "preview" as const, rejection: preview.rejection } : undefined, picked: undefined })),
     refuseBusy: assign({ refused: { by: "busy" as const }, sent: undefined }),
     dropSent: assign({ sent: undefined }),
@@ -212,7 +226,7 @@ export const edgeDrawing = setup({
               invoke: { src: "observe", input: ({ context }) => ({ edits: context.edits, id: sentOf(context).id }) },
               on: {
                 "write.busy": "#edgeDrawing.active.submitting.awaiting",
-                "write.landed": "#edgeDrawing.inactive",
+                "write.landed": { target: "#edgeDrawing.inactive", actions: "followStarted" },
                 "write.ended": { target: "fresh", actions: "dropSent" },
                 "write.missing": { target: "fresh", actions: "dropSent" },
               },
@@ -238,7 +252,7 @@ export const edgeDrawing = setup({
             awaiting: {
               invoke: { src: "observe", input: ({ context }) => ({ edits: context.edits, id: sentOf(context).id }) },
               on: {
-                "write.landed": "#edgeDrawing.inactive",
+                "write.landed": { target: "#edgeDrawing.inactive", actions: "followStarted" },
                 "write.unlanded": "#edgeDrawing.active.choosing.unlanded",
                 "write.ended": { target: "#edgeDrawing.active.choosing.fresh", actions: "dropSent" },
                 "write.missing": { target: "#edgeDrawing.active.choosing.fresh", actions: "refuseBusy" },

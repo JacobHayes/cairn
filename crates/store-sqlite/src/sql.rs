@@ -274,11 +274,10 @@ pub(crate) fn enum_from<T: DeserializeOwned>(name: &str) -> Result<T, StoreError
         .map_err(|error| corrupt(&format!("{name:?}: {error}")))
 }
 
-/// A graph's row id: `journey/<id>`, `draft/<route>`, or `version/<route>/<number>`.
+/// A graph's row id: `journey/<id>` or `version/<route>/<number>`.
 pub(crate) fn graph_id(graph: &GraphId) -> String {
     match graph {
         GraphId::Journey(journey) => format!("journey/{journey}"),
-        GraphId::RouteDraft(route) => format!("draft/{route}"),
         GraphId::RouteVersion { route, version } => format!("version/{route}/{version}"),
     }
 }
@@ -288,7 +287,6 @@ pub(crate) fn graph_from(id: &str) -> Result<GraphId, StoreError> {
     let parts: Vec<&str> = id.split('/').collect();
     match parts.as_slice() {
         ["journey", journey] => Ok(GraphId::Journey(parse(journey)?)),
-        ["draft", route] => Ok(GraphId::RouteDraft(parse(route)?)),
         ["version", route, version] => Ok(GraphId::RouteVersion {
             route: parse(route)?,
             version: number(version.parse().map_err(|_| corrupt(id))?)?,

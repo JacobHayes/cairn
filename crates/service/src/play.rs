@@ -5,8 +5,8 @@
 
 use cairn_engine::from_file;
 use cairn_schema::{
-    Actor, Domain, DraftSource, Mutation, Mutations, Patch, PatchTarget, Revision, RouteFile,
-    ScenarioStep, SequentialKeys, TimeZoneName, Timestamp, from_yaml,
+    Actor, Domain, Mutation, Mutations, Patch, PatchTarget, Revision, RouteFile, ScenarioStep,
+    SequentialKeys, TimeZoneName, Timestamp, from_yaml,
 };
 use serde::Deserialize;
 
@@ -45,10 +45,9 @@ pub fn time_zone(text: &str) -> Result<TimeZoneName, PlayError> {
         .map_err(|error| PlayError(format!("deployment: {error}")))
 }
 
-/// The patch that creates a fixture's route and publishes its file as version 1, as every
-/// scenario expects (fixtures/README.md): the route, a draft opened for an import, its roles,
-/// kinds, default owner, and nodes, and the publish. `name` is the fixture's directory and
-/// `text` its `route.yaml`.
+/// The patch that creates a fixture's route with its file as version 1, as every scenario
+/// expects (fixtures/README.md): the route, then its roles, kinds, default owner, and nodes.
+/// `name` is the fixture's directory and `text` its `route.yaml`.
 ///
 /// # Errors
 ///
@@ -59,17 +58,11 @@ pub fn route_patch(name: &str, text: &str) -> Result<Patch, PlayError> {
     let graph = from_file(&file, &mut SequentialKeys::default())
         .map_err(|violations| failed(&format_args!("{violations:?}")))?
         .into_document();
-    let mut mutations = vec![
-        Mutation::CreateRoute {
-            name: file.name.clone(),
-            description: file.description.clone(),
-        },
-        Mutation::OpenDraft {
-            source: DraftSource::Import,
-        },
-    ];
-    mutations.extend(cairn_engine::format::content(&graph));
-    mutations.push(Mutation::PublishDraft {});
+    let mut mutations = vec![Mutation::CreateRoute {
+        name: file.name.clone(),
+        description: file.description.clone(),
+    }];
+    mutations.extend(cairn_engine::format::plan(None, &graph));
     let id = format!("p_seed_{}", name.replace('-', "_"));
     Ok(Patch {
         id: id

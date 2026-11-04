@@ -1,18 +1,18 @@
 //! Save as route (B8): a journey's structure (nodes, edges, roles, kinds, conditions, rules,
-//! weights, resources; no state, pins, answers, or notes) proposed as a new route's draft or
-//! a new draft of an existing route, keys preserved. The review maps each explicit identity to a
+//! weights, resources; no state, pins, answers, or notes) proposed as a new route or as the
+//! next version of an existing one, keys preserved. The review maps each explicit identity to a
 //! role, drops it, or makes it the default owner, and may exclude nodes with their subtrees.
 //!
 //! Cost: one pass over the nodes and their participations, O(n log n), plus the trial apply
-//! that validates the draft once.
+//! that validates the result once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use cairn_schema::{
-    Domain, DraftSource, IdentityKey, JourneyId, Mutation, Mutations, ParticipationRef,
-    ParticipationSource, Patch, PatchTarget, ProposalDraft, Rejection, ReviewItem, Revision,
-    RouteId, Subject, Title, VersionNumber, Violation, ViolationCode,
+    Domain, IdentityKey, JourneyId, Mutation, Mutations, ParticipationRef, ParticipationSource,
+    Patch, PatchTarget, ProposalDraft, Rejection, ReviewItem, Revision, RouteId, Subject, Title,
+    VersionNumber, Violation, ViolationCode,
 };
 
 use crate::pipeline::{ApplyInputs, apply};
@@ -48,11 +48,10 @@ impl fmt::Display for DraftError {
 
 impl std::error::Error for DraftError {}
 
-/// B8: the proposal that saves a journey as a draft of `route`: created, named `name` and
-/// described as the journey is, when the records hold no such route, or a new draft of it
-/// (A11: rejected at apply while another draft is open; `name` is not read then). Every
-/// violation of a trial apply, with every identity dropped and nothing more excluded, is
-/// listed.
+/// B8: the proposal that saves a journey as `route`: created, named `name` and described as
+/// the journey is, when the records hold no such route, or its next version, the changes from
+/// its latest version to the journey's structure (`name` is not read then). Every violation of
+/// a trial apply, with every identity dropped and nothing more excluded, is listed.
 ///
 /// # Errors
 ///
@@ -80,13 +79,12 @@ pub fn save_as_route(
             description: held.header.description.clone(),
         });
     }
-    mutations.push(Mutation::OpenDraft {
-        source: DraftSource::SaveAsRoute {
-            journey: journey.clone(),
-        },
-    });
-    mutations.extend(crate::format::content(&structure));
-    let mut items = participation_items(&structure);
+    mutations.extend(crate::format::plan(records.latest_graph(route), &structure));
+    let mut items = vec![ReviewItem::SavedFrom {
+        journey: journey.clone(),
+        edited: false,
+    }];
+    items.extend(participation_items(&structure));
     items.extend(exclusion_items(&held.graph));
     let revision = existing.map_or(Revision::NONE, |found| found.revision);
     let title = saved_title(held.header.name.as_str());
@@ -243,7 +241,11 @@ pub(crate) fn trial(
     proposal: &ProposalDraft,
     inputs: &ApplyInputs,
 ) -> Vec<cairn_schema::Violation> {
-    let resolved = crate::proposal::resolve_partial(proposal);
+    let base = match destination {
+        Domain::Route(route) => records.latest_graph(route),
+        Domain::Journey(_) | Domain::Deployment => None,
+    };
+    let resolved = crate::proposal::resolve_partial(proposal, base);
     let Ok(mutations) = Mutations::new(resolved.mutations) else {
         return Vec::new();
     };

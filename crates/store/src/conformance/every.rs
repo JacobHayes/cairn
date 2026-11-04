@@ -20,25 +20,23 @@ use crate::store::{AuthStore, ConversationStore, Store};
 use crate::target::{Document, LoadTarget};
 
 /// A14: every content and state record, with every field and variant, loads back equal
-/// from a route's draft, its published version, and a journey following it; so do the
+/// from a route's published version and a journey following it; so do the
 /// journey's fields in every status, an event with every field, a proposal in every
 /// status, and an identity with its emails and an alias.
 pub async fn every_field_and_variant_loads_back_equal<B: Backend>(backend: &B) {
     let store = open(backend).await;
     let content = every::content(Fill::Every);
-    let draft = GraphId::RouteDraft(id("every"));
-    let create = create_route("p_route", "every").event(
-        EventType::RouteVersionImported,
+    let version_one = GraphId::RouteVersion {
+        route: id("every"),
+        version: build::version(1),
+    };
+    applied(&store, create_route("p_route", "every").commit()).await;
+    let publish = build::publish(route_patch("p_publish", "every", 1), "every", 1, 7).event(
+        EventType::RoutePublished,
         Subject::Route(id("every")),
-        build::graph_writes(&draft, &content),
+        build::graph_writes(&version_one, &content),
     );
-    applied(&store, create.commit()).await;
-    let publish = build::publish(route_patch("p_publish", "every", 1), "every", 1, 7);
     applied(&store, publish.commit()).await;
-    assert_eq!(
-        route(&store, "every").await.unwrap().draft.unwrap().graph,
-        content
-    );
     let published = LoadTarget::RouteVersion {
         route: id("every"),
         version: build::version(1),
@@ -207,17 +205,12 @@ pub async fn a_cleared_overwrite_loads_back_equal_and_every_record_removes<B: Ba
     );
 
     let route_fields = |patch: &str, base: u32, fill: Fill| {
-        let extends = (fill == Fill::Every).then(|| build::version(1));
         route_patch(patch, "r_every", base).event(
             EventType::RouteEdited,
             Subject::Route(id("r_every")),
-            vec![
-                Write::Put(Record::RouteHeader(every::route_header("r_every", fill))),
-                Write::Put(Record::RouteDraft {
-                    route: id("r_every"),
-                    extends,
-                }),
-            ],
+            vec![Write::Put(Record::RouteHeader(every::route_header(
+                "r_every", fill,
+            )))],
         )
     };
     applied(&store, route_fields("p_route", 0, Fill::Every).commit()).await;
@@ -228,7 +221,6 @@ pub async fn a_cleared_overwrite_loads_back_equal_and_every_record_removes<B: Ba
     .await;
     let loaded = route(&store, "r_every").await.unwrap();
     assert_eq!(loaded.header, every::route_header("r_every", Fill::Cleared));
-    assert_eq!(loaded.draft.unwrap().extends, None);
 
     let destination = Domain::Journey(id("j_every"));
     let status = every::proposal_statuses()[0];

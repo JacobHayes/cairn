@@ -20,7 +20,7 @@ pub(crate) struct GraphCheck<'a> {
     pub document: &'a Document,
     /// Its containment tree.
     pub tree: &'a Tree,
-    /// A journey's graph, with state; otherwise a route version or draft, with none.
+    /// A journey's graph, with state; otherwise a route version, with none.
     pub journey: bool,
 }
 

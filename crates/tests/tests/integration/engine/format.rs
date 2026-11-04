@@ -4,7 +4,7 @@
 
 use crate::engine::support;
 
-use cairn_engine::format::{RouteHeading, content, export, import};
+use cairn_engine::format::{RouteHeading, export, import, plan};
 use cairn_engine::{Graph, Records, from_file};
 use cairn_schema::{
     Mutation, Mutations, Patch, PatchTarget, RouteFile, SequentialKeys, from_yaml, to_yaml,
@@ -76,6 +76,61 @@ proptest! {
         let (back, first, second) = round_trip(&route);
         prop_assert_eq!(back.document(), route.document());
         prop_assert_eq!(first, second);
+    }
+
+    /// A11, A13: the plan from one generated route to another, applied to a route holding the
+    /// first as its latest version, is accepted and leaves the second's structure; the plan
+    /// from a graph to itself is empty.
+    #[test]
+    fn a_plan_turns_one_version_into_another(
+        from in cairn_engine::testing::generated::arb_route(1..=40),
+        to in cairn_engine::testing::generated::arb_route(1..=40),
+    ) {
+        // A route holds no identity of this deployment: its generated people are left out.
+        let unnamed = |graph: &Graph| {
+            let mut document = graph.document().clone();
+            let nodes: Vec<_> = document.nodes.values().cloned().collect();
+            for mut node in nodes {
+                drop(std::mem::take(&mut node.participations));
+                document.nodes.put(node).unwrap();
+            }
+            document
+        };
+        let (from, to) = (unnamed(&from), unnamed(&to));
+        prop_assert!(plan(Some(&from), &from).is_empty());
+        let created = std::iter::once(Mutation::CreateRoute {
+            name: "Generated".parse().unwrap(),
+            description: None,
+        })
+        .chain(plan(None, &from))
+        .collect::<Vec<_>>();
+        let route: cairn_schema::RouteId = "generated".parse().unwrap();
+        let patch = |id: &str, base, mutations: Vec<Mutation>| Patch {
+            id: id.parse().unwrap(),
+            target: PatchTarget::Route(route.clone()),
+            base_revision: base,
+            deployment_revision: None,
+            mutations: Mutations::new(mutations).unwrap(),
+        };
+        let first = patch("p_first", cairn_schema::Revision::NONE, created);
+        let records = support::apply(&Records::default(), &first, &support::fixed_inputs())
+            .unwrap_or_else(|rejection| panic!("{rejection:#?}"))
+            .records()
+            .clone();
+        let changes = plan(records.latest_graph(&route), &to);
+        if changes.is_empty() {
+            prop_assert_eq!(records.latest_graph(&route).map(|graph| (&graph.nodes, &graph.roles)), Some((&to.nodes, &to.roles)));
+        } else {
+            let base = records.revision(&cairn_schema::Domain::Route(route.clone()));
+            let second = patch("p_second", base, changes);
+            let applied = support::apply(&records, &second, &support::fixed_inputs())
+                .unwrap_or_else(|rejection| panic!("{rejection:#?}"));
+            let after = applied.records().latest_graph(&route).unwrap();
+            prop_assert_eq!(&after.nodes, &to.nodes);
+            prop_assert_eq!(&after.roles, &to.roles);
+            prop_assert_eq!(&after.participation_kinds, &to.participation_kinds);
+            prop_assert_eq!(&after.default_owner, &to.default_owner);
+        }
     }
 }
 
@@ -178,15 +233,13 @@ fn a_minted_key_avoids_the_base() {
     assert_eq!(keys, ["n_3"]);
 }
 
-/// A13: the content mutations build the imported graph in a draft opened by an import.
+/// A13: the plan from no version, of a created route, builds its first version.
 #[test]
-fn content_builds_the_graph_in_an_imported_draft() {
+fn a_plan_from_no_version_builds_the_first_version_of_a_created_route() {
     let graph = support::route_graph("vendor-evaluation");
-    let mut mutations: Vec<Mutation> = vec![
-        from_yaml("op: create_route\nname: Vendor evaluation\n").unwrap(),
-        from_yaml("op: open_draft\nsource: import\n").unwrap(),
-    ];
-    mutations.extend(content(graph.document()));
+    let mut mutations: Vec<Mutation> =
+        vec![from_yaml("op: create_route\nname: Vendor evaluation\n").unwrap()];
+    mutations.extend(plan(None, graph.document()));
     let patch = Patch {
         id: "p_import".parse().unwrap(),
         target: PatchTarget::Route("vendor-evaluation".parse().unwrap()),
@@ -195,8 +248,10 @@ fn content_builds_the_graph_in_an_imported_draft() {
         mutations: Mutations::new(mutations).unwrap(),
     };
     let applied = support::apply(&Records::default(), &patch, &support::fixed_inputs()).unwrap();
-    let route = applied.records().routes.values().next().unwrap();
-    assert_eq!(&route.draft.as_ref().unwrap().graph, graph.document());
+    assert_eq!(
+        &support::latest_graph(applied.records(), "vendor-evaluation"),
+        graph.document()
+    );
 }
 
 /// A route patch of these mutations at the route's revision.
@@ -217,8 +272,8 @@ fn route_patch(
 }
 
 /// Invariants (no key is ever reused), A13: a file supplying a key its base retired is
-/// rejected; publishing an imported draft retires what it left out of the version it
-/// extends, and a later import that brings that key back is rejected.
+/// rejected; publishing a version that leaves a node out retires it, and a later import
+/// that brings that key back is rejected.
 #[test]
 fn retired_keys_never_come_back_through_an_import() {
     let mut base = support::route_graph("vendor-evaluation").into_document();
@@ -234,11 +289,8 @@ fn retired_keys_never_come_back_through_an_import() {
     let full = support::route_graph("vendor-evaluation").into_document();
     let mut without = full.clone();
     without.nodes.remove(&support::key("n_workload"));
-    let open: Mutation = from_yaml("op: open_draft\nsource: import\n").unwrap();
-    let mut mutations = vec![open.clone()];
-    mutations.extend(content(&without));
-    mutations.push(from_yaml("op: publish_draft\n").unwrap());
-    let published = route_patch(&support::seeded("vendor-evaluation"), mutations).unwrap();
+    let seeded = support::seeded("vendor-evaluation");
+    let published = route_patch(&seeded, plan(Some(&full), &without)).unwrap();
     let second = published.versions.values().next_back().unwrap();
     assert!(
         second
@@ -247,8 +299,72 @@ fn retired_keys_never_come_back_through_an_import() {
             .nodes
             .contains(&support::key("n_workload"))
     );
-    let mut again = vec![open];
-    again.extend(content(&full));
+    let again = plan(Some(&second.graph), &full);
     let codes = support::codes(route_patch(&published, again).map(|_| unreachable!()));
     assert_eq!(codes, [cairn_schema::ViolationCode::RetiredKeyReused]);
+}
+
+/// A13, A11: a route holding the most roles, imported with one of them replaced by another,
+/// plans the removal before the addition, so the change stays within the role count at every
+/// step and publishes.
+#[test]
+fn a_plan_replacing_a_role_in_a_full_route_removes_it_first() {
+    let roles = |names: std::ops::Range<u32>| -> String {
+        names
+            .map(|at| format!("{{key: r_{at}, id: role{at}}}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let file = |names: std::ops::Range<u32>| -> Graph {
+        let yaml = format!(
+            "format: 1\nroute: full\nname: Full\nroles: [{}]\nnodes:\n- {{key: n_one, id: one, kind: action, title: One}}\n",
+            roles(names)
+        )
+        .replace("\\\n", "\n");
+        from_file(
+            &from_yaml::<RouteFile>(&yaml).unwrap(),
+            &mut SequentialKeys::default(),
+        )
+        .unwrap_or_else(|violations| panic!("{violations:#?}\n{yaml}"))
+    };
+    let full = file(0..32);
+    let replaced = file(1..33);
+    let created = vec![Mutation::CreateRoute {
+        name: "Full".parse().unwrap(),
+        description: None,
+    }]
+    .into_iter()
+    .chain(plan(None, full.document()))
+    .collect::<Vec<_>>();
+    let first = Patch {
+        id: "p_full".parse().unwrap(),
+        target: PatchTarget::Route("full".parse().unwrap()),
+        base_revision: cairn_schema::Revision::NONE,
+        deployment_revision: None,
+        mutations: Mutations::new(created).unwrap(),
+    };
+    let records = support::apply(&Records::default(), &first, &support::fixed_inputs())
+        .unwrap_or_else(|rejection| panic!("{rejection:#?}"))
+        .records()
+        .clone();
+    let route = "full".parse().unwrap();
+    let changes = plan(records.latest_graph(&route), replaced.document());
+    let second = Patch {
+        id: "p_swap".parse().unwrap(),
+        target: PatchTarget::Route(route.clone()),
+        base_revision: records.revision(&cairn_schema::Domain::Route(route)),
+        deployment_revision: None,
+        mutations: Mutations::new(changes).unwrap(),
+    };
+    let swapped = support::apply(&records, &second, &support::fixed_inputs())
+        .unwrap_or_else(|rejection| panic!("{rejection:#?}"));
+    assert_eq!(
+        swapped
+            .records()
+            .latest_graph(&"full".parse().unwrap())
+            .unwrap()
+            .roles
+            .len(),
+        32
+    );
 }

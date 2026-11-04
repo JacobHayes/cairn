@@ -78,9 +78,14 @@ const AT: &str = "2026-10-06T12:00:00Z";
 /// Where the SQLite cases keep their databases: cargo's per-target temporary directory.
 const TMP: &str = env!("CARGO_TARGET_TMPDIR");
 
-/// The events a scenario's patches emit: one per mutation (J2).
+/// The events a scenario's patches to the journey emit: one per mutation (J2). A patch to a
+/// proposal on the route logs under the proposal.
 fn scenario_event_count(steps: &[cairn_schema::ScenarioStep]) -> usize {
-    steps.iter().map(|step| step.patch.mutations.len()).sum()
+    steps
+        .iter()
+        .filter(|step| matches!(step.patch.target, cairn_schema::PatchTarget::Journey(_)))
+        .map(|step| step.patch.mutations.len())
+        .sum()
 }
 
 fn journey_id(id: &str) -> JourneyId {
@@ -624,7 +629,7 @@ async fn refused_naming_a_published_route(service: &Service) {
         "{route: vendor-evaluation}",
         1,
         &format!(
-            "- op: open_draft\n  source: edit\n- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [{spare}]\n- op: publish_draft\n"
+            "- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [{spare}]\n"
         ),
     );
     applied(service.patch(&call("u_author", AT), &domain(draft)).await);
@@ -924,7 +929,7 @@ async fn a_route_with_many_versions_naming_an_identity_is_one_reference(
 ) {
     vendor_after(service, 1).await;
     let route = "{route: vendor-evaluation}";
-    let first = "- op: open_draft\n  source: edit\n- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [who_d4m6uk2eqf5rbhzs]\n";
+    let first = "- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [who_d4m6uk2eqf5rbhzs]\n";
     applied(
         service
             .patch(
@@ -933,23 +938,14 @@ async fn a_route_with_many_versions_naming_an_identity_is_one_reference(
             )
             .await,
     );
-    let mut revision = 2;
     for at in 0..cairn_schema::limits::CHAIN_COUNT_PER_REJECTION_MAX {
-        let publish = patch(
+        let retitle = patch(
             &format!("p_pub_{at}"),
             route,
-            revision,
-            "- op: publish_draft\n",
+            2 + at,
+            &format!("- op: set_node_field\n  node: n_purpose\n  value: {{title: Why {at}}}\n"),
         );
-        applied(service.patch(&call("u_author", AT), &domain(publish)).await);
-        let open = patch(
-            &format!("p_open_{at}"),
-            route,
-            revision + 1,
-            "- op: open_draft\n  source: edit\n",
-        );
-        applied(service.patch(&call("u_author", AT), &domain(open)).await);
-        revision += 2;
+        applied(service.patch(&call("u_author", AT), &domain(retitle)).await);
     }
     let Rejection::Invalid { violations } = rejected(
         deployment_patch(
@@ -989,21 +985,8 @@ async fn deletes_naming_different_graphs_of_one_route_each_name_the_route(
         )
     };
     let steps = [
-        (
-            "p_open_a",
-            format!(
-                "- op: open_draft\n  source: edit\n{}",
-                participation("who_e7h2jv3nxc4yaw6t")
-            ),
-        ),
-        ("p_pub_a", "- op: publish_draft\n".to_string()),
-        (
-            "p_open_b",
-            format!(
-                "- op: open_draft\n  source: edit\n{}",
-                participation("who_d4m6uk2eqf5rbhzs")
-            ),
-        ),
+        ("p_name_a", participation("who_e7h2jv3nxc4yaw6t")),
+        ("p_name_b", participation("who_d4m6uk2eqf5rbhzs")),
     ];
     for (revision, (id, ops)) in (1..).zip(&steps) {
         let step = patch(id, route, revision, ops);
@@ -1092,7 +1075,7 @@ async fn route_reference(
         .find(|reference| &reference.header.id == route_id)
 }
 
-/// E6: a route's draft and published versions can name an identity (a participation); a merge
+/// E6: a route's published versions can name an identity (a participation); a merge
 /// needs neither a rewrite nor a check of them, since a route graph holds no answers and its
 /// stored key resolves through the alias, and the survivor stays referred to by them: the
 /// references read lists the route, and the survivor cannot be deleted while a version does.
@@ -1108,19 +1091,19 @@ async fn a_route_naming_an_identity_follows_its_merge_and_keeps_the_survivor_fro
         format!("- op: create_identity\n  identity: {{key: {spare}, name: Route Owner}}\n");
     applied(deployment_patch(service, "p_spare", &create).await);
     let route = "{route: vendor-evaluation}";
-    let draft = patch(
-        "p_draft",
+    let naming = patch(
+        "p_naming",
         route,
         1,
         &format!(
-            "- op: open_draft\n  source: edit\n- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [{spare}]\n"
+            "- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [{spare}]\n"
         ),
     );
-    applied(service.patch(&call("u_author", AT), &domain(draft)).await);
+    applied(service.patch(&call("u_author", AT), &domain(naming)).await);
     let held = route_reference(service, &route_id, &spare.parse().unwrap())
         .await
-        .expect("the draft refers");
-    assert!(held.draft);
+        .expect("the new version refers");
+    assert_eq!(held.versions, [cairn_schema::VersionNumber::FIRST.next()]);
 
     let merge = format!(
         "- op: merge_identities\n  survivor: who_d4m6uk2eqf5rbhzs\n  merged: [{spare}]\n  journeys: {{}}\n"
@@ -1129,17 +1112,10 @@ async fn a_route_naming_an_identity_follows_its_merge_and_keeps_the_survivor_fro
     let followed = route_reference(service, &route_id, &dara)
         .await
         .expect("the survivor is referred to by the route");
-    assert!(
-        followed.draft,
-        "the draft's stored key resolves through the alias"
-    );
-
-    let publish = patch("p_publish_route", route, 2, "- op: publish_draft\n");
-    applied(service.patch(&call("u_author", AT), &domain(publish)).await);
-    let published = route_reference(service, &route_id, &dara).await.unwrap();
-    assert!(
-        !published.versions.is_empty(),
-        "a published version names the merged key"
+    assert_eq!(
+        followed.versions,
+        [cairn_schema::VersionNumber::FIRST.next()],
+        "the version's stored key resolves through the alias"
     );
     let delete = "- op: delete_identity\n  identity: who_d4m6uk2eqf5rbhzs\n";
     let Rejection::Invalid { violations } =
@@ -1155,34 +1131,18 @@ async fn a_route_naming_an_identity_follows_its_merge_and_keeps_the_survivor_fro
     );
 }
 
-/// A11, Journey durability: a second draft is refused while one is open, and publishing a
-/// new version leaves a journey on the old one exactly as it was.
+/// A11, Journey durability: publishing a new version leaves a journey on the old one exactly
+/// as it was.
 async fn publishing_a_route_never_touches_its_journeys(service: &Service, _: &InProcessNotifier) {
     vendor_after(service, 1).await;
     let id = journey_id("j_vendor_eval");
     let before = service.journey(&id).await.unwrap();
     let route = "{route: vendor-evaluation}";
-    let open =
-        |id: &str, base: u32| domain(patch(id, route, base, "- op: open_draft\n  source: edit\n"));
-    applied(
-        service
-            .patch(&call("u_author", AT), &open("p_open", 1))
-            .await,
-    );
-    let again = rejected(
-        service
-            .patch(&call("u_author", AT), &open("p_open_again", 2))
-            .await,
-    );
-    assert!(
-        codes(&again).contains(&ViolationCode::DraftExists),
-        "{again:#?}"
-    );
     let publish = patch(
         "p_publish",
         route,
-        2,
-        "- op: set_node_field\n  node: n_purpose\n  value: {title: Why buy}\n- op: publish_draft\n",
+        1,
+        "- op: set_node_field\n  node: n_purpose\n  value: {title: Why buy}\n",
     );
     applied(service.patch(&call("u_author", AT), &domain(publish)).await);
     let detail = service
@@ -1318,7 +1278,7 @@ async fn a_route_a_journey_follows_on_an_old_version_is_deleted_only_with_it(
 ) {
     vendor_after(service, 1).await;
     let route = "{route: vendor-evaluation}";
-    let republish = "- op: open_draft\n  source: edit\n- op: publish_draft\n";
+    let republish = "- op: set_node_field\n  node: n_purpose\n  value: {title: Why buy}\n";
     applied(
         service
             .patch(

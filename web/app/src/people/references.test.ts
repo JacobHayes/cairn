@@ -20,7 +20,7 @@ describe("what Delete is offered for", () => {
   });
 
   it("names who blocks it when anything names them, journeys or routes", () => {
-    const route: IdentityReferences = { journeys: [], routes: [{ draft: true, versions: [], header: { id: "r_a", name: "R", kind: "process" } as never }] };
+    const route: IdentityReferences = { journeys: [], routes: [{ versions: [2], header: { id: "r_a", name: "R", kind: "process" } as never }] };
     expect(identityActions(["who_a", "who_b", "who_c"], answered({ who_a: none, who_b: inJourney, who_c: route })).delete).toEqual({ kind: "referenced", identities: ["who_b", "who_c"] });
   });
 
@@ -59,9 +59,9 @@ describe("what a read of the references has shown", () => {
 
 describe("a route a reference names", () => {
   const header = { id: "r_a", name: "R" } as never;
-  it("lists the versions that name the identity, and says draft only when the draft does", () => {
-    const process = routeFact({ draft: false, versions: [2, 3], header });
-    expect(process).toContain("2, 3");
-    expect(routeFact({ draft: true, versions: [2, 3], header })).not.toBe(process);
+  it("lists the versions that name the identity, one or several", () => {
+    const several = routeFact({ versions: [2, 3], header });
+    expect(several).toContain("versions 2, 3");
+    expect(routeFact({ versions: [2], header })).toContain("version 2");
   });
 });

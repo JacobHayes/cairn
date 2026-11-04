@@ -15,7 +15,6 @@ const PROPOSAL: &str = "{proposal: {id: pr_grow, destination: {route: vendor-eva
 
 /// A group with two children and an edge from the second to the first.
 const FIRST: &str = "\
-- op: open_draft\n  source: edit\n\
 - op: add_node\n  node: {key: n_group, id: group, kind: group, title: Group, parent: n_setup}\n\
 - op: add_node\n  node: {key: n_one, id: one, kind: action, title: One, parent: n_group}\n\
 - op: add_node\n  node: {key: n_two, id: two, kind: action, title: Two, parent: n_group}\n\
@@ -77,7 +76,6 @@ fn three_writes_leave_the_net_draft() {
     let ops: Vec<String> = mutations
         .iter()
         .map(|mutation| match mutation {
-            Mutation::OpenDraft { .. } => "open_draft".to_owned(),
             Mutation::AddNode { node } => format!(
                 "add {} under {:?} with {} resources and {} requires",
                 node.key,
@@ -91,7 +89,6 @@ fn three_writes_leave_the_net_draft() {
     assert_eq!(
         ops,
         [
-            "open_draft".to_owned(),
             r#"add n_group under Some("n_setup") with 0 resources and 0 requires"#.to_owned(),
             r#"add n_two under Some("n_testing") with 1 resources and 0 requires"#.to_owned(),
         ]
@@ -114,15 +111,7 @@ fn three_writes_leave_the_net_draft() {
         THIRD,
     );
     let draft_of = |records: &Records| {
-        let mut graph = records
-            .routes
-            .values()
-            .next()
-            .unwrap()
-            .draft
-            .clone()
-            .unwrap()
-            .graph;
+        let mut graph = support::latest_graph(records, "vendor-evaluation");
         // A key added and removed inside the proposal was never in the route, so the net
         // draft does not retire it.
         graph.retired_keys.nodes.remove(&support::key("n_one"));
@@ -164,7 +153,6 @@ fn a_removal_that_misses_an_edge_is_not_folded_away() {
 fn an_addition_the_destination_refuses_is_not_cancelled() {
     let records = support::seeded("vendor-evaluation");
     let draft = "\
-- op: open_draft\n  source: edit\n\
 - op: add_node\n  node: {key: n_setup, id: again, kind: action, title: Again}\n\
 - op: remove_node\n  removal: {node: n_setup}\n";
     let proposed = write(&records, draft, true);
@@ -380,26 +368,23 @@ fn an_edge_of_a_replaced_node_is_not_cancelled() {
 }
 
 /// A lifecycle change the destination refuses changes nothing, so what follows is still
-/// refused as before: status moves are not for a route, and a draft is not for a journey.
+/// refused as before: status moves are not for a route, and route creation is not for a journey.
 #[test]
 fn a_refused_lifecycle_change_does_not_open_the_destination() {
     let records = support::seeded("vendor-evaluation");
-    let route = Taken::of(
-        &records,
-        &Domain::Route("vendor-evaluation".parse().unwrap()),
-    );
+    let missing_route = Taken::of(&records, &Domain::Route("missing-route".parse().unwrap()));
     let draft = "\
 - op: set_journey_status\n  status: active\n\
 - op: add_node\n  node: {key: n_x, id: x, kind: action, title: X}\n\
 - op: remove_node\n  removal: {node: n_x}\n";
     let parsed: Vec<Mutation> = cairn_schema::from_yaml(draft).unwrap();
-    let (folded, _) = cairn_engine::fold(&parsed, &[], &route);
-    assert_eq!(folded.len(), 3, "a route without a draft refuses all three");
+    let (folded, _) = cairn_engine::fold(&parsed, &[], &missing_route);
+    assert_eq!(folded.len(), 3, "a missing route refuses all three");
 
     let journey = support::journey(SEED);
     let archived = support::accepted(&journey, "- op: set_journey_status\n  status: archived\n");
     let draft = "\
-- op: open_draft\n  source: edit\n\
+- op: create_route\n  name: Wrong target\n\
 - op: add_node\n  node: {key: n_x, id: x, kind: action, title: X}\n\
 - op: remove_node\n  removal: {node: n_x}\n";
     let (written, saved) = refusals(&archived, support::JOURNEY, draft);
@@ -573,14 +558,13 @@ fn a_create_of_a_deleted_destination_changes_nothing() {
     assert_eq!(saved, written);
 }
 
-/// A draft is opened from a published version that is loaded; one that is not is refused,
+/// A route change extends a published version that is loaded; one that is not is refused,
 /// and what follows is refused with it.
 #[test]
-fn an_open_of_a_version_that_is_not_loaded_changes_nothing() {
+fn an_edit_of_a_version_that_is_not_loaded_changes_nothing() {
     let mut records = support::seeded("vendor-evaluation");
     records.versions.clear();
     let draft = "\
-- op: open_draft\n  source: edit\n\
 - op: add_node\n  node: {key: n_x, id: x, kind: action, title: X}\n\
 - op: remove_node\n  removal: {node: n_x}\n";
     let route = Domain::Route("vendor-evaluation".parse().unwrap());

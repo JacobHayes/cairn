@@ -55,7 +55,7 @@ PRD terms keep their meaning. Additionally:
 
 | Term | Meaning |
 |---|---|
-| **Domain** | A patch target, loaded and revision-checked as one unit: a journey, a route with its draft, or the deployment. Published versions are immutable graphs read by id, never part of a domain. |
+| **Domain** | A patch target, loaded and revision-checked as one unit: a journey, a route (its header and versions), or the deployment. A route's versions are immutable; a route patch that changes structure adds the next. |
 | **Derive inputs** | Today and now, the time zone, the viewer's identities, and the deployment's identities and aliases. Supplied by the host. |
 | **Domain document** | A journey's graph and state plus its derive inputs: nothing derived, no proposals. The browser derives it locally. |
 | **Projection** | A read-only view over a derived journey (snapshot, level, trace, timeline, summary, node list). |
@@ -118,7 +118,7 @@ flowchart LR
 ### Model
 
 - One `Node` struct with a per-kind payload enum, so a field a kind cannot have is unrepresentable. Kinds, states, transitions, and relevance are closed enums matched exhaustively; keys, ids, paths, and revisions are newtypes.
-- A `Graph` is nodes, edges, roles, kinds, resources, retired keys, and for a journey its state. A route version or draft is a graph with empty state.
+- A `Graph` is nodes, edges, roles, kinds, resources, retired keys, and for a journey its state. A route version is a graph with empty state.
 - A `Proposal` is separate from every graph, with its own revision.
 
 ### Read path
@@ -132,7 +132,7 @@ flowchart LR
 
 ### Write path
 
-`apply(domain, patch, inputs) -> Result<Applied, Rejection>` is the only way a graph changes: check the base revision, apply mutations to a candidate in order checking only transitions, then validate the final candidate once against one derive, returning every failure or the change set with one event per mutation. An intermediate candidate is never derived, so no guard is satisfied temporarily. `consequences(before, after)` is pure over two derivations and computed for every accepted patch and preview, never stored.
+`apply(domain, patch, inputs) -> Result<Applied, Rejection>` is the only way a graph changes: check the base revision, apply mutations to a candidate in order checking only transitions, then validate the final candidate once against one derive, returning every failure or the change set with one event per mutation. A route patch whose first structural mutation finds the candidate without its next version starts it there (a copy of the latest), so validation checks one published graph and the patch publishes exactly one version. An intermediate candidate is never derived, so no guard is satisfied temporarily. `consequences(before, after)` is pure over two derivations and computed for every accepted patch and preview, never stored.
 
 ### Date network
 
@@ -153,7 +153,7 @@ A structured predicate tree with a fixed operator set, no parser. References res
 
 ### Save as route
 
-A pure function from a journey (or a selection) to a proposal that creates or opens a route draft, with identity mapping and exclusions as reviewer-edited items. Insertion mints keys with one pure function, so preview and apply agree, and stores no record beyond the pointer on each inserted root.
+A pure function from a journey (or a selection) to a proposal that creates a route or publishes its next version, with identity mapping and exclusions as reviewer-edited items. Insertion mints keys with one pure function, so preview and apply agree, and stores no record beyond the pointer on each inserted root.
 
 ### File format
 
@@ -178,7 +178,7 @@ Durability: nothing is answered from a write that may not be on disk. A failed `
 
 ### Schema outline
 
-Relational rows, never a graph as a blob; the migrations are the schema. Content and state rows are keyed by graph and node key. Structured values (conditions, rules, event deltas) are JSON columns validated by the engine's schema. Publishing copies a draft's rows into a new version; versions are never updated.
+Relational rows, never a graph as a blob; the migrations are the schema. Content and state rows are keyed by graph and node key. Structured values (conditions, rules, event deltas) are JSON columns validated by the engine's schema. A route patch that changes structure writes the next version's rows whole; versions are never updated.
 
 ### Concurrency and notification
 

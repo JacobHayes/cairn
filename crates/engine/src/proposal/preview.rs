@@ -41,7 +41,11 @@ pub fn candidate(
     draft: &ProposalDraft,
     inputs: &ApplyInputs,
 ) -> Candidate {
-    let resolved = resolve_partial(draft);
+    let base = match destination {
+        Domain::Route(route) => records.latest_graph(route),
+        Domain::Journey(_) | Domain::Deployment => None,
+    };
+    let resolved = resolve_partial(draft, base);
     let mutations = resolved.mutations.clone();
     let after = match Mutations::new(resolved.mutations) {
         // Nothing to apply: the destination as it stands.
@@ -98,8 +102,8 @@ pub fn candidate(
 }
 
 /// C14: the destination once the candidate `after` applies: a journey's document with the
-/// derive inputs its views use (over the deployment after), a route with its draft and
-/// the latest version when the candidate holds it, or the deployment; absent while a
+/// derive inputs its views use (over the deployment after), a route with the latest
+/// version when the candidate holds it, or the deployment; absent while a
 /// proposal to create the journey or route drafts nothing that creates it yet.
 #[must_use]
 pub fn destination_after(

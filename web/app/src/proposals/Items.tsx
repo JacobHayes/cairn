@@ -108,8 +108,8 @@ function ItemBody({ index, item, context }: { index: number; item: ReviewItem; c
     case "exclusion":
       return (
         <label className="row">
-          <input type="checkbox" disabled={!context.editable} checked={item.excluded} onChange={(event) => { context.edit(withExclusion(context.draft, index, event.target.checked)); }} data-testid="exclude" />
-          Leave it and what is beneath it out of the route
+          <input type="checkbox" disabled={!context.editable} checked={!item.excluded} onChange={(event) => { context.edit(withExclusion(context.draft, index, !event.target.checked)); }} data-testid="exclude" />
+          Include it and what is beneath it in the route
         </label>
       );
     case "cascade":
@@ -124,8 +124,10 @@ function ItemBody({ index, item, context }: { index: number; item: ReviewItem; c
  * items whose node it keeps: the item editor shows a node's own, the proposal card those about none.
  */
 export function ItemList({ context, itemNode, only }: { context: ItemsContext; itemNode: (item: ReviewItem) => string | undefined; only?: (node: string | undefined) => boolean }) {
+  // The saved-from item says where the proposal came from, which the rail names: it has no body of its own.
   const items = context.draft.items ?? [];
-  if (items.length === 0 || (only !== undefined && !items.some((item) => only(itemNode(item))))) {
+  const shown = items.filter((item) => item.item !== "saved_from");
+  if (shown.length === 0 || (only !== undefined && !shown.some((item) => only(itemNode(item))))) {
     return null;
   }
   return (
@@ -133,7 +135,7 @@ export function ItemList({ context, itemNode, only }: { context: ItemsContext; i
       {items.map((item, index) => {
         const reason = context.unresolved.get(index);
         const node = itemNode(item);
-        if (only !== undefined && !only(node)) {
+        if (item.item === "saved_from" || (only !== undefined && !only(node))) {
           return null;
         }
         return (

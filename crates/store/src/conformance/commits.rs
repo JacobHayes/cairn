@@ -445,24 +445,27 @@ pub async fn an_oversize_commit_names_the_limit<B: Backend>(backend: &B) {
 }
 
 /// PRACTICES, Explicit limits: the cap is per graph, so a route whose published versions
-/// together pass it still loads and commits to its draft.
-pub async fn a_route_with_many_versions_loads_its_draft_under_the_cap<B: Backend>(backend: &B) {
+/// together pass it still loads and commits its next version.
+pub async fn a_route_with_many_versions_loads_its_latest_under_the_cap<B: Backend>(backend: &B) {
     let store = open(backend).await;
-    let draft = GraphId::RouteDraft(id("vendor"));
-    let mut builder = create_route("p_create", "vendor");
+    let version_graph = |number: u32| GraphId::RouteVersion {
+        route: id("vendor"),
+        version: build::version(number),
+    };
+    applied(&store, create_route("p_create", "vendor").commit()).await;
+    let mut first = build::publish(route_patch("p_publish1", "vendor", 1), "vendor", 1, 1);
     for index in 0..100 {
         let added = bulky_node(index);
-        builder = builder.event(
+        first = first.event(
             EventType::NodeAdded,
             Subject::Node(added.key.clone()),
-            vec![put_in(&draft, GraphRecord::Node(added))],
+            vec![put_in(&version_graph(1), GraphRecord::Node(added))],
         );
     }
-    applied(&store, builder.commit()).await;
-    for number in 1..=3_u32 {
-        let base = number;
+    applied(&store, first.commit()).await;
+    for number in 2..=3_u32 {
         let patch = format!("p_publish{number}");
-        let publish = build::publish(route_patch(&patch, "vendor", base), "vendor", number, 1);
+        let publish = build::publish(route_patch(&patch, "vendor", number), "vendor", number, 1);
         applied(&store, publish.commit()).await;
     }
     let loaded = route(&store, "vendor").await.unwrap();
@@ -471,29 +474,34 @@ pub async fn a_route_with_many_versions_loads_its_draft_under_the_cap<B: Backend
         loaded.versions,
         BTreeSet::from([build::version(1), build::version(2), build::version(3)])
     );
-    assert_eq!(loaded.draft.unwrap().graph.nodes.len(), 100);
-    let edit = route_patch("p_edit", "vendor", 4)
+    let next = build::publish(route_patch("p_edit", "vendor", 4), "vendor", 4, 2)
         .event(
             EventType::NodeAdded,
             Subject::Node(node_key("n_extra")),
             vec![put_in(
-                &draft,
+                &version_graph(4),
                 GraphRecord::Node(action("n_extra", "extra", None)),
             )],
         )
         .commit();
-    applied(&store, edit).await;
-    let version = store
-        .load(&LoadTarget::RouteVersion {
-            route: id("vendor"),
-            version: build::version(3),
-        })
-        .await
-        .unwrap();
-    let Some(Document::RouteVersion(version)) = version else {
-        panic!("version 3 loads");
+    applied(&store, next).await;
+    let nodes = |number: u32| {
+        let store = &store;
+        async move {
+            let loaded = store
+                .load(&LoadTarget::RouteVersion {
+                    route: id("vendor"),
+                    version: build::version(number),
+                })
+                .await
+                .unwrap();
+            let Some(Document::RouteVersion(version)) = loaded else {
+                panic!("version {number} loads");
+            };
+            version.graph.nodes.len()
+        }
     };
-    assert_eq!(version.graph.nodes.len(), 100);
+    assert_eq!((nodes(3).await, nodes(4).await), (100, 101));
 }
 
 /// A14: every record a journey, a route, a version, a proposal, and the deployment hold is
@@ -501,14 +509,16 @@ pub async fn a_route_with_many_versions_loads_its_draft_under_the_cap<B: Backend
 pub async fn a_journey_round_trips_every_record<B: Backend>(backend: &B) {
     let store = open(backend).await;
     let content = build::every_content_graph();
-    let draft = GraphId::RouteDraft(id("every"));
-    let create = create_route("p_route", "every").event(
-        EventType::RouteVersionImported,
+    let version_one = GraphId::RouteVersion {
+        route: id("every"),
+        version: build::version(1),
+    };
+    applied(&store, create_route("p_route", "every").commit()).await;
+    let publish = build::publish(route_patch("p_publish", "every", 1), "every", 1, 7).event(
+        EventType::RoutePublished,
         Subject::Route(id("every")),
-        build::graph_writes(&draft, &content),
+        build::graph_writes(&version_one, &content),
     );
-    applied(&store, create.commit()).await;
-    let publish = build::publish(route_patch("p_publish", "every", 1), "every", 1, 7);
     applied(&store, publish.commit()).await;
 
     let mut header = build::journey_header("j_every", "Every record", Some(("every", 1)));
@@ -544,8 +554,6 @@ pub async fn a_journey_round_trips_every_record<B: Backend>(backend: &B) {
         },
     };
     assert_eq!(journey(&store, "j_every").await.unwrap(), expected);
-    let loaded = route(&store, "every").await.unwrap();
-    assert_eq!(loaded.draft.unwrap().graph, content);
     let version = store
         .load(&LoadTarget::RouteVersion {
             route: id("every"),
@@ -730,31 +738,30 @@ pub async fn writes_follow_the_reference_semantics<B: Backend>(backend: &B) {
         (revision(3), Graph::default())
     );
 
-    let draft = GraphId::RouteDraft(id("vendor"));
-    let create = create_route("p_route", "vendor").event(
+    let published = GraphId::RouteVersion {
+        route: id("vendor"),
+        version: build::version(1),
+    };
+    let create = build::publish(create_route("p_route", "vendor"), "vendor", 1, 1).event(
         EventType::NodeAdded,
         Subject::Node(node_key("n_a")),
-        vec![put_in(&draft, GraphRecord::Node(action("n_a", "a", None)))],
+        vec![put_in(
+            &published,
+            GraphRecord::Node(action("n_a", "a", None)),
+        )],
     );
     applied(&store, create.commit()).await;
-    let discard = route_patch("p_discard", "vendor", 1).event(
-        EventType::DraftDiscarded,
-        Subject::Route(id("vendor")),
-        vec![Write::Remove(RecordKey::RouteDraft(id("vendor")))],
+    let rewrite = route_patch("p_rewrite", "vendor", 1).event(
+        EventType::NodeAdded,
+        Subject::Node(node_key("n_b")),
+        vec![put_in(
+            &published,
+            GraphRecord::Node(action("n_b", "b", None)),
+        )],
     );
-    applied(&store, discard.commit()).await;
-    assert_eq!(route(&store, "vendor").await.unwrap().draft, None);
-    let reopen = route_patch("p_reopen", "vendor", 2).event(
-        EventType::DraftOpened,
-        Subject::Route(id("vendor")),
-        vec![Write::Put(Record::RouteDraft {
-            route: id("vendor"),
-            extends: None,
-        })],
-    );
-    applied(&store, reopen.commit()).await;
-    let reopened = route(&store, "vendor").await.unwrap().draft.unwrap();
-    assert_eq!(reopened.graph, Graph::default());
+    failed(&store, rewrite.commit()).await;
+    let loaded = route(&store, "vendor").await.unwrap();
+    assert_eq!(loaded.revision, revision(1));
 }
 
 fn backend_text(resource: &cairn_schema::Resource<cairn_schema::refs::KeyRefs>) -> String {
@@ -1393,17 +1400,19 @@ pub async fn a_commit_to_a_hard_deleted_journey_is_stale<B: Backend>(backend: &B
     assert_eq!(snapshot(&store).await, before);
 }
 
-/// A route `route` with one published version, and a draft open again on it.
+/// A route `route` with one published version.
 async fn published_route(store: &dyn Store, route: &str) {
-    let create = create_route(&format!("p_{route}"), route).event(
+    let publish = build::publish(create_route(&format!("p_{route}"), route), route, 1, 5).event(
         EventType::NodeAdded,
         Subject::Node(node_key("n_root")),
         vec![put_in(
-            &GraphId::RouteDraft(id(route)),
+            &GraphId::RouteVersion {
+                route: id(route),
+                version: build::version(1),
+            },
             GraphRecord::Node(action("n_root", "root", None)),
         )],
     );
-    let publish = build::publish(create, route, 1, 5);
     applied(store, publish.commit()).await;
 }
 
@@ -1638,21 +1647,20 @@ pub async fn a_journey_copied_from_a_route_refers_to_the_identities_it_names<B: 
 ) {
     let store = open(backend).await;
     two_identities(&store).await;
-    let draft = GraphId::RouteDraft(id("r"));
-    let route = create_route("p_route", "r").event(
+    let version_one = GraphId::RouteVersion {
+        route: id("r"),
+        version: build::version(1),
+    };
+    applied(&store, create_route("p_route", "r").commit()).await;
+    let publish = build::publish(route_patch("p_publish", "r", 1), "r", 1, 2).event(
         EventType::NodeAdded,
         Subject::Node(node_key("n_who")),
         deciding_who("identity")
             .into_iter()
-            .map(|node| put_in(&draft, GraphRecord::Node(node)))
+            .map(|node| put_in(&version_one, GraphRecord::Node(node)))
             .collect(),
     );
-    applied(&store, route.commit()).await;
-    applied(
-        &store,
-        build::publish(route_patch("p_publish", "r", 1), "r", 1, 2).commit(),
-    )
-    .await;
+    applied(&store, publish.commit()).await;
     let from_route = journey_patch("p_new", "j_new", 0)
         .event(
             EventType::JourneyCreated,

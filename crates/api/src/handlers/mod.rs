@@ -125,7 +125,7 @@ async fn submit(
     let logged = proposing.id().clone();
     let drafted =
         committed(async move { service.propose(&call, &submitted, &proposing).await }).await?;
-    let answer = proposals::drafted_written(&patch_id, &logged, "propose", drafted)?;
+    let answer = proposals::drafted_written(&patch_id, Some(&logged), "propose", drafted)?;
     Ok(Json(PatchSubmitted::Proposal(answer.0)))
 }
 

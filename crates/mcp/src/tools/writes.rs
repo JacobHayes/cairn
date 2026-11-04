@@ -39,7 +39,7 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "apply_patch",
-        description: "Apply ordered mutations to a journey, a route's draft, or the deployment, all or \
+        description: "Apply ordered mutations to a journey, a route, or the deployment, all or \
             nothing: structure and state alike, so a mix is one patch. Prefer `set_node_field` \
             for one field. Deleting is permanent, so only when the person asks; one patch to \
             the `deployment` deletes any number.\n\n\
@@ -47,9 +47,9 @@ pub(crate) const SPECS: &[Spec] = &[
             created with `note` as its title, against `base_revision`; with the id of an open \
             proposal and its `proposal_revision`, the mutations are added to it, drafted against \
             the revision it names. A change to something the proposal adds is folded into that \
-            addition, so the proposal reads as what it would do. A person applies a proposal. Saving a journey as a route is an \
-            `open_draft` from `save_as_route` (after `create_route` for a new route), alone, with \
-            `proposal`: Cairn drafts the route.",
+            addition, so the proposal reads as what it would do. A person applies a proposal. A patch to a route that changes its \
+            structure publishes its next version; propose it. Saving a journey as a route is a \
+            `save_as_route` mutation, alone, with `proposal`: Cairn drafts the route.",
         writes: Writes::Patch,
         destructive: true,
         schema: || schema_with_mutation_sketch::<ApplyPatch>(&written_directly),
@@ -57,8 +57,8 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "import_route",
-        description: "Import a YAML route file as a new route, or as a new draft of an \
-            existing one.",
+        description: "Import a YAML route file as a proposal: a new route, or the next \
+            version of an existing one.",
         writes: Writes::File,
         destructive: false,
         schema: schema::<ImportRoute>,
@@ -98,7 +98,7 @@ impl ToolSet {
         };
         if let Some(proposing) = proposing {
             let proposed = self.service.propose(call, &submitted, &proposing).await;
-            let answer = proposed.map(|written| self.proposed(written, proposing.id()));
+            let answer = proposed.map(|written| self.proposed(written));
             output(answer.map_err(ToolError::from))
         } else {
             let written = self.service.patch(call, &submitted).await;
@@ -127,9 +127,9 @@ impl ToolSet {
         })?;
         let written = self
             .service
-            .import_route(call, arguments.patch_id, &file, arguments.note)
+            .import_route(call, arguments.patch_id, &file)
             .await?;
-        Ok(self.applied(written))
+        Ok(self.proposed(written))
     }
 
     // PRD: E6.
@@ -337,11 +337,9 @@ fn refuse_proposal_ops(at: &str, mutations: &Mutations) -> Result<(), ToolError>
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportRoute {
     patch_id: PatchId,
-    /// The route file in YAML (or JSON); `extends` imports a new draft of an existing
-    /// route.
+    /// The route file in YAML (or JSON); for an existing route, its changes from the
+    /// latest version are proposed.
     file: String,
-    #[serde(default)]
-    note: Option<Markdown>,
 }
 
 /// `manage_identity`.
@@ -383,7 +381,7 @@ pub(crate) enum IdentityChange {
         /// The duplicates: at least one.
         merged: IdentitySet,
     },
-    /// Delete an identity nothing refers to (no journey, route draft or route version, directly
+    /// Delete an identity nothing refers to (no journey, route version, directly
     /// or through an alias), with its emails and aliases. One something refers to is refused,
     /// naming where; merge it into the identity that remains instead.
     Delete {

@@ -1,30 +1,31 @@
 //! Route files through the service (A13; ARCHITECTURE, File format; Portable data): a route
-//! version or draft exported to the file document, and a file imported as a new route or a
-//! new draft of one, matched against the version it extends. An import is an ordinary route
-//! patch: the draft it opens is reviewed and published like any other (A11).
+//! version exported to the file document, and a file imported as a proposal that creates the
+//! route or publishes its next version, matched against the latest version. An import changes
+//! nothing until a person applies its proposal (A11, I6).
 //!
-//! Cost: an export loads the route and the version; an import loads the route and the version
-//! it is matched against, builds the graph once (O(n log n) and one validation), and commits
-//! one patch of at most the file's nodes, roles, and kinds as mutations. A resubmission reads
-//! its receipt and one event, then loads one version and builds the graph once.
+//! Cost: an export loads the route and the version; an import loads the route and its latest
+//! version, builds the graph once (O(n log n) and one validation) and plans the changes from
+//! that version to it, then writes one proposal of at most the file's nodes, roles, and kinds
+//! as mutations.
 
-use cairn_engine::format::{RouteHeading, content};
+use cairn_engine::format::{RouteHeading, plan};
 use cairn_engine::{Graph, import};
 use cairn_schema::{
-    Deployment, DraftSource, EventType, KeyAllocator, Limit, Markdown, Mutation, Mutations, Patch,
-    PatchId, PatchTarget, Record, Rejection, Revision, RouteFile, RouteId, VersionNumber,
-    ViolationCode, Violations, Write,
+    Deployment, EventType, KeyAllocator, Limit, Markdown, Mutation, Mutations, Patch, PatchId,
+    PatchTarget, ProposalId, Rejection, Revision, RouteFile, RouteId, Subject, VersionNumber,
+    ViolationCode, Violations,
 };
 use cairn_store::{EventQuery, PageSize};
 
 use crate::write::{engine, violation};
-use crate::{Call, DomainPatch, Service, ServiceError, WriteError, Written};
+use crate::{
+    Call, DomainPatch, ProposalWritten, ProposeError, Proposing, Service, ServiceError, WriteError,
+};
 
 impl Service {
-    /// A13: version `version` of `route` as a file (the draft when none is given), every key
-    /// kept and everything in one sorted order, naming the version it extends: the version
-    /// itself, or the one the draft extends. None when the route, version, or draft does not
-    /// exist.
+    /// A13: version `version` of `route` as a file (the latest when none is given), every key
+    /// kept and everything in one sorted order, naming the version it is. None when the route
+    /// or version does not exist.
     ///
     /// # Errors
     ///
@@ -42,16 +43,11 @@ impl Service {
         let Some(held) = self.route(route).await? else {
             return Ok(None);
         };
-        let (document, extends) = match version {
-            Some(number) => match self.route_version(route, number).await? {
-                Some(found) => (found.graph, Some(number)),
-                None => return Ok(None),
-            },
-            None => match held.draft {
-                Some(draft) => (draft.graph, draft.extends),
-                None => return Ok(None),
-            },
+        let number = version.unwrap_or_else(|| held.latest_version());
+        let Some(found) = self.route_version(route, number).await? else {
+            return Ok(None);
         };
+        let (document, extends) = (found.graph, Some(number));
         let heading = RouteHeading {
             route: route.clone(),
             name: held.header.name,
@@ -69,74 +65,62 @@ impl Service {
         })?))
     }
 
-    /// A13: imports `file` as `call`'s actor: a new route when none has its id, or a new
-    /// draft of it (A11: refused while another draft is open). A draft extends the route's
-    /// latest version, so the file is matched against that version, whichever one the file
-    /// names as extended: an unchanged node keeps its key by path, a moved node the key it
-    /// carries, and an unknown path a new key, never one the latest version holds or retired
-    /// (a key the file carries that it retired is a violation). New keys are minted from the
-    /// patch id, so a resubmission builds the same patch and is answered from its receipt
-    /// (H5).
+    /// A13: imports `file` as `call`'s actor: a proposal that creates the route when none has
+    /// its id, or publishes its next version, titled for the file's route. The file is matched
+    /// against the route's latest version, whichever one the file names as extended: an
+    /// unchanged node keeps its key by path, a moved node the key it carries, and an unknown
+    /// path a new key, never one the latest version holds or retired (a key the file carries
+    /// that it retired is a violation). The proposal holds the changes from that version to
+    /// the file. New keys are minted from the patch id, and so is the proposal's id, so a
+    /// resubmission builds the same proposal and is answered from its receipt (H5).
     ///
     /// # Errors
     ///
-    /// [`WriteError::Rejected`] with every violation of the file (A15) or of the draft, when
-    /// the version it extends does not exist, or for a stale or reused patch;
-    /// [`WriteError::Failed`] when the store fails or the engine panics.
+    /// [`ProposeError::Write`] with every violation of the file (A15) or of its changes,
+    /// when the file holds no change, or for a stale or reused patch, or when the store fails
+    /// or the engine panics.
     pub async fn import_route(
         &self,
         call: &Call,
         patch_id: PatchId,
         file: &RouteFile,
-        note: Option<Markdown>,
-    ) -> Result<Written, WriteError> {
+    ) -> Result<ProposalWritten, ProposeError> {
         let route = &file.route;
-        let held = self.route(route).await?;
-        let versions: Vec<VersionNumber> = held
-            .as_ref()
-            .map_or_default(|found| found.versions.iter().rev().copied().collect());
-        let domain = cairn_schema::Domain::Route(route.clone());
-        // H5: a resubmission is rebuilt once, as it was committed: at the route revision its
-        // receipt implies, against the version the draft it opened extended (its import
-        // event says which). The same file under the same id builds the same patch; anything
-        // else is a reused id. A store or engine failure is answered as such, to be retried.
-        if let Some(receipt) = self.store.receipt(&patch_id).await?
-            && receipt.domain == domain
+        let id = imported_id(&patch_id, file);
+        // H5: a resubmission is answered from the receipt of the write it repeats, whatever
+        // the route has become since, and only when that write created this very proposal:
+        // the proposal's id names the patch id and the file, so another file under the same
+        // patch id is a reused id.
+        if let Some(receipt) = self
+            .store
+            .receipt(&patch_id)
+            .await
+            .map_err(WriteError::from)?
         {
             let query = EventQuery {
                 patch: Some(patch_id.clone()),
-                types: [EventType::RouteVersionImported].into_iter().collect(),
                 size: PageSize::new(1),
                 ..EventQuery::default()
             };
-            let opened = self.store.events(&query).await?;
-            let against = opened.items.first().and_then(|logged| {
-                logged.event.delta.iter().find_map(|write| match write {
-                    Write::Put(Record::RouteDraft { extends, .. }) => Some(*extends),
-                    _ => None,
-                })
+            let wrote = self.store.events(&query).await.map_err(WriteError::from)?;
+            let created = wrote.items.first().is_some_and(|logged| {
+                logged.event.event_type == EventType::ProposalCreated
+                    && logged.event.subject == Subject::Proposal(id.clone())
             });
-            let reused = WriteError::Rejected(Rejection::PatchIdReused {
-                patch_id: patch_id.clone(),
-            });
-            let Some(against) = against else {
-                return Err(reused);
-            };
-            let base_revision = crate::write::before(receipt.revision);
-            return match self
-                .import_patch(&patch_id, file, base_revision, against)
-                .await
-            {
-                Ok(patch) if patch.content_hash() == receipt.content_hash => {
-                    patina_dst::reachable!("service-import-resubmission-rebuilt-from-receipt");
-                    Ok(Written::AlreadyApplied { receipt })
-                }
-                Ok(_) | Err(WriteError::Rejected(_)) => Err(reused),
-                Err(other @ (WriteError::ProposalMissing(_) | WriteError::Failed(_))) => Err(other),
-            };
+            if created && receipt.domain == cairn_schema::Domain::Route(route.clone()) {
+                return Ok(ProposalWritten::AlreadySaved {
+                    receipt,
+                    proposal: id,
+                });
+            }
+            return Err(WriteError::Rejected(Rejection::PatchIdReused { patch_id }).into());
         }
+        let held = self.route(route).await?;
+        let latest = held.as_ref().map(cairn_schema::Route::latest_version);
         if let Some(number) = file.extends
-            && !versions.contains(&number)
+            && held
+                .as_ref()
+                .is_none_or(|found| !found.versions.contains(&number))
         {
             return Err(invalid(violation(
                 ViolationCode::TargetMissing,
@@ -144,22 +128,26 @@ impl Service {
                 format!(
                     "version {number} of route {route}, which the file extends, does not exist"
                 ),
-            )));
+            ))
+            .into());
         }
         let base_revision = held.as_ref().map_or(Revision::NONE, |found| found.revision);
         let patch = self
-            .import_patch(&patch_id, file, base_revision, versions.first().copied())
+            .import_patch(&patch_id, file, base_revision, latest)
             .await?;
-        let submitted = match DomainPatch::new(patch, note) {
+        let title = imported_title(file.name.as_str());
+        let submitted = match DomainPatch::new(patch, Some(title)) {
             Ok(submitted) => submitted,
             Err(error) => unreachable!("a route patch is a domain patch: {error}"),
         };
-        self.patch(call, &submitted).await
+        let proposing = Proposing::named(Some(id.clone()), None)?
+            .unwrap_or_else(|| unreachable!("a proposal id was given"));
+        self.propose(call, &submitted, &proposing).await
     }
 
     /// A13: the patch importing `file` at route revision `base_revision` (0 creates the
-    /// route), its keys matched against version `against` and kept clear of every key it
-    /// holds or retired.
+    /// route): the changes from version `against` (the latest) to the file's graph, its keys
+    /// matched against that version and kept clear of every key it holds or retired.
     async fn import_patch(
         &self,
         patch_id: &PatchId,
@@ -186,10 +174,14 @@ impl Service {
                 description: file.description.clone(),
             });
         }
-        mutations.push(Mutation::OpenDraft {
-            source: DraftSource::Import,
-        });
-        mutations.extend(content(graph.document()));
+        mutations.extend(plan(base.as_ref(), graph.document()));
+        if mutations.is_empty() {
+            return Err(invalid(violation(
+                ViolationCode::TargetMissing,
+                None,
+                format!("the file holds no change from route {route}'s latest version"),
+            )));
+        }
         let mutations = Mutations::new(mutations).map_err(|_| {
             let mut found = violation(
                 ViolationCode::LimitExceeded,
@@ -206,6 +198,44 @@ impl Service {
             deployment_revision: None,
             mutations,
         })
+    }
+}
+
+/// The proposal an import of `file` under `patch` is: its id derived from both, so a
+/// resubmitted import is the same proposal and another file under the same patch id is not.
+fn imported_id(patch: &PatchId, file: &RouteFile) -> ProposalId {
+    let content = match cairn_schema::to_json(file) {
+        Ok(content) => content,
+        Err(error) => unreachable!("a route file serializes: {error}"),
+    };
+    let body = cairn_schema::id::fnv1a_body(&[
+        b"import",
+        &[0],
+        patch.as_str().as_bytes(),
+        &[0],
+        content.as_bytes(),
+    ]);
+    match format!("pr_import_{body}").parse() {
+        Ok(id) => id,
+        Err(error) => unreachable!("a derived proposal id parses: {error}"),
+    }
+}
+
+/// The title of an import of a route named `name`, cut at a character boundary to fit.
+fn imported_title(name: &str) -> Markdown {
+    let before = "Import ";
+    let room = usize::try_from(cairn_schema::limits::TITLE_BYTES_MAX)
+        .unwrap_or(usize::MAX)
+        .saturating_sub(before.len());
+    let kept = name
+        .char_indices()
+        .map(|(at, each)| at + each.len_utf8())
+        .take_while(|end| *end <= room)
+        .last()
+        .map_or("", |end| &name[..end]);
+    match format!("{before}{kept}").parse() {
+        Ok(title) => title,
+        Err(error) => unreachable!("a cut title fits: {error}"),
     }
 }
 

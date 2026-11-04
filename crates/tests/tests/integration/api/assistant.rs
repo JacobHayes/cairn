@@ -74,7 +74,7 @@ mod in_process {
         let said = json!({ "message": "Hello." });
         for target in [
             "/api/journeys/j_vendor_eval/assistant",
-            "/api/routes/vendor-evaluation/draft/assistant",
+            "/api/routes/vendor-evaluation/assistant",
         ] {
             let reply = post(&ann, target, &said).await;
             assert_eq!(reply.status, StatusCode::NOT_FOUND, "{target}");
@@ -89,7 +89,7 @@ mod in_process {
         assert!(capabilities.assistant);
         let endpoints = [
             (&at::ASSISTANT_JOURNEY, JOURNEY),
-            (&at::ASSISTANT_ROUTE_DRAFT, "vendor-evaluation"),
+            (&at::ASSISTANT_ROUTE, "vendor-evaluation"),
         ];
         for (endpoint, id) in endpoints {
             let reply = post(&ann, &endpoint.path_with(&[id]), &said).await;
@@ -98,7 +98,7 @@ mod in_process {
         }
         let reads = [
             (&at::ASSISTANT_JOURNEY_CONVERSATION, JOURNEY),
-            (&at::ASSISTANT_ROUTE_DRAFT_CONVERSATION, "vendor-evaluation"),
+            (&at::ASSISTANT_ROUTE_CONVERSATION, "vendor-evaluation"),
         ];
         for (endpoint, id) in reads {
             let reply = ann

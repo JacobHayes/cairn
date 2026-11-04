@@ -119,7 +119,6 @@ mod milestone_done {
                      ORDER BY graph_id, key"
                 ),
                 [
-                    ["draft/r_launch", "n_go", "1"],
                     ["journey/j_one", "n_gate", "0"],
                     ["journey/j_one", "n_kick", "1"],
                     ["version/r_launch/1", "n_go", "1"],

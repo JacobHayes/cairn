@@ -432,7 +432,7 @@ pub fn guarded_identities(precondition: &Precondition) -> Option<&BTreeSet<Ident
 
 /// E6, E8: whether `graph`, which refers to the identities a precondition guards, makes it
 /// stale: a journey outside the merge's named ones (or other than the one a keep is for), and
-/// a route draft or version for a delete or a keep, never for a merge.
+/// a route version for a delete or a keep, never for a merge.
 #[must_use]
 pub fn refers_outside(precondition: &Precondition, graph: &GraphId) -> bool {
     match (precondition, graph) {
@@ -442,14 +442,8 @@ pub fn refers_outside(precondition: &Precondition, graph: &GraphId) -> bool {
         (Precondition::Unreferenced { except, .. }, GraphId::Journey(journey)) => {
             except.as_ref() != Some(journey)
         }
-        (
-            Precondition::Unreferenced { .. },
-            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. },
-        ) => true,
-        (
-            Precondition::ReferencingJourneys { .. },
-            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. },
-        )
+        (Precondition::Unreferenced { .. }, GraphId::RouteVersion { .. }) => true,
+        (Precondition::ReferencingJourneys { .. }, GraphId::RouteVersion { .. })
         | (Precondition::Revision { .. } | Precondition::Unused { .. }, _) => false,
     }
 }
@@ -630,9 +624,7 @@ fn serialized_len<T: serde::Serialize>(value: &T) -> Result<usize, String> {
 fn graph_subject(graph: &GraphId) -> Subject {
     match graph {
         GraphId::Journey(journey) => Subject::Journey(journey.clone()),
-        GraphId::RouteDraft(route) | GraphId::RouteVersion { route, .. } => {
-            Subject::Route(route.clone())
-        }
+        GraphId::RouteVersion { route, .. } => Subject::Route(route.clone()),
     }
 }
 

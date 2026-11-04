@@ -12,7 +12,7 @@ use crate::collections::{BoundedVec, ByDocumentSize, MutationCountPerPatch};
 use crate::derived::{Consequences, DomainDocument};
 use crate::domain::{Deployment, Domain, JourneyStatus, Route, RouteVersion};
 use crate::graph::Role;
-use crate::id::{AgentId, IdentityKey, NodeKey, ProposalId, RoleKey, UserId};
+use crate::id::{AgentId, IdentityKey, JourneyId, NodeKey, ProposalId, RoleKey, UserId};
 use crate::number::Revision;
 use crate::patch::{Mutation, ParticipationRef, Removal};
 use crate::refs::KeyRefs;
@@ -74,6 +74,18 @@ pub enum ReviewItem {
         node: NodeKey,
         /// Left out.
         excluded: bool,
+    },
+    // PRD: B8, B15.
+    /// The journey whose structure the proposal saves as the route's content: where it came
+    /// from, which a refresh drafts it again from until the proposal is edited. Nothing to
+    /// choose.
+    SavedFrom {
+        /// The journey.
+        journey: JourneyId,
+        /// Edited since it was saved: it holds what it holds, and a refresh keeps that instead
+        /// of drafting the save again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        edited: bool,
     },
     // PRD: A18.
     /// Everything a removal in the proposal cascades to.
@@ -165,12 +177,6 @@ pub enum OutlineFact {
     RetiresRoute,
     /// Brings the route back.
     RestoresRoute,
-    /// Opens the route's draft.
-    OpensDraft,
-    /// Discards the route's draft.
-    DiscardsDraft,
-    /// Publishes the route's draft.
-    PublishesDraft,
     /// Inserts a published route.
     InsertsRoute,
 }
@@ -284,9 +290,6 @@ fn lifecycle_fact(mutation: &Mutation) -> Option<OutlineFact> {
         Mutation::EditRoute { .. } => OutlineFact::EditsRoute,
         Mutation::SetRouteRetired { retired: true } => OutlineFact::RetiresRoute,
         Mutation::SetRouteRetired { retired: false } => OutlineFact::RestoresRoute,
-        Mutation::OpenDraft { .. } => OutlineFact::OpensDraft,
-        Mutation::DiscardDraft {} => OutlineFact::DiscardsDraft,
-        Mutation::PublishDraft {} => OutlineFact::PublishesDraft,
         Mutation::InsertRoute { .. } => OutlineFact::InsertsRoute,
         _ => return None,
     })
@@ -318,6 +321,7 @@ fn tally_other(outline: &mut ProposalOutline, mutation: &Mutation) -> bool {
         | Mutation::EditParticipationKind { .. }
         | Mutation::RemoveParticipationKind { .. }
         | Mutation::SetDefaultOwner { .. }
+        | Mutation::SaveAsRoute { .. }
         | Mutation::FillRole { .. }
         | Mutation::ClearRoleFill { .. }
         | Mutation::AddAnnotation { .. }
@@ -336,9 +340,6 @@ fn tally_other(outline: &mut ProposalOutline, mutation: &Mutation) -> bool {
         | Mutation::CreateRoute { .. }
         | Mutation::EditRoute { .. }
         | Mutation::SetRouteRetired { .. }
-        | Mutation::OpenDraft { .. }
-        | Mutation::DiscardDraft {}
-        | Mutation::PublishDraft {}
         | Mutation::InsertRoute { .. } => {
             unreachable!("a lifecycle mutation makes a lifecycle fact")
         }
@@ -391,8 +392,8 @@ pub enum DestinationAfter {
         /// The document after.
         document: DomainDocument,
     },
-    /// A route as it would be: its header, its versions, its draft; and the latest version
-    /// when the candidate holds its graph (one the proposal publishes).
+    /// A route as it would be: its header and its versions; and the latest version when the
+    /// candidate holds its graph (one the proposal publishes).
     Route {
         /// The route after.
         route: Route,

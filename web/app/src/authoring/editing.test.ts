@@ -5,7 +5,7 @@ import { unsent } from "./editing.ts";
 
 describe("a kept editing draft", () => {
   it("is unsent once its value differs from how it opened, and not before", () => {
-    expect(unsent({ value: { title: "A" }, base: 1, opened: { title: "A" } })).toBe(false);
-    expect(unsent({ value: { title: "AB" }, base: 1, opened: { title: "A" } })).toBe(true);
+    expect(unsent({ value: { title: "A" }, base: { revision: 1 }, opened: { title: "A" } })).toBe(false);
+    expect(unsent({ value: { title: "AB" }, base: { revision: 1 }, opened: { title: "A" } })).toBe(true);
   });
 });

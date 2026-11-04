@@ -1,5 +1,5 @@
 // Authoring on cairn demo: a small route
-// authored by hand from an empty draft, with an edge drawn on the canvas and a refusal (A3), a requirement added through the form drawn without a reload,
+// authored by hand from an empty route, with an edge drawn on the canvas and a refusal (A3), a requirement added through the form drawn without a reload,
 // published, exported, and imported back to the same graph (A12, A1a, A13); and, on a fixture
 // journey, a local node added and a route-copied title edited and reset (B4). The forms'
 // own rules (fields, violations, removal, conditions, breakdowns) are vitest's.
@@ -9,17 +9,17 @@ import { checkpoint } from "./invariants.ts";
 import { expect, test } from "./test.ts";
 
 import { lineBetween } from "./canvas.ts";
-import { importIntoDraft, openRoute, publishDraft, routeMenuItem, savedText, versionSelect } from "./around.ts";
+import { openRoute, publishProposal, routeMenuItem, savedText, versionSelect } from "./around.ts";
 import { addNode, addRole, formField, newRoute, nodeForm, openEditing, openForm, pickByTitle, routeName, saveForm, section, structure } from "./authoring.ts";
-import { nodeCard, open, openFromCanvas, openJourney, readable, whenSettled } from "./shell.ts";
+import { importRoute, nodeCard, open, openFromCanvas, openJourney, readable, whenSettled } from "./shell.ts";
 
-/** Opens a draft node's structure from its card. */
+/** Opens a route node's structure from its card. */
 async function openNode(page: Page, key: string): Promise<void> {
   await nodeCard(page, key).getByTestId("card-open").click();
   await expect(structure(page)).toHaveAttribute("data-node", key);
 }
 
-/** Authors the small route the acceptance names, from its empty draft; the keys by title. */
+/** Authors the small route the acceptance names, from its empty route; the keys by title. */
 async function authorRoute(page: Page): Promise<Record<string, string>> {
   await addRole(page, "Lead");
   const keys: Record<string, string> = {};
@@ -29,6 +29,7 @@ async function authorRoute(page: Page): Promise<Record<string, string>> {
   await saveForm(page);
   keys["Include training"] = await addNode(page, "decision", "Include training");
   keys["Setup"] = await addNode(page, "group", "Setup");
+  // A condition on a node, authored in the form and saved with it.
   keys["Training plan"] = await addNode(page, "deliverable", "Training plan", "Setup");
   await openForm(page, "relevance");
   await formField(page, "relevant_when").getByRole("button", { name: "Add a condition" }).click();
@@ -37,12 +38,10 @@ async function authorRoute(page: Page): Promise<Record<string, string>> {
   keys["Handbook"] = await addNode(page, "deliverable", "Handbook", "Setup");
   keys["Accounts"] = await addNode(page, "deliverable", "Accounts", "Setup");
   keys["Launch"] = await addNode(page, "milestone", "Launch");
-  await formField(page, "final").getByRole("checkbox").check();
-  await saveForm(page);
   return keys;
 }
 
-test("A12, A1a: a route authored by hand from an empty draft, published, exported, and imported back to the same graph", async ({ page }) => {
+test("A12, A1a: a route authored by hand from an empty route, published, exported, and imported back to the same graph", async ({ page }) => {
   const route = await newRoute(page, routeName("Onboarding"));
   const keys = await authorRoute(page);
   await expect(nodeCard(page, keys["Training plan"] ?? "")).toBeVisible();
@@ -63,17 +62,22 @@ test("A12, A1a: a route authored by hand from an empty draft, published, exporte
   await pickByTitle(edges.getByLabel("Require"), "Handbook");
   await edges.getByRole("button", { name: "Add the requirement" }).click();
   await expect(lineBetween(page, handbook, keys["Launch"] ?? "")).toBeVisible();
-  await openRoute(page, route);
-  await publishDraft(page);
-  await expect(page.getByTestId("route-result")).toHaveText(/^Published\.\s*Dismiss$/);
+  // Applying the proposal that makes the route publishes its first version.
+  await publishProposal(page);
+  await expect(versionSelect(page)).toContainText("Version 1");
   const exported = await savedText(page, () => routeMenuItem(page, "menu-export"));
   expect(exported).toContain(`route: ${route}`);
-  await importIntoDraft(page, { name: `${route}.yaml`, mimeType: "text/yaml", buffer: Buffer.from(exported) });
-  await expect(versionSelect(page)).toContainText("Draft");
+  // The exported file imports back, as a proposal, to the same graph under another id.
+  const copy = `${route}-copy`;
+  // The copy is a new route, so it extends no version.
+  const asCopy = (text: string) => text.replace(`route: ${route}`, `route: ${copy}`).replace(/^extends: \d+\n/m, "");
+  await importRoute(page, { name: `${copy}.yaml`, mimeType: "text/yaml", buffer: Buffer.from(asCopy(exported)) });
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing");
+  await publishProposal(page);
+  await openRoute(page, copy);
   const reimported = await savedText(page, () => routeMenuItem(page, "menu-export"));
-  expect(reimported).toBe(exported);
+  expect(reimported).toBe(exported.replace(`route: ${route}`, `route: ${copy}`));
 });
-
 
 test("on a fixture journey, a node added and a title edited", async ({ page }) => {
   await readable(page);
@@ -132,52 +136,16 @@ test("A3: Edit is one state entered from the journey menu, with the name editor 
   await expect(banner).toHaveCount(0);
 });
 
-test("A1a, A15: Publish waits for every form holding input not yet sent, a blank offset is refused rather than read as 0, and a violation at a field is reachable from its control", async ({ page }) => {
-  const route = await newRoute(page, routeName("Waits"));
+test("A1a, A15: a blank offset is refused rather than read as 0, and a violation at a field is reachable from its control", async ({ page }) => {
+  await newRoute(page, routeName("Waits"));
   const first = await addNode(page, "milestone", "Kickoff");
   const report = await addNode(page, "deliverable", "Report");
-  const publish = page.getByTestId("publish-draft");
-  // A held Publish says why and points at what holds it: the form is drawn again, with the focus in it.
-  const held = async (words: RegExp) => {
-    await publish.click({ force: true });
-    await expect(page.getByText(words).first()).toBeVisible();
-  };
-  // A palette typed in another route whose id only begins with this one's holds nothing here.
-  await page.evaluate((id) => { sessionStorage.setItem(`cairn:draft:add-node:route:${id}-more`, JSON.stringify({ kind: "action", title: "Typed elsewhere", parent: "" })); }, route);
+  // The add-node palette's visible labels, and the page's rules while it is open.
   await page.getByTestId("add-menu").click();
-  await page.getByTestId("add-menu").click();
-  await expect(publish).not.toHaveAttribute("data-held", /.+/);
-  await page.getByTestId("add-menu").click();
-  // The add-node palette: its visible labels, the page's rules while it is open, and its typed title.
   const palette = page.getByTestId("add-node");
   await Promise.all(["Kind", "Title", "Inside"].map((label) => expect(palette.locator(".label", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible()));
   await checkpoint(page, "the open add-node palette");
-  await palette.getByLabel("New node title").fill("Another");
-  // The press closes the palette; the held Publish opens it again at the title.
-  await page.getByTestId("canvas").click({ position: { x: 5, y: 5 }, force: true });
-  await expect(palette).toHaveCount(0);
-  await held(/Save or discard your changes to the node being added first/);
-  await expect(palette.getByLabel("New node title")).toBeFocused();
-  await palette.getByLabel("New node title").fill("");
-  // A resource form with input.
-  await nodeCard(page, report).getByTestId("card-open").click();
-  await (await section(page, "author-resources")).getByRole("button", { name: "Add a resource" }).click();
-  await structure(page).getByTestId("resource-form").getByLabel("Resource title").fill("A tip");
-  // A click that arrives with no pointer or key (a screen reader's) points at the form as well.
-  await publish.evaluate((button) => { (button as HTMLElement).click(); });
-  await expect(page.getByText(/Save or discard your changes to a resource of Report first/).first()).toBeVisible();
-  await expect(structure(page).getByTestId("resource-form").getByLabel("Resource title")).toBeFocused();
-  await structure(page).getByTestId("resource-form").getByRole("button", { name: "Cancel" }).click();
-  // A role form with input.
-  await page.getByTestId("roles-menu").click();
-  const roles = page.getByTestId("roles-and-kinds").getByTestId("roles");
-  await roles.getByRole("button", { name: "Add a role" }).click();
-  await roles.getByTestId("role-form").getByLabel("role label").fill("Lead");
-  await page.getByTestId("canvas").click({ position: { x: 5, y: 5 }, force: true });
-  await held(/Save or discard your changes to a role first/);
-  await expect(roles.getByTestId("role-form").getByLabel("role label")).toBeFocused();
-  await roles.getByTestId("role-form").getByRole("button", { name: "Cancel" }).click();
-  await expect(publish).not.toHaveAttribute("data-held", /.+/);
+  await page.getByTestId("add-menu").click();
   // A blank offset is no number: the engine's message shows, and nothing is sent as 0.
   await nodeCard(page, report).getByTestId("card-open").click();
   await openForm(page, "dates");

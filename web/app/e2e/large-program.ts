@@ -3,7 +3,7 @@
 // tile zoom. A browser test or a proof imports the route, publishes it and starts a journey.
 import { expect, type Page } from "@playwright/test";
 
-import { fixtureRoute, journeyName, publishDraft, startJourney } from "./around.ts";
+import { fixtureRoute, journeyName, publishProposal, startJourney } from "./around.ts";
 import { importRoute, open } from "./shell.ts";
 
 /** The route's id, and keys the specs reach. */
@@ -20,7 +20,7 @@ export const LARGE = {
 export async function startLargeProgram(page: Page): Promise<string> {
   await importRoute(page, fixtureRoute(LARGE.route));
   await expect(page).toHaveURL(/\/routes\/large-program/);
-  await publishDraft(page);
+  await publishProposal(page);
   return startJourney(page, journeyName("Large program"), { route: LARGE.route });
 }
 

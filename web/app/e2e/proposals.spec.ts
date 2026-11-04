@@ -7,7 +7,7 @@ import { expect, test } from "./test.ts";
 
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { openJourneyCard } from "./around.ts";
-import { formField, openEditing } from "./authoring.ts";
+import { addNode, formField, openEditing } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
 import { apply, blockers, discard, draftBreakdown, graphRoom, marginIn, moveJourneyOn, pickNode, reviewOpen } from "./proposals.ts";
 import { derivedRevision, expectAddress, goTo, nodeCard, open, openFromCanvas, readable, setDepth, syncChip, whenSettled } from "./shell.ts";
@@ -124,6 +124,20 @@ test("C14, A11: saving a journey as a route is reviewed over the route's own pag
   // Its button leads to the route, with the node picked still picked.
   await page.getByTestId("close-layer").click();
   expect(new URL(page.url()).pathname).toBe(`/routes/r_saved/nodes/${node}`);
+});
+
+test("I6: a journey saved as a route takes edits like any proposal, and once edited still names the journey", async ({ page }) => {
+  const layered = await proposeSavingAsRoute(page, "j_vendor_eval", "r_edited");
+  await expect(page.getByTestId("proposal-rail")).toContainText("saved from");
+  await page.getByTestId("edit-proposal").click();
+  const key = await addNode(page, "action", "A step the journey lacks");
+  // The edit lands in the same proposal, with the node marked added.
+  expect(new URL(page.url()).pathname).toMatch(new RegExp(`^${layered}/nodes/${key}$`));
+  await expect(nodeCard(page, key)).toHaveAttribute("data-diff", "added");
+  await open(page, layered);
+  const rail = await reviewOpen(page);
+  await expect(rail).toContainText("saved from");
+  await expect(nodeCard(page, key)).toHaveAttribute("data-diff", "added");
 });
 
 test("C14, C16: discarding the proposal that saves a journey as a route lands on the routes, and its address then shows the band and the closed card", async ({ page }) => {

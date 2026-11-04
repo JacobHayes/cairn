@@ -200,17 +200,16 @@ fn refusal(result: Result<cairn_engine::Applied, Rejection>) -> Vec<(ViolationCo
 }
 
 /// B13: a route takes no inserted copy of another route, whether the insert is a patch to
-/// the route (with its draft open) or a proposal for it, which is drafted, previews the
+/// the route or a proposal for it, which is drafted, previews the
 /// refusal, and cannot be applied.
 #[test]
 fn a_route_takes_no_inserted_copy_directly_or_through_a_proposal() {
     let records = support::with_route(support::finished("hiring-loop"), "security-review");
     let route = "{route: hiring-loop}";
-    let opened = support::accepted_to(&records, route, "- op: open_draft\n  source: edit\n");
     let insert = insert_review("i_one", "");
 
-    let patch = support::patch_to(&opened, route, &insert);
-    let direct = refusal(support::apply(&opened, &patch, &support::fixed_inputs()));
+    let patch = support::patch_to(&records, route, &insert);
+    let direct = refusal(support::apply(&records, &patch, &support::fixed_inputs()));
     assert_eq!(
         direct,
         [(ViolationCode::MutationNotForTarget, REFUSAL.to_owned())]
@@ -218,11 +217,11 @@ fn a_route_takes_no_inserted_copy_directly_or_through_a_proposal() {
 
     let draft = support::draft(&format!(
         "title: Reuse the review\ndestination_revision: {}\nmutations:\n{insert}",
-        opened
+        records
             .revision(&Domain::Route("hiring-loop".parse().unwrap()))
             .get(),
     ));
-    let proposed = support::propose(&opened, "pr_reuse", "{route: hiring-loop}", &draft);
+    let proposed = support::propose(&records, "pr_reuse", "{route: hiring-loop}", &draft);
     let held = &proposed.proposals[&"pr_reuse".parse().unwrap()].draft;
     let shown = cairn_engine::preview(
         &proposed,

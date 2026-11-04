@@ -86,14 +86,14 @@ export class RouteDerivation {
 export function apply(document: string, request: string): string;
 
 /**
- * Applies a draft patch to a route without committing it: `request` is the JSON of a
- * [`RouteApplyRequest`]; the answer is the JSON of the route as the patch leaves it.
+ * Applies a patch to a route without committing it: `request` is the JSON of a
+ * [`RouteApplyRequest`]; there is no answer but the acceptance.
  *
  * # Errors
  *
  * The JSON of a [`HostError`]: unreadable input, the rejection, or a patch to another domain.
  */
-export function applyRoute(request: string): string;
+export function applyRoute(request: string): void;
 
 /**
  * A5: the JSON of what keeps the clause (the JSON of a `Clause`) from being a condition: a

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADDRESSES, pathTo, proposalAddress, proposalPageAt, sectionOf, type AddressName } from "./address.ts";
+import { ADDRESSES, pathTo, proposalAddress, proposalPageAt, routePageAt, sectionOf, type AddressName } from "./address.ts";
 
 const SAMPLE = { journey: "j_a", route: "r_a", proposal: "pr_a", key: "n_x", edge: "n_x~n_y" };
 
@@ -42,5 +42,13 @@ describe("the address table", () => {
     expect(proposalPageAt("/journeys/pr_a/nodes/n_x")).toBeUndefined();
     expect(proposalPageAt("/journeys/j_a/proposals")).toBeUndefined();
     expect(proposalPageAt("/journeys/j_a")).toBeUndefined();
+  });
+
+  it("names the route a route page shows across bare, node, and edge addresses", () => {
+    expect(routePageAt("/routes/r_a")).toEqual({ route: "r_a" });
+    expect(routePageAt("/routes/r_a/nodes/n_x")).toEqual({ route: "r_a", node: "n_x" });
+    expect(routePageAt("/routes/r_a/edges/n_x~n_y")).toEqual({ route: "r_a" });
+    expect(routePageAt("/routes/r_a/proposals/pr_a")).toBeUndefined();
+    expect(routePageAt("/journeys/j_a")).toBeUndefined();
   });
 });

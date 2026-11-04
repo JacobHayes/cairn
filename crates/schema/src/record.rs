@@ -152,14 +152,6 @@ pub enum Record {
     JourneyHeader(JourneyHeader),
     /// A route's own fields.
     RouteHeader(RouteHeader),
-    /// A route's open draft.
-    RouteDraft {
-        /// The route.
-        route: RouteId,
-        /// The version it extends.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        extends: Option<VersionNumber>,
-    },
     /// A published route version.
     RouteVersion {
         /// The route.
@@ -280,8 +272,6 @@ pub enum RecordKey {
     JourneyHeader(JourneyId),
     /// A route's own fields.
     RouteHeader(RouteId),
-    /// A route's draft.
-    RouteDraft(RouteId),
     /// A published route version.
     RouteVersion {
         /// The route.
@@ -310,9 +300,7 @@ impl GraphId {
     pub fn domain(&self) -> Domain {
         match self {
             GraphId::Journey(journey) => Domain::Journey(journey.clone()),
-            GraphId::RouteDraft(route) | GraphId::RouteVersion { route, .. } => {
-                Domain::Route(route.clone())
-            }
+            GraphId::RouteVersion { route, .. } => Domain::Route(route.clone()),
         }
     }
 }
@@ -399,7 +387,6 @@ impl Record {
             },
             Record::JourneyHeader(header) => RecordKey::JourneyHeader(header.id.clone()),
             Record::RouteHeader(header) => RecordKey::RouteHeader(header.id.clone()),
-            Record::RouteDraft { route, .. } => RecordKey::RouteDraft(route.clone()),
             Record::RouteVersion { route, version, .. } => RecordKey::RouteVersion {
                 route: route.clone(),
                 version: *version,
@@ -427,9 +414,9 @@ impl RecordKey {
             } => domain.clone(),
             RecordKey::Graph(graph) | RecordKey::InGraph { graph, .. } => graph.domain(),
             RecordKey::JourneyHeader(journey) => Domain::Journey(journey.clone()),
-            RecordKey::RouteHeader(route)
-            | RecordKey::RouteDraft(route)
-            | RecordKey::RouteVersion { route, .. } => Domain::Route(route.clone()),
+            RecordKey::RouteHeader(route) | RecordKey::RouteVersion { route, .. } => {
+                Domain::Route(route.clone())
+            }
             RecordKey::Deleted(_) | RecordKey::Identity(_) | RecordKey::IdentityAlias(_) => {
                 Domain::Deployment
             }
@@ -438,7 +425,8 @@ impl RecordKey {
 }
 
 /// One change to the stored records: a record's after-state, a removal, or a whole-graph
-/// copy (publishing copies a draft into a version; a removal of a whole graph clears it).
+/// copy (a route patch that changes structure copies the latest version into the next; a removal
+/// of a whole graph clears it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[allow(clippy::large_enum_variant)]

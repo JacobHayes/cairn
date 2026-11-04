@@ -367,7 +367,7 @@ pub(crate) fn held_by(via: &DependencyVia) -> Option<&NodeKey> {
 
 /// Derives a journey (ARCHITECTURE, Read path: derive): a pure function of the graph, its
 /// state, the journey's `created_on` (the day `created_at` rules measure from, A8), and the
-/// inputs (D6). A route version or draft derives as a journey just created from it would,
+/// inputs (D6). A route version derives as a journey just created from it would,
 /// every node in its kind's initial state, with no `created_on`.
 ///
 /// # Panics

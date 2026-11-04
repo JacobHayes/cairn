@@ -1,6 +1,6 @@
 // The assistant over the server host (I5; ARCHITECTURE, Assistant): one turn of the caller's
-// conversation about a journey or a route's draft (`POST /api/journeys/{id}/assistant`,
-// `POST /api/routes/{id}/draft/assistant`), and that conversation read back as kept (`GET` on the
+// conversation about a journey or a route (`POST /api/journeys/{id}/assistant`,
+// `POST /api/routes/{id}/assistant`), and that conversation read back as kept (`GET` on the
 // same paths). The cairn demo has no assistant (ARCHITECTURE, Service layer and
 // composition: its root assembles none), so it has no `AssistantHost` at all.
 import { answerFailure, networkFailure, type CairnClient, type HttpFailure, type Schema } from "@cairn/client";
@@ -10,7 +10,7 @@ export type Proposed = Schema<"Proposed">;
 export type Conversation = Schema<"Conversation">;
 export type ConversationEntry = Schema<"ConversationEntry">;
 
-/** What a conversation is about: a journey, or a route's draft (which may not be open yet). */
+/** What a conversation is about: a journey, or a route. */
 export type AssistantTarget = { journey: string } | { route: string };
 
 /** How a turn ended: the assistant's answer, or why there is none (busy, refused, failed). */
@@ -52,7 +52,7 @@ export function serverAssistant(client: CairnClient): AssistantHost {
       const read = await answered(() =>
         "journey" in target
           ? client.GET("/api/journeys/{id}/assistant", { params: { path: { id: target.journey } } })
-          : client.GET("/api/routes/{id}/draft/assistant", { params: { path: { id: target.route } } }),
+          : client.GET("/api/routes/{id}/assistant", { params: { path: { id: target.route } } }),
       );
       if ("error" in read) {
         throw new Error(read.error.message);
@@ -64,7 +64,7 @@ export function serverAssistant(client: CairnClient): AssistantHost {
       const sent = await answered(() =>
         "journey" in target
           ? client.POST("/api/journeys/{id}/assistant", { params: { path: { id: target.journey } }, body })
-          : client.POST("/api/routes/{id}/draft/assistant", { params: { path: { id: target.route } }, body }),
+          : client.POST("/api/routes/{id}/assistant", { params: { path: { id: target.route } }, body }),
       );
       return "error" in sent ? { outcome: "failed", error: sent.error } : { outcome: "answered", reply: sent.data };
     },

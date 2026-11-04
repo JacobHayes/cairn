@@ -47,7 +47,7 @@ describe("placesOf (A15)", () => {
       { op: "replace_node", node: { key: "n_a" } } as never,
       { op: "add_edge", edge: { node: "n_a", requires: "n_b" } } as never,
       { op: "remove_edge", edge: { node: "n_a", requires: "n_b" } } as never,
-      { op: "discard_draft" },
+      { op: "set_route_retired", retired: true },
     ]);
     expect(places).toEqual(["estimate", "answer_type", "requires", "requires", undefined]);
   });

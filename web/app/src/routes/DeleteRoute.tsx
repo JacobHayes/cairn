@@ -13,7 +13,7 @@ import { useScreenWrite } from "../screens/write.ts";
 import { Button } from "../ui/kit.tsx";
 import { ROUTES_INDEX_PATH } from "./address.ts";
 
-/** Whether the route's page is asking to delete it: the header asks, and the page's other write actions (Publish, Discard, Open a draft) step aside until it is answered. */
+/** Whether the route's page is asking to delete it: the header asks, and the page's other write actions (Edit, Publish, Discard) step aside until it is answered. */
 export const DeletingRoute = createContext<{ asking: boolean; ask: (asking: boolean) => void }>({ asking: false, ask: () => undefined });
 
 /** What the route's `⋯` calls deleting it. */
@@ -35,7 +35,7 @@ export function DeleteRoute({ route, onCancel }: { route: Route; onCancel: () =>
   return (
     <div className="stack callout" role="alertdialog" aria-label={`Delete ${name} for good?`} data-testid="delete-route">
       <strong>{`Delete ${name} for good?`}</strong>
-      <span>{`Nothing uses this route. Deleting removes it with its draft, every version and all of its history; only a record of who deleted it and when is kept. This cannot be undone.`}</span>
+      <span>{`Nothing uses this route. Deleting removes it with every version and all of its history; only a record of who deleted it and when is kept. This cannot be undone.`}</span>
       <span className="row">
         <Button primary disabled={write.disabled || deployment === undefined} data-testid="delete-route-confirmed" onClick={() => void remove()}>
           {DELETE_ROUTE_LABEL}

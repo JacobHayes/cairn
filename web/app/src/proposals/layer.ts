@@ -22,6 +22,7 @@ import type { Outcome } from "./landing.ts";
 import type { Names } from "./words.ts";
 import type { ProposalWrite } from "./write.ts";
 import { identityLabel } from "../people/label.ts";
+import type { UnsavedForm } from "../authoring/unsaved.ts";
 
 /** The reviewer's edits not yet saved, and the proposal revision they started from (H5). */
 export interface Kept {
@@ -36,6 +37,8 @@ export interface Reviewing {
   editing: boolean;
   /** The editors holding a value with a problem, or one the engine has not passed yet. */
   invalid: ReadonlySet<string>;
+  /** The route editor's forms holding input the proposal does not, each a way to find it again. */
+  unsent: readonly UnsavedForm[];
   setInvalid: (editor: string, held: boolean) => void;
   blockers: Blocker[];
   edit: (next: ProposalDraft) => void;

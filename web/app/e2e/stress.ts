@@ -7,7 +7,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { TITLE_BYTES_MAX } from "../../client/generated/rules.ts";
-import { publishDraft, startJourney, versionSelect, journeyName } from "./around.ts";
+import { publishProposal, startJourney, journeyName } from "./around.ts";
 import { addIdentity } from "./around.ts";
 import { daysAfter } from "./acting.ts";
 import { holdToday, importRoute, openAt, open, openSheet, derivedRevision } from "./shell.ts";
@@ -83,8 +83,7 @@ export function stressRoute(): string {
 /** Publishes the stress route on cairn demo. */
 async function publishStressRoute(page: Page): Promise<void> {
   await importRoute(page, { name: `${STRESS.route}.yaml`, mimeType: "text/yaml", buffer: Buffer.from(stressRoute()) });
-  await expect(versionSelect(page)).toContainText("Draft");
-  await publishDraft(page);
+  await publishProposal(page);
 }
 
 /** Checks the row of each of `nodes` on the list and waits for the panel. */

@@ -86,7 +86,7 @@ impl ToolSet {
                 discard.await?
             }
         };
-        Ok(self.proposed(written, id))
+        Ok(self.proposed(written))
     }
 
     /// The proposal `id`, which must exist.

@@ -124,11 +124,7 @@ pub fn fold_outcomes(
                 .journeys
                 .get(id)
                 .map(|journey| journey.graph.clone()),
-            Domain::Route(id) => records
-                .routes
-                .get(id)
-                .and_then(|route| route.draft.as_ref())
-                .map(|draft| draft.graph.clone()),
+            Domain::Route(id) => records.latest_graph(id).cloned(),
             Domain::Deployment => None,
         }
         .unwrap_or_else(|| panic!("the destination has a graph"))
@@ -760,8 +756,8 @@ pub enum FoldOp {
         /// The status.
         to: u8,
     },
-    /// A route's lifecycle change aimed at the journey, which refuses it: 0 open a draft, 1
-    /// discard it, 2 publish it, anything else create a route.
+    /// A route's lifecycle change aimed at the journey, which refuses it: 0 edit a route, 1
+    /// retire it, 2 save a journey as a route, anything else create a route.
     RouteLifecycle {
         /// Which change.
         which: u8,
@@ -878,9 +874,9 @@ impl FoldOp {
                 ))
             }
             FoldOp::RouteLifecycle { which } => yaml(match which % 4 {
-                0 => "op: open_draft\nsource: edit\n",
-                1 => "op: discard_draft\n",
-                2 => "op: publish_draft\n",
+                0 => "op: edit_route\nname: Route\n",
+                1 => "op: set_route_retired\nretired: true\n",
+                2 => "op: save_as_route\njourney: j_generated\n",
                 _ => "op: create_route\nname: Route\n",
             }),
             FoldOp::Status { to } => yaml(&format!(

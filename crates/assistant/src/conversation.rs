@@ -1,6 +1,6 @@
 //! Conversations (ARCHITECTURE, Store trait: outside every domain, with no events): one per
 //! target per user, under an id derived from both, so a user returning to a journey or a
-//! route's draft picks up where they left off and no one else sees it. A conversation keeps
+//! route picks up where they left off and no one else sees it. A conversation keeps
 //! the user's words, the assistant's replies, and a plain line for each write the assistant
 //! made; tool traffic is not kept, since the assistant reads its target through tools each turn.
 //! It keeps its newest [`CONVERSATION_MESSAGE_COUNT_MAX`] messages.
@@ -16,21 +16,21 @@ use sha2::{Digest, Sha256};
 
 use crate::limits::CONVERSATION_MESSAGE_COUNT_MAX;
 
-/// What a conversation is about (I5: the assistant reads a journey or a draft).
+/// What a conversation is about (I5: the assistant reads a journey or a route).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Target {
     /// A journey.
     Journey(JourneyId),
-    /// A route's draft (A12), which may not be open yet, or the route not exist yet.
-    RouteDraft(RouteId),
+    /// A route (A12), which may not exist yet.
+    Route(RouteId),
 }
 
 impl fmt::Display for Target {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Target::Journey(journey) => write!(formatter, "journey {journey}"),
-            Target::RouteDraft(route) => write!(formatter, "the draft of route {route}"),
+            Target::Route(route) => write!(formatter, "route {route}"),
         }
     }
 }
@@ -40,7 +40,7 @@ impl fmt::Display for Target {
 pub fn conversation_id(target: &Target, user: &UserId) -> ConversationId {
     let about = match target {
         Target::Journey(journey) => format!("journey {journey}"),
-        Target::RouteDraft(route) => format!("route {route}"),
+        Target::Route(route) => format!("route {route}"),
     };
     let digest = Sha256::digest(format!("{about}\n{user}").as_bytes());
     let hex = crate::hex(&digest[..16]);
@@ -166,7 +166,7 @@ mod tests {
         let ann = "u_ann".parse().unwrap();
         let bob = "u_bob".parse().unwrap();
         let journey = Target::Journey("j_one".parse().unwrap());
-        let route = Target::RouteDraft("one".parse().unwrap());
+        let route = Target::Route("one".parse().unwrap());
         let ids = [
             conversation_id(&journey, &ann),
             conversation_id(&journey, &bob),

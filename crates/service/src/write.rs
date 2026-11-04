@@ -17,7 +17,7 @@ use cairn_store::{Commit, CommitError, Committed, EventQuery, PageSize};
 
 use crate::{Call, Service, ServiceError, consequence, load};
 
-/// A patch to a journey, a route with its draft, or the deployment (A17), with the note its
+/// A patch to a journey, a route, or the deployment (A17), with the note its
 /// events carry (J1). A patch to a proposal goes through the proposal's own operations,
 /// so it is not a domain patch.
 #[derive(Clone, Debug, PartialEq, Eq)]

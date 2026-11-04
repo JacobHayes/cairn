@@ -66,7 +66,7 @@ pub use document::{
 };
 pub use domain::{
     DeletedId, Deployment, Domain, GraphId, Identity, Journey, JourneyHeader, JourneyStatus,
-    Lineage, Route, RouteDraft, RouteHeader, RouteVersion,
+    Lineage, Route, RouteHeader, RouteVersion,
 };
 pub use event::{Actor, ChangeSet, ContentHash, Event, EventType, PatchReceipt, Subject};
 pub use field::{NodeField, NodeFieldValue};
@@ -96,9 +96,9 @@ pub use node::{
 };
 pub use number::{Days, NumberError, Revision, SignedDays, VersionNumber, Weight};
 pub use patch::{
-    ChangeClass, DraftSource, EdgeEnd, InsertedEdge, InsertionAsk, InsertionFilled, InsertionPlan,
-    InsertionRow, KindChoice, Mutation, Mutations, Override, ParticipationRef, Patch, PatchTarget,
-    RecordedEnd, Removal, RoleChoice, Transition, mutation_fault,
+    ChangeClass, EdgeEnd, InsertedEdge, InsertionAsk, InsertionFilled, InsertionPlan, InsertionRow,
+    KindChoice, Mutation, Mutations, Override, ParticipationRef, Patch, PatchTarget, RecordedEnd,
+    Removal, RoleChoice, Transition, mutation_fault,
 };
 pub use projection::{
     AffectedNodes, AgentRow, AnswerEffects, ChoiceEffect, Cursor, Dangling, DanglingKind, DateLink,

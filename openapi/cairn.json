@@ -443,7 +443,7 @@
       },
       "AssistantRequest": {
         "additionalProperties": false,
-        "description": "`POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/draft/assistant`: one message of\nthe caller's conversation about that journey or draft.",
+        "description": "`POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/assistant`: one message of\nthe caller's conversation about that journey or route.",
         "properties": {
           "message": {
             "$ref": "#/components/schemas/Markdown",
@@ -1547,7 +1547,7 @@
       },
       "Conversation": {
         "additionalProperties": false,
-        "description": "`GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/draft/assistant`: the caller's\nconversation about that journey or draft (one per target per user), as kept: its\nnewest messages, oldest first. A conversation not started yet has none.",
+        "description": "`GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/assistant`: the caller's\nconversation about that journey or route (one per target per user), as kept: its\nnewest messages, oldest first. A conversation not started yet has none.",
         "properties": {
           "conversation": {
             "$ref": "#/components/schemas/ConversationId",
@@ -2184,7 +2184,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "A route, with its draft and every version.",
+            "description": "A route, with every version.",
             "properties": {
               "route": {
                 "$ref": "#/components/schemas/RouteId"
@@ -2460,7 +2460,7 @@
             "type": "object"
           },
           {
-            "description": "A route as it would be: its header, its versions, its draft; and the latest version\nwhen the candidate holds its graph (one the proposal publishes).",
+            "description": "A route as it would be: its header and its versions; and the latest version when the\ncandidate holds its graph (one the proposal publishes).",
             "properties": {
               "destination": {
                 "const": "route",
@@ -2645,7 +2645,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "A route, including its draft.",
+            "description": "A route: its header and its versions.",
             "properties": {
               "route": {
                 "$ref": "#/components/schemas/RouteId"
@@ -2686,44 +2686,6 @@
         "description": "A domain: `deployment`, `journey:<id>`, or `route:<id>`.",
         "pattern": "^(deployment|journey:.+|route:.+)$",
         "type": "string"
-      },
-      "DraftSource": {
-        "description": "Where a route draft comes from.",
-        "oneOf": [
-          {
-            "const": "edit",
-            "description": "Editing the latest published version (or an empty route).",
-            "type": "string"
-          },
-          {
-            "const": "import",
-            "description": "Importing a route file; the import's content follows as ordinary mutations.",
-            "type": "string"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Saving a journey as a route; its structure follows as ordinary mutations.",
-            "properties": {
-              "save_as_route": {
-                "additionalProperties": false,
-                "properties": {
-                  "journey": {
-                    "$ref": "#/components/schemas/JourneyId",
-                    "description": "The journey saved."
-                  }
-                },
-                "required": [
-                  "journey"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "save_as_route"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "DueBound": {
         "additionalProperties": false,
@@ -3056,59 +3018,79 @@
       },
       "EventType": {
         "description": "An event's type. Most mutations have one type; a few take theirs from\ntheir content ([`Mutation::event_type`]).",
-        "enum": [
-          "journey_created",
-          "journey_edited",
-          "journey_status_changed",
-          "journey_deleted",
-          "route_created",
-          "route_edited",
-          "route_retired",
-          "route_unretired",
-          "draft_opened",
-          "route_version_imported",
-          "saved_as_route",
-          "draft_discarded",
-          "route_published",
-          "route_deleted",
-          "node_added",
-          "node_changed",
-          "weight_changed",
-          "node_removed",
-          "edge_changed",
-          "role_changed",
-          "participation_kind_changed",
-          "default_owner_changed",
-          "participation_changed",
-          "resource_changed",
-          "route_inserted",
-          "node_transitioned",
-          "answer_set",
-          "recorded_date_changed",
-          "role_fill_changed",
-          "date_pinned",
-          "date_shifted",
-          "date_unpinned",
-          "snooze_set",
-          "unsnoozed",
-          "override_applied",
-          "override_removed",
-          "atomic_changed",
-          "item_ticked",
-          "item_unticked",
-          "annotation_added",
-          "annotation_edited",
-          "annotation_removed",
-          "identity_created",
-          "identity_edited",
-          "identities_merged",
-          "identity_deleted",
-          "proposal_created",
-          "proposal_edited",
-          "proposal_applied",
-          "proposal_discarded"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "journey_created",
+              "journey_edited",
+              "journey_status_changed",
+              "journey_deleted",
+              "route_created",
+              "route_edited",
+              "route_retired",
+              "route_unretired",
+              "saved_as_route",
+              "route_deleted",
+              "node_added",
+              "node_changed",
+              "weight_changed",
+              "node_removed",
+              "edge_changed",
+              "role_changed",
+              "participation_kind_changed",
+              "default_owner_changed",
+              "participation_changed",
+              "resource_changed",
+              "route_inserted",
+              "node_transitioned",
+              "answer_set",
+              "recorded_date_changed",
+              "role_fill_changed",
+              "date_pinned",
+              "date_shifted",
+              "date_unpinned",
+              "snooze_set",
+              "unsnoozed",
+              "override_applied",
+              "override_removed",
+              "atomic_changed",
+              "item_ticked",
+              "item_unticked",
+              "annotation_added",
+              "annotation_edited",
+              "annotation_removed",
+              "identity_created",
+              "identity_edited",
+              "identities_merged",
+              "identity_deleted",
+              "proposal_created",
+              "proposal_edited",
+              "proposal_applied",
+              "proposal_discarded"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "draft_opened",
+            "description": "History only: the log keeps what a route's draft did before routes were their\nversions alone; nothing writes it now.",
+            "type": "string"
+          },
+          {
+            "const": "route_version_imported",
+            "description": "History only, as [`EventType::DraftOpened`].",
+            "type": "string"
+          },
+          {
+            "const": "draft_discarded",
+            "description": "History only, as [`EventType::DraftOpened`].",
+            "type": "string"
+          },
+          {
+            "const": "route_published",
+            "description": "History only, as [`EventType::DraftOpened`].",
+            "type": "string"
+          }
+        ]
       },
       "ExplainedBlocker": {
         "additionalProperties": false,
@@ -3718,7 +3700,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/JourneyState",
-            "description": "Journey state; empty for a route version or draft."
+            "description": "Journey state; empty for a route version."
           }
         },
         "type": "object"
@@ -3736,19 +3718,6 @@
             },
             "required": [
               "journey"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "A route's draft.",
-            "properties": {
-              "route_draft": {
-                "$ref": "#/components/schemas/RouteId"
-              }
-            },
-            "required": [
-              "route_draft"
             ],
             "type": "object"
           },
@@ -4696,7 +4665,7 @@
       },
       "IdentityReferences": {
         "additionalProperties": false,
-        "description": "Everything that refers to an identity, directly or through an alias: every journey,\nwhatever its status, and every route whose draft or published versions do. Authoritative:\nan identity with neither can be deleted.",
+        "description": "Everything that refers to an identity, directly or through an alias: every journey,\nwhatever its status, and every route whose published versions do. Authoritative:\nan identity with neither can be deleted.",
         "properties": {
           "journeys": {
             "description": "The journeys, in id order.",
@@ -5994,7 +5963,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Create the target route, with no versions and no draft.",
+            "description": "Create the target route and publish its first version: empty, or holding the graph\nthe same patch builds.",
             "properties": {
               "description": {
                 "anyOf": [
@@ -6073,48 +6042,20 @@
           },
           {
             "additionalProperties": false,
-            "description": "Open the route's draft.",
+            "description": "Ask Cairn to draft a journey's structure, keys kept, as the content of a route: the\nroute's next version, or its first with the `create_route` before this one. Written\nonly to a proposal, alone or after that `create_route`; Cairn replaces it with the\nmutations that build the structure, so it is never applied itself.",
             "properties": {
-              "op": {
-                "const": "open_draft",
-                "type": "string"
+              "journey": {
+                "$ref": "#/components/schemas/JourneyId",
+                "description": "The journey whose structure is saved."
               },
-              "source": {
-                "$ref": "#/components/schemas/DraftSource",
-                "description": "Where it comes from."
+              "op": {
+                "const": "save_as_route",
+                "type": "string"
               }
             },
             "required": [
               "op",
-              "source"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Discard the route's draft.",
-            "properties": {
-              "op": {
-                "const": "discard_draft",
-                "type": "string"
-              }
-            },
-            "required": [
-              "op"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Publish the draft as the next version and clear it.",
-            "properties": {
-              "op": {
-                "const": "publish_draft",
-                "type": "string"
-              }
-            },
-            "required": [
-              "op"
+              "journey"
             ],
             "type": "object"
           },
@@ -6190,7 +6131,7 @@
               },
               "removal": {
                 "$ref": "#/components/schemas/Removal",
-                "description": "Exactly what the removal takes with it. In a journey, get it from `get_node` with\n`removal` true and clear its `outside_references` in the same patch\n(`set_node_field` on the holder's field, `edit_resource`, or `unsnooze`). In a\nroute draft, assemble it from `get_route`."
+                "description": "Exactly what the removal takes with it. In a journey, get it from `get_node` with\n`removal` true and clear its `outside_references` in the same patch\n(`set_node_field` on the holder's field, `edit_resource`, or `unsnooze`). In a\nroute, assemble it from `get_route`."
               }
             },
             "required": [
@@ -7079,7 +7020,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Delete an identity nothing refers to (deployment): the identity, its emails, and\nevery alias resolving to it. Rejected while any journey, route draft, or route version\nrefers to it or to one of its aliases; the commit rechecks that none does.",
+            "description": "Delete an identity nothing refers to (deployment): the identity, its emails, and\nevery alias resolving to it. Rejected while any journey or route version\nrefers to it or to one of its aliases; the commit rechecks that none does.",
             "properties": {
               "identity": {
                 "$ref": "#/components/schemas/IdentityKey",
@@ -7122,7 +7063,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Delete a route with its draft, every version, and its events, for good\n(deployment): only while no journey's lineage names any of its versions. Its id is never used again. Rejected when the route is not at `revision`; the\ncommit rechecks the revision and that nothing has started using it.",
+            "description": "Delete a route with every version, and its events, for good\n(deployment): only while no journey's lineage names any of its versions. Its id is never used again. Rejected when the route is not at `revision`; the\ncommit rechecks the revision and that nothing has started using it.",
             "properties": {
               "op": {
                 "const": "delete_route",
@@ -9622,45 +9563,6 @@
             "type": "object"
           },
           {
-            "description": "Opens the route's draft.",
-            "properties": {
-              "fact": {
-                "const": "opens_draft",
-                "type": "string"
-              }
-            },
-            "required": [
-              "fact"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Discards the route's draft.",
-            "properties": {
-              "fact": {
-                "const": "discards_draft",
-                "type": "string"
-              }
-            },
-            "required": [
-              "fact"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Publishes the route's draft.",
-            "properties": {
-              "fact": {
-                "const": "publishes_draft",
-                "type": "string"
-              }
-            },
-            "required": [
-              "fact"
-            ],
-            "type": "object"
-          },
-          {
             "description": "Inserts a published route.",
             "properties": {
               "fact": {
@@ -10267,7 +10169,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "A route, including its draft.",
+            "description": "A route: its header and its versions.",
             "properties": {
               "route": {
                 "$ref": "#/components/schemas/RouteId"
@@ -10974,6 +10876,10 @@
                 "const": "already_saved",
                 "type": "string"
               },
+              "proposal": {
+                "$ref": "#/components/schemas/ProposalId",
+                "description": "The proposal the write was to."
+              },
               "receipt": {
                 "$ref": "#/components/schemas/PatchReceipt",
                 "description": "The original receipt."
@@ -10981,7 +10887,8 @@
             },
             "required": [
               "outcome",
-              "receipt"
+              "receipt",
+              "proposal"
             ],
             "type": "object"
           },
@@ -11667,40 +11574,6 @@
           },
           {
             "additionalProperties": false,
-            "description": "A route's open draft.",
-            "properties": {
-              "route_draft": {
-                "additionalProperties": false,
-                "properties": {
-                  "extends": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/VersionNumber"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "The version it extends."
-                  },
-                  "route": {
-                    "$ref": "#/components/schemas/RouteId",
-                    "description": "The route."
-                  }
-                },
-                "required": [
-                  "route"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "route_draft"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
             "description": "A published route version.",
             "properties": {
               "route_version": {
@@ -11898,19 +11771,6 @@
             },
             "required": [
               "route_header"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "A route's draft.",
-            "properties": {
-              "route_draft": {
-                "$ref": "#/components/schemas/RouteId"
-              }
-            },
-            "required": [
-              "route_draft"
             ],
             "type": "object"
           },
@@ -12681,6 +12541,29 @@
           },
           {
             "additionalProperties": false,
+            "description": "The journey whose structure the proposal saves as the route's content: where it came\nfrom, which a refresh drafts it again from until the proposal is edited. Nothing to\nchoose.",
+            "properties": {
+              "edited": {
+                "description": "Edited since it was saved: it holds what it holds, and a refresh keeps that instead\nof drafting the save again.",
+                "type": "boolean"
+              },
+              "item": {
+                "const": "saved_from",
+                "type": "string"
+              },
+              "journey": {
+                "$ref": "#/components/schemas/JourneyId",
+                "description": "The journey."
+              }
+            },
+            "required": [
+              "item",
+              "journey"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "Everything a removal in the proposal cascades to.",
             "properties": {
               "item": {
@@ -12941,26 +12824,15 @@
       },
       "Route": {
         "additionalProperties": false,
-        "description": "A route domain: its fields, revision, published version numbers, and draft. Versions\nthemselves are separate graphs, never part of the domain load.",
+        "description": "A route domain: its fields, revision, and published version numbers. Versions themselves\nare separate graphs, never part of the domain load.",
         "properties": {
-          "draft": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RouteDraft"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The draft, if one is open."
-          },
           "header": {
             "$ref": "#/components/schemas/RouteHeader",
             "description": "The route's own fields."
           },
           "revision": {
             "$ref": "#/components/schemas/Revision",
-            "description": "The route revision, covering the draft."
+            "description": "The route revision."
           },
           "versions": {
             "description": "The published versions.",
@@ -13009,34 +12881,9 @@
         ],
         "type": "object"
       },
-      "RouteDraft": {
-        "additionalProperties": false,
-        "description": "A route's single mutable draft.",
-        "properties": {
-          "extends": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VersionNumber"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The latest published version when the draft was opened, if any."
-          },
-          "graph": {
-            "$ref": "#/components/schemas/Graph",
-            "description": "The draft graph (no state)."
-          }
-        },
-        "required": [
-          "graph"
-        ],
-        "type": "object"
-      },
       "RouteFile": {
         "additionalProperties": false,
-        "description": "The file document: a route version or draft as\nwritten, unresolved. Nodes refer to each other by path and to roles and kinds by id;\nkeys may be left out for import to match by path against the version extended, or mint.\nThe JSON Schema in `schema/` describes this type.",
+        "description": "The file document: a route version as\nwritten, unresolved. Nodes refer to each other by path and to roles and kinds by id;\nkeys may be left out for import to match by path against the version extended, or mint.\nThe JSON Schema in `schema/` describes this type.",
         "properties": {
           "default_owner": {
             "anyOf": [
@@ -13159,22 +13006,11 @@
       },
       "RouteImport": {
         "additionalProperties": false,
-        "description": "`POST /api/routes/{id}/import`: a route file, imported as a new route or a new draft of\nthe path's route, matched against the version it extends.",
+        "description": "`POST /api/routes/{id}/import`: a route file, imported as a proposal that creates the\nroute or publishes its next version, matched against the latest version.",
         "properties": {
           "file": {
             "$ref": "#/components/schemas/RouteFile",
             "description": "The file, as JSON; its route must be the path's."
-          },
-          "note": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Markdown"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A note for each of its events."
           },
           "patch_id": {
             "$ref": "#/components/schemas/PatchId",
@@ -13217,12 +13053,8 @@
       },
       "RouteReference": {
         "additionalProperties": false,
-        "description": "Where a route refers to an identity: its draft, and the published versions.",
+        "description": "Where a route refers to an identity: the published versions that do.",
         "properties": {
-          "draft": {
-            "description": "Whether its draft refers to the identity.",
-            "type": "boolean"
-          },
           "header": {
             "$ref": "#/components/schemas/RouteHeader",
             "description": "The route's fields."
@@ -13237,7 +13069,6 @@
         },
         "required": [
           "header",
-          "draft",
           "versions"
         ],
         "type": "object"
@@ -13246,24 +13077,19 @@
         "additionalProperties": false,
         "description": "A route in the route index.",
         "properties": {
-          "draft_open": {
-            "description": "Whether it has an open draft.",
-            "type": "boolean"
-          },
           "header": {
             "$ref": "#/components/schemas/RouteHeader",
             "description": "The route's fields."
           },
           "latest_version": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VersionNumber"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/VersionNumber",
             "description": "Its latest published version."
+          },
+          "open_proposals": {
+            "description": "How many open proposals it has.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           },
           "revision": {
             "$ref": "#/components/schemas/Revision",
@@ -13273,7 +13099,8 @@
         "required": [
           "header",
           "revision",
-          "draft_open"
+          "latest_version",
+          "open_proposals"
         ],
         "type": "object"
       },
@@ -15004,8 +14831,6 @@
           "target_exists",
           "target_missing",
           "deleted_id",
-          "draft_exists",
-          "no_draft",
           "route_in_use",
           "insertion_invalid",
           "insertion_key_taken",
@@ -15045,7 +14870,7 @@
         "type": "string"
       },
       "Write": {
-        "description": "One change to the stored records: a record's after-state, a removal, or a whole-graph\ncopy (publishing copies a draft into a version; a removal of a whole graph clears it).",
+        "description": "One change to the stored records: a record's after-state, a removal, or a whole-graph\ncopy (a route patch that changes structure copies the latest version into the next; a removal\nof a whole graph clears it).",
         "oneOf": [
           {
             "additionalProperties": false,
@@ -21301,12 +21126,12 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "A route with its draft."
+        "summary": "A route with its published versions."
       }
     },
-    "/api/routes/{id}/draft/assistant": {
+    "/api/routes/{id}/assistant": {
       "get": {
-        "operationId": "conversationAboutRouteDraft",
+        "operationId": "conversationAboutRoute",
         "parameters": [
           {
             "description": "The route.",
@@ -21400,10 +21225,10 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "The caller's conversation with the assistant about a route's draft, as kept, when the capabilities offer the assistant."
+        "summary": "The caller's conversation with the assistant about a route, as kept, when the capabilities offer the assistant."
       },
       "post": {
-        "operationId": "converseAboutRouteDraft",
+        "operationId": "converseAboutRoute",
         "parameters": [
           {
             "description": "The route.",
@@ -21527,7 +21352,7 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "One assistant turn about a route's draft, when the capabilities offer the assistant: what it drafts arrives as proposals on the draft."
+        "summary": "One assistant turn about a route, when the capabilities offer the assistant: what it drafts arrives as proposals on the route."
       }
     },
     "/api/routes/{id}/export": {
@@ -21544,7 +21369,7 @@
             }
           },
           {
-            "description": "The published version to export; the draft when none.",
+            "description": "The published version to export; the latest when none.",
             "explode": true,
             "in": "query",
             "name": "version",
@@ -21632,7 +21457,7 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "A published version, or the draft, as a route file: every key kept, in one sorted order, naming the version it extends."
+        "summary": "A published version (the latest by default) as a route file: every key kept, in one sorted order."
       }
     },
     "/api/routes/{id}/import": {
@@ -21664,7 +21489,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PatchAnswer"
+                  "$ref": "#/components/schemas/ProposalAnswer"
                 }
               }
             },
@@ -21776,7 +21601,7 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "Imports a route file as a new route or a new draft extending a published version, matched by key or path; one route patch."
+        "summary": "Imports a route file as a proposal: a new route, or the next version of an existing one, matched to the latest version by key or path."
       }
     },
     "/api/routes/{id}/patches": {
@@ -21927,7 +21752,7 @@
             "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
           }
         },
-        "summary": "Applies a route patch, its draft included."
+        "summary": "Applies a route patch; one that changes its structure publishes the next version."
       }
     },
     "/api/routes/{id}/proposals": {

@@ -78,23 +78,32 @@ export async function openRouteMenu(page: Page): Promise<void> {
   }
 }
 
-/** Imports `file` as a new draft of its route from the header's `⋯`; the menu stays open until the import has landed. */
-export async function importIntoDraft(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+/** Imports `file` from the header's `⋯` and waits for the proposal it makes to open for review. */
+export async function importFile(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   await openRouteMenu(page);
-  await page.getByTestId("route-menu-menu").getByLabel("Import a file into the draft").setInputFiles(file);
+  await page.getByTestId("route-menu-menu").getByLabel("Import a file...").setInputFiles(file);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing");
 }
 
-/** Publishes the open draft from the header and waits for the page to show the version it made and settle. */
-export async function publishDraft(page: Page): Promise<void> {
-  await page.getByTestId("publish-draft").click();
+/** Presses Edit in the header and waits for edit mode's band. */
+export async function startEditing(page: Page): Promise<void> {
+  await page.getByTestId("edit-route").click();
+  await expect(page.getByTestId("authoring-bar")).toBeVisible();
+}
+
+/** Applies the proposal under review from the band (which publishes the next version) and waits for the page to show the version it made and settle. */
+export async function publishProposal(page: Page): Promise<void> {
+  await expect(page.getByTestId("apply-proposal")).not.toHaveAttribute("aria-disabled", "true");
+  await page.getByTestId("apply-proposal").click();
+  await expect(page.getByTestId("layer-band")).toHaveCount(0);
   await expect(versionSelect(page)).toContainText(/^Version \d+/);
   await settled(page);
 }
 
-/** Picks `item` (`draft` or a version number) in the version selector. */
-export async function pickVersion(page: Page, item: "draft" | number): Promise<void> {
+/** Picks version `number` in the version selector. */
+export async function pickVersion(page: Page, number: number): Promise<void> {
   await versionSelect(page).click();
-  await page.getByTestId(`version-${String(item)}`).click();
+  await page.getByTestId(`version-${String(number)}`).click();
 }
 
 /** The text of the file a click saves. */

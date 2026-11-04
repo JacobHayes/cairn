@@ -180,7 +180,6 @@ mod open {
         ("Graph", &["graphs"]),
         ("Route", &["routes"]),
         ("Route version", &["route_versions"]),
-        ("Route draft", &["route_drafts"]),
         ("Journey", &["journeys"]),
         (
             "Lineage",

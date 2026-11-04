@@ -30,7 +30,7 @@ The glossary: one meaning per term, used in code and docs.
 | Term | Meaning |
 |---|---|
 | **Deployment** | One installation and one trust boundary: users, identities, routes, journeys. |
-| **Route** | A named template graph: immutable numbered **versions** and at most one **draft**; no state. It starts a journey or is inserted into a journey. |
+| **Route** | A named template: a header and immutable numbered **versions**; no state. It starts a journey or is inserted into a journey. |
 | **Insertion** | Copying a route version into a journey with fresh keys. Avoid: template, snippet, module, sub-route. |
 | **Journey** | A live graph with state: answers, node states, participations, pins, snoozes, notes, links, owners, history. Status `active`, `completed`, or `archived`. |
 | **Journey owner** | An identity responsible for a journey. Not a participation; never saved into a route. |
@@ -58,7 +58,7 @@ The glossary: one meaning per term, used in code and docs.
 | **Placeholder** | Work each journey must break down or mark `atomic`. |
 | **Structural change** | A change to what the graph is (nodes, edges, roles, kinds, conditions, date rules, resources). Everything else a journey holds is state. |
 | **Patch** | Ordered mutations applied atomically against a base revision; the only write. |
-| **Revision** | A monotonic number per domain (a journey, a route with its draft, the deployment) and per proposal. |
+| **Revision** | A monotonic number per domain (a journey, a route, the deployment) and per proposal. |
 | **Proposal** | A patch drafted for review, not applied. |
 | **Consequences** | What a patch newly caused in derived state. |
 | **Event** | An append-only record of one mutation. |
@@ -106,15 +106,15 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **A8** Date rules give a node a latest finish (`due_by`) or an earliest start (`not_before`), offset in days from their sources. The own `not_before` of a deliverable, action, or decision holds it scheduled while ahead; acting earlier is a plain move, never guarded and never a shortfall. A container's rule holds only its own work.
 - **A9** Dates, estimates, and offsets are whole calendar days in the deployment's time zone; an estimate is the node's own work, not its children's. A pin, a date answer, or a snooze may carry a time of day; a time acts only on the node that holds it, and everything derived from it stays in days. Each person sees and enters a time in their own time zone; a day is the same calendar day for everyone.
 - **A10** Nodes carry resources: tips, typed links, and message drafts whose placeholders render from the journey. Anything unfilled shows a visible marker; rendering never fails.
-- **A11** A route has immutable numbered versions and at most one draft, which extends the latest version and is what patches target. Publishing makes the next version. Opening a second draft is refused, offering to discard the first. Route edits never reach a journey.
-- **A12** Routes are authored in conversation, on the canvas, or by file import, all as patches against the draft.
+- **A11** A route has immutable numbered versions. A patch that changes a route's structure publishes it as the next version, and creating a route publishes version 1. People and agents draft such a change as a proposal; applying it publishes. Route edits never reach a journey.
+- **A12** Routes are authored in conversation, on the canvas, or by file import, all as proposals that publish the next version when applied.
 - **A13** Routes import and export one canonical file, round-trip safe.
 - **A14** Graphs are stored as structured, queryable records with constraints; the file only serializes them.
 - **A15** A patch that would break an invariant is rejected with every violation by path.
 - **A16** Completion is gated only by evidence a node asks for (an artifact, a note, a ticked checklist, a breakdown) and by its own children.
-- **A17** A patch targets one domain (a journey, a route with its draft, or the deployment), or a proposal in it, names its base revision, and commits all its mutations and events or none. Transitions are checked at each mutation's position; invariants and guards once, on the result, so a bulk change is accepted in any order. Creating a journey or route is its first patch. Creating an identity may ride in a patch to any domain, so one write can create a person and reference them; otherwise only hard deletion spans domains.
+- **A17** A patch targets one domain (a journey, a route, or the deployment), or a proposal in it, names its base revision, and commits all its mutations and events or none. Transitions are checked at each mutation's position; invariants and guards once, on the result, so a bulk change is accepted in any order. Creating a journey or route is its first patch. Creating an identity may ride in a patch to any domain, so one write can create a person and reference them; otherwise only hard deletion spans domains.
 - **A18** Removing a node removes its subtree and incident edges; any other reference to it must be rewritten or removed in the same patch. A removal names everything it removes and is refused if that set has grown, so a stale removal never widens.
-- **A19** A draft can be discarded, a route retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused. Deleting a journey deletes the identities kept to it.
+- **A19** A route can be retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused. Deleting a journey deletes the identities kept to it.
 
 ### B. Starting and shaping a journey
 
@@ -125,11 +125,11 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **B5** Participations, pins, and weights are ordinary journey state. Force include and keep are overrides with a reason. All survive role and answer changes.
 - **B6** Snooze an actionable node or a container until a date or until another node completes. A container's snooze holds its subtree. Holding is derived on read, so a node snooze holds again if its target reopens. Any transition on the snoozed node clears its snooze. Snoozed nodes still block and count for gravity, but leave what's next.
 - **B7** A journey's lineage is shown and changes nothing: a newer route version leaves the journey as it is.
-- **B8** Save as route: a journey's structure (no state, answers, notes, or owners) becomes a new route draft or a new draft of an existing route, keys kept. Review maps each named identity to a role or drops it, and can exclude nodes.
+- **B8** Save as route: a journey's structure (no state, answers, notes, or owners) becomes a proposal that creates a route or publishes a new version of an existing one, keys kept. Review maps each named identity to a role or drops it, and can exclude nodes.
 - **B10** Breakdown: deliverables and actions gain children by hand or by proposal, including one child per role member. A placeholder needs breakdown until it has children or is marked `atomic`.
 - **B11** Completing a journey is the user's call; Cairn suggests it when a journey with nodes has nothing in scope left, or its `final` milestone is done. A completed journey stays editable and can reopen. An archived one accepts only a status move.
 - **B13** Insert a route version into a journey, under a container or at the top. Its roles and kinds map onto the graph's or are added; nodes can be left out. Each inserted root keeps a lineage. The copies start in initial states.
-- **B15** Save a selection as a route: the selected subtrees become a new route draft with the review of save as route. Nothing outside is carried, and every reference cut at the boundary is listed.
+- **B15** Save a selection as a route: the selected subtrees become a proposal for a new route with the review of save as route. Nothing outside is carried, and every reference cut at the boundary is listed.
 
 ### C. Graph, navigation, and views
 
@@ -151,7 +151,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **C14** Proposal review: a proposal is a layer over its destination's own views, changes marked in place, with an editable list of its items. Validation runs on the final result at apply. While the layer is on, the page takes no live write. Apply is enabled once nothing holds it and is sent at the proposal revision shown. Applying or discarding takes the person to the result: the destination as it now is, or for a new journey its decision walkthrough. A proposal that is over keeps its address, which shows the destination as it now is and says who applied or discarded the proposal and when.
 - **C15** Layout is automatic and deterministic; small edits move few nodes.
 - **C16** Every journey, node, edge, and proposal has one address, with the view in the query. Agent answers about a journey, route, node or proposal carry that address. Home lists the viewer's work that can move now and the proposals waiting on them. A journey's front page is its summary.
-- **C17** A route page shows the draft if open, else the latest version, with any version selectable; the draft is editable there and versions are read-only.
+- **C17** A route page shows its latest version, with any version selectable, all read only. Edit opens the latest version in edit mode as a journey's Edit does; the first change creates the editor's own proposal, and publishing it makes the next version.
 - **C18** Journey summary: what is left and what is in the way of it, in lists that each open in full.
 - **C19** Insert a route from a journey or a container, reviewed as a proposal. Save a selection as a route from a canvas selection.
 - **C20** A guided tour, offered once on Home and again on request, on a practice journey made for the person and deleted at the end.
@@ -261,6 +261,6 @@ Deferred: recurring items; per-member fan-out; soft edges; a CLI; custom state m
 ## Success criteria
 
 - A participant knows within a minute of opening a journey where they are, what's next and why, what needs deciding, what's theirs, what's blocked, and what's overdue.
-- An author gets a reviewable route draft by describing a process to the assistant in ten minutes.
+- An author gets a reviewable route proposal by describing a process to the assistant in ten minutes.
 - Someone with no route gets from an empty journey to an applied structure and a ranked frontier in ten minutes.
 - An agent over remote MCP starts a journey, answers its decisions, proposes a breakdown, and sees the frontier the UI shows.

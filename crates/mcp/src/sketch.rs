@@ -94,7 +94,7 @@ const READ: &[&str] = &[
 /// finds its ops together.
 pub(crate) const GROUPS: &[(&str, &str)] = &[
     ("create_journey", "The journey"),
-    ("create_route", "Routes and their drafts"),
+    ("create_route", "Routes"),
     ("add_node", "Nodes and edges"),
     ("add_role", "Roles and participation kinds"),
     ("set_participation", "Who does a node"),

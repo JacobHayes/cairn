@@ -5,7 +5,7 @@
 // never lost to the landing, closing it never drops the write, and a rejection that came after
 // the screen was left waits under the form (D1, H5).
 // The other write paths hold their refusals the same way: a screen's write, an authoring edit,
-// and an import that replaces an open draft.
+// and an import that holds no change.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -13,7 +13,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 
 import { expect, test } from "./test.ts";
 
-import { importIntoDraft, openRoute, versionSelect } from "./around.ts";
+import { openRoute, openRouteMenu } from "./around.ts";
 import { addNode, formField, newRoute, nodeForm, routeName, saveForm, structure } from "./authoring.ts";
 import { fresh, goWithin, menuItem, nodeCard, nodePanel, open, openFromCanvas, openJourney, ownJourney, readable, recentSaves, rename, renameOf, save, startRename, syncChip } from "./shell.ts";
 
@@ -236,26 +236,17 @@ async function refusedImport(page: Page) {
   const file = { name: "hiring-loop.yaml", mimeType: "text/yaml", buffer };
   await openRoute(page, "hiring-loop");
   const importing = page.getByTestId("route-menu-menu").getByTestId("import");
-  const choose = () => importIntoDraft(page, file);
-  await choose();
-  await expect(versionSelect(page)).toContainText("Draft");
-  // Another draft is open now: the file is refused, and the option is to replace it.
-  await choose();
-  await expect(importing.locator('[data-testid="violation"][data-code="draft_exists"]')).toBeVisible();
-  await importing.getByRole("button", { name: "Discard the open draft and import" }).click();
-  await expect(importing.getByTestId("refused")).toHaveCount(0);
-  await expect(versionSelect(page)).toContainText("Draft");
-  // Refused again, the file is kept with the refusal.
-  await choose();
+  // The file is the route as it stands: it holds no change, so it is refused, and the file is kept with the refusal.
+  await openRouteMenu(page);
+  await page.getByTestId("route-menu-menu").getByLabel("Import a file...").setInputFiles(file);
   await expect(importing.getByTestId("refused")).toBeVisible();
   await expect(syncChip(page)).toHaveAttribute("aria-label", /^NOT SAVED · 1\./);
-  await importing.getByRole("button", { name: "Discard the open draft and import" }).click();
+  await importing.getByRole("button", { name: "Dismiss" }).click();
   await expect(importing.getByTestId("refused")).toHaveCount(0);
-  await expect(versionSelect(page)).toContainText("Draft");
   await expect(syncChip(page)).not.toHaveAttribute("data-state", "not-saved");
 }
 
-test("a new route refused for an id in use, and an import refused for an open draft, stay under their control and on the chip until discarded", async ({ page }) => {
+test("a new route refused for an id in use, and an import that holds no change, stay under their control and on the chip until discarded", async ({ page }) => {
   await refusedNewRoute(page);
   await refusedImport(page);
 });

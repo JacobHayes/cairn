@@ -1,10 +1,10 @@
-//! Journey and route lifecycle (A11, A17, A19, B1, B11): create, edit, status, drafts, and
-//! publishing.
+//! Journey and route lifecycle (A11, A17, A19, B1, B11): create, edit, status, and starting
+//! the version a route patch publishes.
 
 use cairn_schema::{
-    DraftSource, GraphId, GraphRecord, IdentitySet, JourneyHeader, JourneyId, JourneyStatus,
-    Lineage, Markdown, Mutation, NodeState, PatchTarget, Record, RecordKey, RetiredKey,
-    RouteHeader, RouteId, Title, VersionNumber, ViolationCode, Write,
+    GraphId, GraphRecord, IdentitySet, JourneyHeader, JourneyId, JourneyStatus, Lineage, Markdown,
+    Mutation, NodeState, PatchTarget, Record, RouteHeader, RouteId, Title, VersionNumber,
+    ViolationCode, Write,
 };
 
 use super::Session;
@@ -193,17 +193,11 @@ fn route_header(
     }))
 }
 
-/// A11, A19: editing, retiring, and the draft's lifecycle.
+/// A19: editing and retiring: the route's header, never a version.
 fn route(session: &mut Session<'_>, id: &RouteId, mutation: &Mutation) -> Vec<Write> {
     let Some(route) = session.candidate.routes.get(id).cloned() else {
         unreachable!("the route's existence was admitted")
     };
-    let latest = route.versions.iter().next_back().copied();
-    let draft = GraphId::RouteDraft(id.clone());
-    let clear_draft = [
-        Write::Remove(RecordKey::Graph(draft.clone())),
-        Write::Remove(RecordKey::RouteDraft(id.clone())),
-    ];
     let header = &route.header;
     match mutation {
         Mutation::EditRoute { name, description } => {
@@ -217,215 +211,71 @@ fn route(session: &mut Session<'_>, id: &RouteId, mutation: &Mutation) -> Vec<Wr
                 *retired,
             )]
         }
-        Mutation::OpenDraft { .. } | Mutation::DiscardDraft {} | Mutation::PublishDraft {}
-            if route.draft.is_some()
-                != matches!(
-                    mutation,
-                    Mutation::DiscardDraft {} | Mutation::PublishDraft {}
-                ) =>
-        {
-            let (code, message) = if route.draft.is_some() {
-                (
-                    ViolationCode::DraftExists,
-                    "the route has a draft open; discard it first",
-                )
-            } else {
-                (ViolationCode::NoDraft, "the route has no open draft")
-            };
-            session.reject(code, None, message);
+        Mutation::SaveAsRoute { .. } => {
+            session.reject(
+                ViolationCode::MutationNotForTarget,
+                None,
+                "a save as route is drafted by Cairn into a proposal: write it with a proposal id, never directly",
+            );
             Vec::new()
         }
-        Mutation::OpenDraft { source } => open_draft(session, id, latest, source),
-        Mutation::DiscardDraft {} => clear_draft.to_vec(),
-        Mutation::PublishDraft {} => publish(session, id, &route, latest, clear_draft),
         other => unreachable!("{other:?} is not a route lifecycle mutation"),
     }
 }
 
-/// The version `version` of route `id`, or a violation when it was not loaded.
-fn loaded(
-    session: &mut Session<'_>,
-    id: &RouteId,
-    version: VersionNumber,
-) -> Option<cairn_schema::Graph> {
-    let lineage = Lineage {
-        route: id.clone(),
-        version,
-    };
-    let found = session
-        .candidate
-        .versions
-        .get(&lineage)
-        .map(|found| found.graph.clone());
-    if found.is_none() {
-        session.reject(
-            ViolationCode::TargetMissing,
-            None,
-            format!("version {version} of route {id}, which the draft extends, was not loaded"),
-        );
-    }
-    found
-}
-
-/// Retired-key records in the patch's draft for every key in `retired`.
-fn retired_writes(session: &Session<'_>, retired: &cairn_schema::RetiredKeys) -> Vec<Write> {
-    let nodes = retired.nodes.iter().cloned().map(RetiredKey::Node);
-    let roles = retired.roles.iter().cloned().map(RetiredKey::Role);
-    let kinds = retired.kinds.iter().cloned().map(RetiredKey::Kind);
-    nodes
-        .chain(roles)
-        .chain(kinds)
-        .map(|key| session.put(GraphRecord::RetiredKey(key)))
-        .collect()
-}
-
-/// Invariants (no key is ever reused): publishing retires every key of the version the draft
-/// extends that the draft left out, so a draft that started empty (an import, a saved journey)
-/// keeps the route's history as an edited copy does. None when that version was not loaded.
-fn retire_omitted(
-    session: &mut Session<'_>,
-    id: &RouteId,
-    draft: Option<&cairn_schema::RouteDraft>,
-) -> Option<Vec<Write>> {
-    let Some(draft) = draft else {
-        unreachable!("publishing was admitted only with a draft open")
-    };
-    let Some(version) = draft.extends else {
+/// A11: the first mutation that changes a route's graph starts the next version in the
+/// candidate: its record and a copy of the latest version's graph (an empty graph for a route
+/// that has none yet), which the mutations then edit and the validation stages check once,
+/// the retired keys of the latest version carried. Later mutations find it started. None when
+/// the latest version was not loaded, which is a violation.
+pub(super) fn start_version(session: &mut Session<'_>) -> Option<Vec<Write>> {
+    if session.publishing {
         return Some(Vec::new());
+    }
+    let PatchTarget::Route(id) = session.patch.target.clone() else {
+        unreachable!("a version is started only in a patch to a route")
     };
-    let extended = loaded(session, id, version)?;
-    let graph = &draft.graph;
-    let omitted = cairn_schema::RetiredKeys {
-        nodes: extended
-            .nodes
-            .as_map()
-            .keys()
-            .filter(|key| {
-                graph.nodes.get(key).is_none() && !graph.retired_keys.nodes.contains(*key)
-            })
-            .cloned()
-            .collect(),
-        roles: extended
-            .roles
-            .as_map()
-            .keys()
-            .filter(|key| {
-                graph.roles.get(key).is_none() && !graph.retired_keys.roles.contains(*key)
-            })
-            .cloned()
-            .collect(),
-        kinds: extended
-            .participation_kinds
-            .as_map()
-            .keys()
-            .filter(|key| {
-                graph.participation_kinds.get(key).is_none()
-                    && !graph.retired_keys.kinds.contains(*key)
-            })
-            .cloned()
-            .collect(),
-    };
-    Some(retired_writes(session, &omitted))
-}
-
-/// A11: the draft published as the next version and cleared, with every key of the version
-/// it extends that it left out retired.
-fn publish(
-    session: &mut Session<'_>,
-    id: &RouteId,
-    route: &cairn_schema::Route,
-    latest: Option<VersionNumber>,
-    clear_draft: [Write; 2],
-) -> Vec<Write> {
-    let draft = GraphId::RouteDraft(id.clone());
-    let Some(retired) = retire_omitted(session, id, route.draft.as_ref()) else {
-        return Vec::new();
-    };
-    let version = latest.map_or(VersionNumber::FIRST, VersionNumber::next);
-    assert!(
-        !route.versions.contains(&version),
+    let latest = session
+        .candidate
+        .routes
+        .get(&id)
+        .and_then(|route| route.versions.iter().next_back().copied());
+    let version = session.next_version;
+    assert_eq!(
+        version,
+        latest.map_or(VersionNumber::FIRST, VersionNumber::next),
         "a version number is never reused (A11)"
     );
-    session.published.push(Lineage {
+    let mut writes = vec![Write::Put(Record::RouteVersion {
         route: id.clone(),
         version,
-    });
-    let published = GraphId::RouteVersion {
-        route: id.clone(),
-        version,
-    };
-    let mut writes = retired;
-    writes.extend([
-        Write::Put(Record::RouteVersion {
-            route: id.clone(),
-            version,
-            published_at: session.inputs.at,
-        }),
-        Write::CopyGraph {
-            from: draft,
-            to: published,
-        },
-    ]);
-    writes.extend(clear_draft);
-    writes
-}
-
-/// A11: a draft extends the latest published version; editing starts from a copy of it,
-/// while an import or a saved journey starts empty and its content follows as mutations.
-fn open_draft(
-    session: &mut Session<'_>,
-    id: &RouteId,
-    latest: Option<VersionNumber>,
-    source: &DraftSource,
-) -> Vec<Write> {
-    assert!(
-        session
-            .candidate
-            .routes
-            .get(id)
-            .is_some_and(|route| route.draft.is_none()),
-        "a draft is opened only when none is open (A11)"
-    );
-    let mut writes = vec![Write::Put(Record::RouteDraft {
-        route: id.clone(),
-        extends: latest,
+        published_at: session.inputs.at,
     })];
-    if let (DraftSource::Import | DraftSource::SaveAsRoute { .. }, Some(version)) = (source, latest)
-    {
-        // An empty draft carries the keys its route retired, so none comes back (Invariants).
-        let Some(extended) = loaded(session, id, version) else {
-            return Vec::new();
-        };
-        writes.extend(retired_writes(session, &extended.retired_keys));
-    }
-    let copy = match (source, latest) {
-        (DraftSource::Edit, Some(version)) => Some(Lineage {
+    if let Some(latest) = latest {
+        let lineage = Lineage {
             route: id.clone(),
-            version,
-        }),
-        (DraftSource::Edit, None) | (DraftSource::Import | DraftSource::SaveAsRoute { .. }, _) => {
-            None
-        }
-    };
-    if let Some(lineage) = copy {
+            version: latest,
+        };
         if !session.candidate.versions.contains_key(&lineage) {
             session.reject(
                 ViolationCode::TargetMissing,
                 None,
-                format!(
-                    "version {} of route {id} was not loaded to copy into the draft",
-                    lineage.version
-                ),
+                format!("version {latest} of route {id}, which the change extends, was not loaded"),
             );
-            return Vec::new();
+            return None;
         }
         writes.push(Write::CopyGraph {
             from: GraphId::RouteVersion {
-                route: lineage.route,
-                version: lineage.version,
+                route: id.clone(),
+                version: latest,
             },
-            to: GraphId::RouteDraft(id.clone()),
+            to: GraphId::RouteVersion {
+                route: id.clone(),
+                version,
+            },
         });
     }
-    writes
+    session.publishing = true;
+    session.published.push(Lineage { route: id, version });
+    Some(writes)
 }

@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 pub use cairn_assistant::{ConversationAuthor, ConversationEntry, TurnReply};
 
-/// `POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/draft/assistant`: one message of
-/// the caller's conversation about that journey or draft.
+/// `POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/assistant`: one message of
+/// the caller's conversation about that journey or route.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AssistantRequest {
@@ -18,8 +18,8 @@ pub struct AssistantRequest {
 }
 
 // PRD: I5.
-/// `GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/draft/assistant`: the caller's
-/// conversation about that journey or draft (one per target per user), as kept: its
+/// `GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/assistant`: the caller's
+/// conversation about that journey or route (one per target per user), as kept: its
 /// newest messages, oldest first. A conversation not started yet has none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -6,6 +6,14 @@
   padding: var(--space-3) var(--space-4);
 }
 
+/* A phone gives the graph what the bands leave, so the band packs tighter: the canvas below it must keep room for its own controls. */
+@media (max-width: 719px) {
+  .author-bar {
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+  }
+}
+
 .author-group {
   border: 1px solid var(--color-border);
   padding: var(--space-3);
@@ -106,4 +114,9 @@
 /* The new item's button sits under its field at the button's own width. */
 .items-add > button {
   align-self: start;
+}
+
+/* The tools sit at the row's end whether or not they wrap under the line, so the popovers that open from them (aligned to their end) stay in the page. */
+.author-actions {
+  margin-inline-start: auto;
 }

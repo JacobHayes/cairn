@@ -1,6 +1,6 @@
 //! Every graph the patch wrote holds the graph invariants (PRD Invariants: graph and
-//! journey), its plan layer's included (F5): the patch's journey, its route's draft, and any
-//! version it published.
+//! journey), its plan layer's included (F5): the patch's journey, and any route version it
+//! published.
 
 use cairn_schema::{GraphId, Lineage, PatchTarget};
 
@@ -17,14 +17,7 @@ pub(super) fn written(check: &Check<'_, '_>) -> Vec<GraphId> {
         PatchTarget::Journey(id) if candidate.journeys.contains_key(id) => {
             graphs.push(GraphId::Journey(id.clone()));
         }
-        PatchTarget::Route(id) => {
-            if candidate
-                .routes
-                .get(id)
-                .is_some_and(|route| route.draft.is_some())
-            {
-                graphs.push(GraphId::RouteDraft(id.clone()));
-            }
+        PatchTarget::Route(_) => {
             graphs.extend(session.published.iter().map(|Lineage { route, version }| {
                 GraphId::RouteVersion {
                     route: route.clone(),

@@ -46,11 +46,11 @@ pub enum WebAddress {
     Journey(JourneyId),
     /// A node of a journey.
     JourneyNode(JourneyId, NodeKey),
-    /// A route: its draft, or the published `version` when one is named.
+    /// A route: its latest version, or the published `version` when one is named.
     Route {
         /// The route.
         route: RouteId,
-        /// The published version shown instead of the draft.
+        /// The published version shown instead of the latest.
         version: Option<VersionNumber>,
     },
     /// A proposal, under its destination.

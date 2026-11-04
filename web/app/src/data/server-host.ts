@@ -15,6 +15,7 @@ import {
   type CairnClient,
   type Patch,
   type PatchExtras,
+  type PatchSubmitted,
 } from "@cairn/client";
 import { serverAssistant } from "./assistant.ts";
 import { serverFeedback } from "./feedback.ts";
@@ -66,8 +67,8 @@ export function indexParams(query: JourneyIndexQuery = {}) {
   };
 }
 
-/** A13: `POST /api/routes/{id}/import`, answered as a patch is: answered, rejected, or failed. */
-async function importOver(client: CairnClient, request: RouteImport): Promise<Answered<HttpFailure>> {
+/** A13: `POST /api/routes/{id}/import`, answered as a proposal write is: answered, rejected, or failed. */
+async function importOver(client: CairnClient, request: RouteImport): Promise<Answered<HttpFailure, PatchSubmitted>> {
   let reply;
   try {
     reply = await client.POST("/api/routes/{id}/import", { params: { path: { id: request.file.route } }, body: request });
@@ -152,7 +153,7 @@ export function serverHost(origin: string, build: string | undefined): Host {
     routes: (after) => answered("the route index", () => client.GET("/api/routes", { params: { query: after === undefined ? {} : { after } } })),
     routeDetail: (route) => answered(route, () => client.GET("/api/routes/{id}/versions", { params: { path: { id: route } } })),
     exportRoute: (route, version) =>
-      answered(version === undefined ? `${route}'s draft` : `${route} version ${String(version)}`, () =>
+      answered(version === undefined ? `${route}'s latest version` : `${route} version ${String(version)}`, () =>
         client.GET("/api/routes/{id}/export", { params: { path: { id: route }, query: version === undefined ? {} : { version } } }),
       ),
     importRoute: (request) => importOver(client, request),

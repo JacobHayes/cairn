@@ -19,6 +19,8 @@ const authored: Authored = {
   deployment: { revision: 1 },
   today: "2026-10-16",
   route: undefined,
+  versions: [],
+  proposal: undefined,
 };
 const rename = (title: string) => [{ op: "set_node_field" as const, node: "n_a", value: { title } }];
 

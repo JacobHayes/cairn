@@ -148,7 +148,7 @@ describe("opening and closing a node keeps the view", () => {
     expect(nodeAddress(at, search, key)).toBe(expected);
   });
 
-  it("opens and closes a node of a route's draft or version, keeping its view", () => {
+  it("opens and closes a node of a route's latest version or an older one, keeping its view", () => {
     expect(nodeAddress(page("route", { route: "r" }), "?view=list&depth=stages", "n_x")).toBe("/routes/r/nodes/n_x?view=list&depth=stages");
     expect(nodeAddress(page("routeNode", { route: "r", key: "n_x" }), "?view=timeline&q=a", undefined)).toBe("/routes/r?view=timeline&q=a");
     expect(nodeAddress(page("route", { route: "r" }), "?version=2&view=list", "n_x")).toBe("/routes/r/nodes/n_x?version=2&view=list");
@@ -162,7 +162,7 @@ describe("opening and closing a node keeps the view", () => {
 
   it.each([
     ["a journey's opens it on the journey", page("journeyProposals", J), "n_x", "/journeys/j_a/nodes/n_x"],
-    ["a route's opens it in the route's draft", page("routeProposals", { route: "r" }), "n_x", "/routes/r/nodes/n_x"],
+    ["a route's opens it in the route's latest version", page("routeProposals", { route: "r" }), "n_x", "/routes/r/nodes/n_x"],
     ["a journey's has none to close", page("journeyProposals", J), undefined, "/journeys/j_a/proposals"],
     ["a route's has none to close", page("routeProposals", { route: "r" }), undefined, "/routes/r/proposals"],
     ["the deployment's has no nodes", page("deploymentProposals"), "n_x", "/identities/proposals"],
@@ -177,7 +177,7 @@ describe("opening a drawn line", () => {
     ["from the bare journey", page("journey", J), "?view=summary", "/journeys/j_a/edges/n_x~n_y"],
     ["from another line", page("journeyEdge", { ...J, edge: "n_a~n_b" }), "?lens=rank", "/journeys/j_a/edges/n_x~n_y?lens=rank"],
     ["from a route's List, keeping the version", page("routeNode", { route: "r", key: "n_a" }), "?version=2&view=list&depth=stages", "/routes/r/edges/n_x~n_y?version=2&depth=stages"],
-    ["from a route's draft", page("route", { route: "r" }), "?q=a", "/routes/r/edges/n_x~n_y?q=a"],
+    ["from a route's latest version", page("route", { route: "r" }), "?q=a", "/routes/r/edges/n_x~n_y?q=a"],
     ["under a journey's proposal, keeping the layer", page("journeyProposalNode", { ...J, proposal: "p_1", key: "n_a" }), "?depth=stages", "/journeys/j_a/proposals/p_1/edges/n_x~n_y?depth=stages"],
     ["under a route's proposal, keeping the layer", page("routeProposal", { route: "r", proposal: "p_1" }), "", "/routes/r/proposals/p_1/edges/n_x~n_y"],
   ])("writes the line's address %s", (_, at, search, expected) => {

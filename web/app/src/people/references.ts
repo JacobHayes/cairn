@@ -1,5 +1,5 @@
 // E6: what refers to the identities selected on the Identities page, and what that lets the
-// page offer. The references read (every journey, route draft and route version that names an
+// page offer. The references read (every journey and route version that names an
 // identity, directly or through a merged key) is the host's, and it is the only authority for a
 // delete: a read still going, one that failed, one that fell behind the deployment and one that
 // lists anything each leave Delete off. A merge needs no empty read: it names what it finds.
@@ -75,9 +75,9 @@ export function identityActions(members: readonly string[], reading: Reading): A
   return { merge, delete: referenced.length === 0 ? { kind: "allowed" } : { kind: "referenced", identities: referenced } };
 }
 
-/** A route a reference names, in a few words: what it is and which of its draft and versions name the identity. */
+/** A route a reference names, in a few words: what it is and which of its versions name the identity. */
 export function routeFact(route: IdentityReferences["routes"][number]): string {
   const what = "Route";
-  const where = [...(route.draft ? ["draft"] : []), ...(route.versions.length === 0 ? [] : [`${route.versions.length === 1 ? "version" : "versions"} ${route.versions.join(", ")}`])];
+  const where = route.versions.length === 0 ? [] : [`${route.versions.length === 1 ? "version" : "versions"} ${route.versions.join(", ")}`];
   return where.length === 0 ? what : `${what}, in its ${where.join(" and ")}`;
 }

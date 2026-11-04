@@ -1,4 +1,4 @@
-// A1, A2: the fields that make a new node wherever one is added (the palette on a route draft or a
+// A1, A2: the fields that make a new node wherever one is added (the palette on a route or a
 // journey, and a proposal's additions): its kind, its title (read by the engine as the title
 // it will be, and held to the graph's node limit), and the container it goes in.
 import { useId } from "react";

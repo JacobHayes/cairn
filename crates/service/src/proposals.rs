@@ -58,6 +58,8 @@ pub enum ProposalWritten {
     AlreadySaved {
         /// The original receipt.
         receipt: PatchReceipt,
+        /// The proposal the write was to.
+        proposal: ProposalId,
     },
     /// I6: a create naming a proposal id its caller already created for this destination,
     /// as an agent that lost the response resubmits: the proposal as it stands, not a second
@@ -96,6 +98,19 @@ pub struct StaleBase {
     pub conflict: RevisionConflict,
     /// What the intervening events touched (H5).
     pub intervening: TouchedSet,
+}
+
+impl ProposalWritten {
+    /// The proposal the write was to.
+    #[must_use]
+    pub fn proposal_id(&self) -> &ProposalId {
+        match self {
+            ProposalWritten::Saved { proposal, .. } | ProposalWritten::Existing { proposal } => {
+                &proposal.id
+            }
+            ProposalWritten::AlreadySaved { proposal, .. } => proposal,
+        }
+    }
 }
 
 impl Service {
@@ -484,7 +499,10 @@ impl Service {
                 }));
             }
             patina_dst::reachable!("service-proposal-draft-answered-from-receipt");
-            return Ok(Some(ProposalWritten::AlreadySaved { receipt }));
+            return Ok(Some(ProposalWritten::AlreadySaved {
+                receipt,
+                proposal: id.clone(),
+            }));
         }
         if edited_from.is_none()
             && let Some(held) = self.store.proposal(id).await?
@@ -505,6 +523,10 @@ impl Service {
             patina_dst::reachable!("service-proposal-patch-answered-from-receipt");
             answer.map(|written| ProposalWritten::AlreadySaved {
                 receipt: written.receipt().clone(),
+                proposal: match &patch.target {
+                    PatchTarget::Proposal { id, .. } => id.clone(),
+                    other => unreachable!("a proposal write targets a proposal: {other:?}"),
+                },
             })
         }))
     }
@@ -526,7 +548,10 @@ impl Service {
                 })?;
                 Ok(ProposalWritten::Saved { receipt, proposal })
             }
-            Written::AlreadyApplied { receipt } => Ok(ProposalWritten::AlreadySaved { receipt }),
+            Written::AlreadyApplied { receipt } => Ok(ProposalWritten::AlreadySaved {
+                receipt,
+                proposal: id.clone(),
+            }),
         }
     }
 
@@ -554,7 +579,7 @@ fn merged(
     inputs: &ApplyInputs,
     settings: &crate::DeploymentSettings,
 ) -> BTreeMap<JourneyId, Consequences> {
-    let Ok(mutations) = Mutations::new(resolve_partial(draft).mutations) else {
+    let Ok(mutations) = Mutations::new(resolve_partial(draft, None).mutations) else {
         return BTreeMap::new();
     };
     let patch = Patch {

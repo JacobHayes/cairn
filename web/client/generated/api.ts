@@ -765,7 +765,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A route with its draft. */
+        /** A route with its published versions. */
         get: operations["getRoute"];
         put?: never;
         post?: never;
@@ -775,18 +775,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/routes/{id}/draft/assistant": {
+    "/api/routes/{id}/assistant": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The caller's conversation with the assistant about a route's draft, as kept, when the capabilities offer the assistant. */
-        get: operations["conversationAboutRouteDraft"];
+        /** The caller's conversation with the assistant about a route, as kept, when the capabilities offer the assistant. */
+        get: operations["conversationAboutRoute"];
         put?: never;
-        /** One assistant turn about a route's draft, when the capabilities offer the assistant: what it drafts arrives as proposals on the draft. */
-        post: operations["converseAboutRouteDraft"];
+        /** One assistant turn about a route, when the capabilities offer the assistant: what it drafts arrives as proposals on the route. */
+        post: operations["converseAboutRoute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -800,7 +800,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A published version, or the draft, as a route file: every key kept, in one sorted order, naming the version it extends. */
+        /** A published version (the latest by default) as a route file: every key kept, in one sorted order. */
         get: operations["exportRoute"];
         put?: never;
         post?: never;
@@ -819,7 +819,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Imports a route file as a new route or a new draft extending a published version, matched by key or path; one route patch. */
+        /** Imports a route file as a proposal: a new route, or the next version of an existing one, matched to the latest version by key or path. */
         post: operations["importRoute"];
         delete?: never;
         options?: never;
@@ -836,7 +836,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Applies a route patch, its draft included. */
+        /** Applies a route patch; one that changes its structure publishes the next version. */
         post: operations["patchRoute"];
         delete?: never;
         options?: never;
@@ -1230,8 +1230,8 @@ export interface components {
             identity_list: components["schemas"]["IdentityKey"][];
         };
         /**
-         * @description `POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/draft/assistant`: one message of
-         *     the caller's conversation about that journey or draft.
+         * @description `POST /api/journeys/{id}/assistant` and `POST /api/routes/{id}/assistant`: one message of
+         *     the caller's conversation about that journey or route.
          */
         AssistantRequest: {
             /** @description What the user says. */
@@ -1577,8 +1577,8 @@ export interface components {
             score: components["schemas"]["Score"];
         };
         /**
-         * @description `GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/draft/assistant`: the caller's
-         *     conversation about that journey or draft (one per target per user), as kept: its
+         * @description `GET /api/journeys/{id}/assistant` and `GET /api/routes/{id}/assistant`: the caller's
+         *     conversation about that journey or route (one per target per user), as kept: its
          *     newest messages, oldest first. A conversation not started yet has none.
          */
         Conversation: {
@@ -1932,13 +1932,6 @@ export interface components {
         };
         /** @description A domain: `deployment`, `journey:<id>`, or `route:<id>`. */
         DomainName: string;
-        /** @description Where a route draft comes from. */
-        DraftSource: "edit" | "import" | {
-            save_as_route: {
-                /** @description The journey saved. */
-                journey: components["schemas"]["JourneyId"];
-            };
-        };
         /** @description A derived due date and the chain that produced it. */
         DueBound: {
             /** @description The chain from a pin, actual, or today that produced it. */
@@ -2076,9 +2069,8 @@ export interface components {
         /**
          * @description An event's type. Most mutations have one type; a few take theirs from
          *     their content ([`Mutation::event_type`]).
-         * @enum {string}
          */
-        EventType: "journey_created" | "journey_edited" | "journey_status_changed" | "journey_deleted" | "route_created" | "route_edited" | "route_retired" | "route_unretired" | "draft_opened" | "route_version_imported" | "saved_as_route" | "draft_discarded" | "route_published" | "route_deleted" | "node_added" | "node_changed" | "weight_changed" | "node_removed" | "edge_changed" | "role_changed" | "participation_kind_changed" | "default_owner_changed" | "participation_changed" | "resource_changed" | "route_inserted" | "node_transitioned" | "answer_set" | "recorded_date_changed" | "role_fill_changed" | "date_pinned" | "date_shifted" | "date_unpinned" | "snooze_set" | "unsnoozed" | "override_applied" | "override_removed" | "atomic_changed" | "item_ticked" | "item_unticked" | "annotation_added" | "annotation_edited" | "annotation_removed" | "identity_created" | "identity_edited" | "identities_merged" | "identity_deleted" | "proposal_created" | "proposal_edited" | "proposal_applied" | "proposal_discarded";
+        EventType: ("journey_created" | "journey_edited" | "journey_status_changed" | "journey_deleted" | "route_created" | "route_edited" | "route_retired" | "route_unretired" | "saved_as_route" | "route_deleted" | "node_added" | "node_changed" | "weight_changed" | "node_removed" | "edge_changed" | "role_changed" | "participation_kind_changed" | "default_owner_changed" | "participation_changed" | "resource_changed" | "route_inserted" | "node_transitioned" | "answer_set" | "recorded_date_changed" | "role_fill_changed" | "date_pinned" | "date_shifted" | "date_unpinned" | "snooze_set" | "unsnoozed" | "override_applied" | "override_removed" | "atomic_changed" | "item_ticked" | "item_unticked" | "annotation_added" | "annotation_edited" | "annotation_removed" | "identity_created" | "identity_edited" | "identities_merged" | "identity_deleted" | "proposal_created" | "proposal_edited" | "proposal_applied" | "proposal_discarded") | "draft_opened" | "route_version_imported" | "draft_discarded" | "route_published";
         /**
          * @description A list of explanation entries with its total: complete inside
          *     the engine and the browser; a server response keeps the largest entries up to
@@ -2286,14 +2278,12 @@ export interface components {
             retired_keys?: components["schemas"]["RetiredKeys"];
             /** @description The roles. */
             roles?: components["schemas"]["RoleResolved"][];
-            /** @description Journey state; empty for a route version or draft. */
+            /** @description Journey state; empty for a route version. */
             state?: components["schemas"]["JourneyState"];
         };
         /** @description Which graph a stored record belongs to. */
         GraphId: {
             journey: components["schemas"]["JourneyId"];
-        } | {
-            route_draft: components["schemas"]["RouteId"];
         } | {
             route_version: {
                 /** @description The route. */
@@ -2548,7 +2538,7 @@ export interface components {
         IdentityKey: string;
         /**
          * @description Everything that refers to an identity, directly or through an alias: every journey,
-         *     whatever its status, and every route whose draft or published versions do. Authoritative:
+         *     whatever its status, and every route whose published versions do. Authoritative:
          *     an identity with neither can be deleted.
          */
         IdentityReferences: {
@@ -3054,16 +3044,10 @@ export interface components {
             /** @description Retired or not. */
             retired: boolean;
         } | {
+            /** @description The journey whose structure is saved. */
+            journey: components["schemas"]["JourneyId"];
             /** @constant */
-            op: "open_draft";
-            /** @description Where it comes from. */
-            source: components["schemas"]["DraftSource"];
-        } | {
-            /** @constant */
-            op: "discard_draft";
-        } | {
-            /** @constant */
-            op: "publish_draft";
+            op: "save_as_route";
         } | {
             /** @description The node, with its key. */
             node: components["schemas"]["Node"];
@@ -3088,7 +3072,7 @@ export interface components {
              * @description Exactly what the removal takes with it. In a journey, get it from `get_node` with
              *     `removal` true and clear its `outside_references` in the same patch
              *     (`set_node_field` on the holder's field, `edit_resource`, or `unsnooze`). In a
-             *     route draft, assemble it from `get_route`.
+             *     route, assemble it from `get_route`.
              */
             removal: components["schemas"]["Removal"];
         } | {
@@ -3973,15 +3957,6 @@ export interface components {
             fact: "restores_route";
         } | {
             /** @constant */
-            fact: "opens_draft";
-        } | {
-            /** @constant */
-            fact: "discards_draft";
-        } | {
-            /** @constant */
-            fact: "publishes_draft";
-        } | {
-            /** @constant */
             fact: "inserts_route";
         };
         /**
@@ -4428,6 +4403,8 @@ export interface components {
         } | {
             /** @constant */
             outcome: "already_saved";
+            /** @description The proposal the write was to. */
+            proposal: components["schemas"]["ProposalId"];
             /** @description The original receipt. */
             receipt: components["schemas"]["PatchReceipt"];
         } | {
@@ -4720,13 +4697,6 @@ export interface components {
         } | {
             route_header: components["schemas"]["RouteHeader"];
         } | {
-            route_draft: {
-                /** @description The version it extends. */
-                extends?: components["schemas"]["VersionNumber"] | null;
-                /** @description The route. */
-                route: components["schemas"]["RouteId"];
-            };
-        } | {
             route_version: {
                 /**
                  * Format: date-time
@@ -4776,8 +4746,6 @@ export interface components {
             journey_header: components["schemas"]["JourneyId"];
         } | {
             route_header: components["schemas"]["RouteId"];
-        } | {
-            route_draft: components["schemas"]["RouteId"];
         } | {
             route_version: {
                 /** @description The route. */
@@ -4980,6 +4948,16 @@ export interface components {
             /** @description The node. */
             node: components["schemas"]["NodeKey"];
         } | {
+            /**
+             * @description Edited since it was saved: it holds what it holds, and a refresh keeps that instead
+             *     of drafting the save again.
+             */
+            edited?: boolean;
+            /** @constant */
+            item: "saved_from";
+            /** @description The journey. */
+            journey: components["schemas"]["JourneyId"];
+        } | {
             /** @constant */
             item: "cascade";
             /** @description The removal. */
@@ -5069,15 +5047,13 @@ export interface components {
             subtree_gravity?: components["schemas"]["Score"] | null;
         };
         /**
-         * @description A route domain: its fields, revision, published version numbers, and draft. Versions
-         *     themselves are separate graphs, never part of the domain load.
+         * @description A route domain: its fields, revision, and published version numbers. Versions themselves
+         *     are separate graphs, never part of the domain load.
          */
         Route: {
-            /** @description The draft, if one is open. */
-            draft?: components["schemas"]["RouteDraft"] | null;
             /** @description The route's own fields. */
             header: components["schemas"]["RouteHeader"];
-            /** @description The route revision, covering the draft. */
+            /** @description The route revision. */
             revision: components["schemas"]["Revision"];
             /** @description The published versions. */
             versions?: components["schemas"]["VersionNumber"][];
@@ -5093,15 +5069,8 @@ export interface components {
             /** @description Its versions, oldest first. */
             versions: components["schemas"]["VersionJourneys"][];
         };
-        /** @description A route's single mutable draft. */
-        RouteDraft: {
-            /** @description The latest published version when the draft was opened, if any. */
-            extends?: components["schemas"]["VersionNumber"] | null;
-            /** @description The draft graph (no state). */
-            graph: components["schemas"]["Graph"];
-        };
         /**
-         * @description The file document: a route version or draft as
+         * @description The file document: a route version as
          *     written, unresolved. Nodes refer to each other by path and to roles and kinds by id;
          *     keys may be left out for import to match by path against the version extended, or mint.
          *     The JSON Schema in `schema/` describes this type.
@@ -5140,14 +5109,12 @@ export interface components {
         /** @description A route id: a slug, unique in the deployment. */
         RouteId: string;
         /**
-         * @description `POST /api/routes/{id}/import`: a route file, imported as a new route or a new draft of
-         *     the path's route, matched against the version it extends.
+         * @description `POST /api/routes/{id}/import`: a route file, imported as a proposal that creates the
+         *     route or publishes its next version, matched against the latest version.
          */
         RouteImport: {
             /** @description The file, as JSON; its route must be the path's. */
             file: components["schemas"]["RouteFile"];
-            /** @description A note for each of its events. */
-            note?: components["schemas"]["Markdown"] | null;
             /** @description The import's patch id: the same file under the same id is the same patch. */
             patch_id: components["schemas"]["PatchId"];
         };
@@ -5158,10 +5125,8 @@ export interface components {
             /** @description Pass as `after` for the next page. */
             next?: components["schemas"]["RouteId"] | null;
         };
-        /** @description Where a route refers to an identity: its draft, and the published versions. */
+        /** @description Where a route refers to an identity: the published versions that do. */
         RouteReference: {
-            /** @description Whether its draft refers to the identity. */
-            draft: boolean;
             /** @description The route's fields. */
             header: components["schemas"]["RouteHeader"];
             /** @description The published versions that refer to it, ascending. */
@@ -5169,12 +5134,15 @@ export interface components {
         };
         /** @description A route in the route index. */
         RouteSummary: {
-            /** @description Whether it has an open draft. */
-            draft_open: boolean;
             /** @description The route's fields. */
             header: components["schemas"]["RouteHeader"];
             /** @description Its latest published version. */
-            latest_version?: components["schemas"]["VersionNumber"] | null;
+            latest_version: components["schemas"]["VersionNumber"];
+            /**
+             * Format: uint32
+             * @description How many open proposals it has.
+             */
+            open_proposals: number;
             /** @description Its revision. */
             revision: components["schemas"]["Revision"];
         };
@@ -5764,7 +5732,7 @@ export interface components {
          * @description What a violation breaks.
          * @enum {string}
          */
-        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "feeds_estimate_not_work" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "draft_exists" | "no_draft" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
+        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "feeds_estimate_not_work" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
         /** @description A violation list with at least one entry (a rejection always says why). */
         Violations: components["schemas"]["Violation"][];
         /** @description What a stream watches: `deployment`, `journey:<id>`, `route:<id>`, `proposal:<id>`, `journeys`, `routes`, or `proposals`. */
@@ -5774,7 +5742,8 @@ export interface components {
         When: string;
         /**
          * @description One change to the stored records: a record's after-state, a removal, or a whole-graph
-         *     copy (publishing copies a draft into a version; a removal of a whole graph clears it).
+         *     copy (a route patch that changes structure copies the latest version into the next; a removal
+         *     of a whole graph clears it).
          */
         Write: {
             put: components["schemas"]["Record"];
@@ -10326,7 +10295,7 @@ export interface operations {
             };
         };
     };
-    conversationAboutRouteDraft: {
+    conversationAboutRoute: {
         parameters: {
             query?: never;
             header?: never;
@@ -10405,7 +10374,7 @@ export interface operations {
             };
         };
     };
-    converseAboutRouteDraft: {
+    converseAboutRoute: {
         parameters: {
             query?: never;
             header?: never;
@@ -10509,7 +10478,7 @@ export interface operations {
     exportRoute: {
         parameters: {
             query?: {
-                /** @description The published version to export; the draft when none. */
+                /** @description The published version to export; the latest when none. */
                 version?: components["schemas"]["VersionNumber"];
             };
             header?: never;
@@ -10609,7 +10578,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PatchAnswer"];
+                    "application/json": components["schemas"]["ProposalAnswer"];
                 };
             };
             /** @description The request is malformed. */

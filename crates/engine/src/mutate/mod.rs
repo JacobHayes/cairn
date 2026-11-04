@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cairn_schema::{
     AgentId, DeletedId, Domain, GraphId, GraphKey, GraphRecord, IdentityKey, Journey, JourneyId,
     KeyRefs, Lineage, Mutation, Node, NodeKey, Patch, PatchTarget, Record, RecordKey,
-    RevisionConflict, Subject, Violation, ViolationCode, Write,
+    RevisionConflict, Subject, VersionNumber, Violation, ViolationCode, Write,
 };
 
 use crate::edit::RemovalIndex;
@@ -89,6 +89,11 @@ pub(crate) struct Session<'a> {
     pub created_identities: BTreeSet<IdentityKey>,
     /// Route versions published in this patch.
     pub published: Vec<Lineage>,
+    /// The version number a change to the patch's route publishes (A11): one past its latest.
+    pub next_version: VersionNumber,
+    /// Whether the patch has started that version in the candidate, which its first change
+    /// to the route's graph does.
+    pub publishing: bool,
     /// Identities written in this patch with a journey they are kept to (E8).
     pub kept_identities: BTreeSet<IdentityKey>,
     /// Identities this patch edited to be kept to a journey they were not kept to (E8).
@@ -117,9 +122,9 @@ enum Scope {
     Journey,
     /// A journey's state.
     JourneyState,
-    /// A route: its lifecycle and draft.
+    /// A route: its lifecycle.
     Route,
-    /// A journey's graph or a route's draft.
+    /// A journey's graph, or a route's next version.
     Graph,
     /// A journey's graph only: a route takes no inserted copy of another route.
     JourneyGraph,
@@ -133,6 +138,8 @@ enum Scope {
     Proposal,
 }
 
+/// The handler of `mutation`. A graph edit is any mutation `Mutation::edits_graph` names, the
+/// one list of them: what no arm here takes is one, and its handler matches it exhaustively.
 fn scope(mutation: &Mutation) -> Scope {
     match mutation {
         Mutation::CreateJourney { .. }
@@ -158,27 +165,7 @@ fn scope(mutation: &Mutation) -> Scope {
         Mutation::CreateRoute { .. }
         | Mutation::EditRoute { .. }
         | Mutation::SetRouteRetired { .. }
-        | Mutation::OpenDraft { .. }
-        | Mutation::DiscardDraft {}
-        | Mutation::PublishDraft {} => Scope::Route,
-        Mutation::AddNode { .. }
-        | Mutation::SetNodeField { .. }
-        | Mutation::ReplaceNode { .. }
-        | Mutation::RemoveNode { .. }
-        | Mutation::AddEdge { .. }
-        | Mutation::RemoveEdge { .. }
-        | Mutation::AddRole { .. }
-        | Mutation::EditRole { .. }
-        | Mutation::RemoveRole { .. }
-        | Mutation::AddParticipationKind { .. }
-        | Mutation::EditParticipationKind { .. }
-        | Mutation::RemoveParticipationKind { .. }
-        | Mutation::SetDefaultOwner { .. }
-        | Mutation::SetParticipation { .. }
-        | Mutation::ClearParticipation { .. }
-        | Mutation::AddResource { .. }
-        | Mutation::EditResource { .. }
-        | Mutation::RemoveResource { .. } => Scope::Graph,
+        | Mutation::SaveAsRoute { .. } => Scope::Route,
         Mutation::InsertRoute { .. } => Scope::JourneyGraph,
         Mutation::EditIdentity { .. }
         | Mutation::MergeIdentities { .. }
@@ -191,6 +178,13 @@ fn scope(mutation: &Mutation) -> Scope {
         | Mutation::EditProposal { .. }
         | Mutation::ExtendProposal { .. }
         | Mutation::DiscardProposal {} => Scope::Proposal,
+        _ => {
+            assert!(
+                mutation.edits_graph(),
+                "a mutation no scope names edits a graph"
+            );
+            Scope::Graph
+        }
     }
 }
 
@@ -204,6 +198,16 @@ pub(crate) fn apply(session: &mut Session<'_>, mutation: &Mutation, delta: &mut 
     if let Err((code, message)) = session.admits(mutation) {
         session.reject(code, None, message);
         return;
+    }
+    // A11: a change to a route's graph publishes the next version, started before the first.
+    if matches!(session.patch.target, PatchTarget::Route(_)) && mutation.edits_graph() {
+        let Some(started) = lifecycle::start_version(session) else {
+            return;
+        };
+        for write in started {
+            session.candidate.write(&write);
+            delta.push(write);
+        }
     }
     let found_before = session.violations.len();
     let writes = match scope(mutation) {
@@ -238,6 +242,28 @@ pub(crate) fn apply(session: &mut Session<'_>, mutation: &Mutation, delta: &mut 
         session.index_write(&write);
         delta.push(write);
     }
+    // A11: creating a route publishes its first version, empty or with what follows.
+    if matches!(mutation, Mutation::CreateRoute { .. })
+        && session.violations.len() == found_before
+        && let Some(started) = lifecycle::start_version(session)
+    {
+        for write in started {
+            session.candidate.write(&write);
+            delta.push(write);
+        }
+    }
+}
+
+/// The version a change to the target publishes: one past its route's latest, or the first.
+fn next_version(target: &PatchTarget, records: &Records) -> VersionNumber {
+    let PatchTarget::Route(id) = target else {
+        return VersionNumber::FIRST;
+    };
+    records
+        .routes
+        .get(id)
+        .and_then(|route| route.versions.iter().next_back().copied())
+        .map_or(VersionNumber::FIRST, VersionNumber::next)
 }
 
 impl<'a> Session<'a> {
@@ -246,6 +272,8 @@ impl<'a> Session<'a> {
         Session {
             patch,
             inputs,
+            next_version: next_version(&patch.target, &candidate),
+            publishing: false,
             candidate,
             violations: Vec::new(),
             conflicts: Vec::new(),
@@ -374,12 +402,6 @@ impl Session<'_> {
                         ViolationCode::TargetMissing,
                         format!("route {id} does not exist"),
                     )),
-                    (Some(route), false) if scope == Scope::Graph && route.draft.is_none() => {
-                        Err((
-                            ViolationCode::NoDraft,
-                            format!("route {id} has no open draft"),
-                        ))
-                    }
                     (Some(_) | None, true | false) => Ok(()),
                 }
             }
@@ -483,11 +505,14 @@ impl Session<'_> {
         self.violations.push(found);
     }
 
-    /// The graph the patch edits: its journey's, or its route's draft.
+    /// The graph the patch edits: its journey's, or the next version of its route.
     pub(crate) fn graph_id(&self) -> Option<GraphId> {
         match &self.patch.target {
             PatchTarget::Journey(id) => Some(GraphId::Journey(id.clone())),
-            PatchTarget::Route(id) => Some(GraphId::RouteDraft(id.clone())),
+            PatchTarget::Route(id) => Some(GraphId::RouteVersion {
+                route: id.clone(),
+                version: self.next_version,
+            }),
             PatchTarget::Deployment | PatchTarget::Proposal { .. } => None,
         }
     }

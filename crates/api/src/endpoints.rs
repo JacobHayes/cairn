@@ -116,7 +116,7 @@ pub static CAPABILITIES: Endpoint = endpoint(Method::GET, "/api/capabilities", "
 /// `POST /api/journeys/{id}/patches`: a journey patch, creating it at base revision 0 (A17).
 pub static PATCH_JOURNEY: Endpoint =
     endpoint(Method::POST, "/api/journeys/{id}/patches", "patchJourney");
-/// `POST /api/routes/{id}/patches`: a route patch, its draft included.
+/// `POST /api/routes/{id}/patches`: a route patch; one that changes its structure publishes the next version.
 pub static PATCH_ROUTE: Endpoint = endpoint(Method::POST, "/api/routes/{id}/patches", "patchRoute");
 /// `POST /api/deployment/patches`: a deployment patch (identities, merges).
 pub static PATCH_DEPLOYMENT: Endpoint =
@@ -214,10 +214,10 @@ pub static DEPLOYMENT_PROPOSALS: ProposalEndpoints =
 /// destination holds: those waiting on the caller, and those that would create a journey or
 /// a route. A collection only; no proposal is addressed here (C14, C16).
 pub static PROPOSALS: Endpoint = endpoint(Method::GET, "/api/proposals", "listProposals");
-/// `POST /api/routes/{id}/import`: imports a route file as a new route or draft (A13).
+/// `POST /api/routes/{id}/import`: imports a route file as a proposal (A13).
 pub static IMPORT_ROUTE: Endpoint =
     endpoint(Method::POST, "/api/routes/{id}/import", "importRoute");
-/// `GET /api/routes/{id}/export`: a version or the draft as a route file (A13).
+/// `GET /api/routes/{id}/export`: a version as a route file (A13).
 pub static EXPORT_ROUTE: Endpoint = endpoint(Method::GET, "/api/routes/{id}/export", "exportRoute");
 /// `GET /api/journeys`: the journey index (C16).
 pub static JOURNEYS: Endpoint = endpoint(Method::GET, "/api/journeys", "listJourneys");
@@ -284,7 +284,7 @@ pub static EXPLANATIONS: Endpoint = endpoint(
 pub static HISTORY: Endpoint = endpoint(Method::GET, "/api/journeys/{id}/history", "getHistory");
 /// `GET /api/routes`: the route index (I2).
 pub static ROUTES: Endpoint = endpoint(Method::GET, "/api/routes", "listRoutes");
-/// `GET /api/routes/{id}`: a route with its draft.
+/// `GET /api/routes/{id}`: a route with its published versions.
 pub static ROUTE: Endpoint = endpoint(Method::GET, "/api/routes/{id}", "getRoute");
 /// `GET /api/routes/{id}/versions`: route detail, its versions and the journeys on each (C17).
 pub static ROUTE_VERSIONS: Endpoint =
@@ -366,12 +366,12 @@ pub static ASSISTANT_JOURNEY: Endpoint = for_users(
     "/api/journeys/{id}/assistant",
     "converseAboutJourney",
 );
-/// `POST /api/routes/{id}/draft/assistant`: one assistant turn about a route's draft (I5, A12),
+/// `POST /api/routes/{id}/assistant`: one assistant turn about a route (I5, A12),
 /// when the host offers the assistant.
-pub static ASSISTANT_ROUTE_DRAFT: Endpoint = for_users(
+pub static ASSISTANT_ROUTE: Endpoint = for_users(
     Method::POST,
-    "/api/routes/{id}/draft/assistant",
-    "converseAboutRouteDraft",
+    "/api/routes/{id}/assistant",
+    "converseAboutRoute",
 );
 /// `GET /api/journeys/{id}/assistant`: the caller's conversation about a journey (I5), when the
 /// host offers the assistant.
@@ -380,12 +380,12 @@ pub static ASSISTANT_JOURNEY_CONVERSATION: Endpoint = for_users(
     "/api/journeys/{id}/assistant",
     "conversationAboutJourney",
 );
-/// `GET /api/routes/{id}/draft/assistant`: the caller's conversation about a route's draft (I5),
+/// `GET /api/routes/{id}/assistant`: the caller's conversation about a route (I5),
 /// when the host offers the assistant.
-pub static ASSISTANT_ROUTE_DRAFT_CONVERSATION: Endpoint = for_users(
+pub static ASSISTANT_ROUTE_CONVERSATION: Endpoint = for_users(
     Method::GET,
-    "/api/routes/{id}/draft/assistant",
-    "conversationAboutRouteDraft",
+    "/api/routes/{id}/assistant",
+    "conversationAboutRoute",
 );
 
 /// Every endpoint, in the order the OpenAPI document lists them.
@@ -461,9 +461,9 @@ pub static ALL: [&Endpoint; 74] = [
     &ADMIN_FEEDBACK_UPDATE,
     &ADMIN_FEEDBACK_DELETE,
     &ASSISTANT_JOURNEY,
-    &ASSISTANT_ROUTE_DRAFT,
+    &ASSISTANT_ROUTE,
     &ASSISTANT_JOURNEY_CONVERSATION,
-    &ASSISTANT_ROUTE_DRAFT_CONVERSATION,
+    &ASSISTANT_ROUTE_CONVERSATION,
 ];
 
 #[cfg(test)]

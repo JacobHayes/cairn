@@ -46,7 +46,7 @@ pub(crate) const SPECS: &[Spec] = &[
     Spec {
         name: "list_routes",
         description: "Routes, paged: name, latest version, \
-            whether a draft is open.",
+            open proposals.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<ListRoutes>,
@@ -54,7 +54,7 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "get_route",
-        description: "A route's draft, or a published `version`: roles, kinds, default \
+        description: "A route's latest, or a given `version`: roles, kinds, default \
             owner, and a page of nodes.",
         writes: Writes::Nothing,
         destructive: false,
@@ -63,7 +63,7 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "export_route",
-        description: "A route version, or the draft, as a YAML route file.",
+        description: "A route version (the latest by default) as a YAML route file.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<ExportRoute>,
@@ -129,7 +129,7 @@ impl ToolSet {
             "list_journeys" => output(self.list_journeys(call, parse(&arguments)?).await),
             "list_identities" => output(self.list_identities(parse(&arguments)?).await),
             "list_routes" => output(self.list_routes(parse(&arguments)?).await),
-            "get_route" => output(self.get_route(parse(&arguments)?).await),
+            "get_route" => output(self.get_route(call, parse(&arguments)?).await),
             "export_route" => output(self.export_route(parse(&arguments)?).await),
             "list_proposals" => output(self.list_proposals(call, parse(&arguments)?).await),
             "get_proposal" => output(self.get_proposal(call, parse(&arguments)?).await),
@@ -203,9 +203,9 @@ struct RouteRow {
     #[serde(flatten)]
     header: RouteHeader,
     revision: Revision,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    latest_version: Option<VersionNumber>,
-    draft_open: bool,
+    latest_version: VersionNumber,
+    /// Proposals open against the route.
+    open_proposals: u32,
 }
 
 /// `get_route`.
@@ -213,7 +213,7 @@ struct RouteRow {
 #[serde(deny_unknown_fields)]
 pub(crate) struct GetRoute {
     route: RouteId,
-    /// The draft when absent.
+    /// The latest version when absent.
     #[serde(default)]
     version: Option<VersionNumber>,
     #[serde(default)]
@@ -234,20 +234,27 @@ struct RouteOutput {
     /// Its published versions, newest first, a page of them; pass `next` as
     /// `versions_cursor` for the next page.
     versions: Paged<VersionNumber>,
-    /// The graph asked for; absent when the draft was asked for and none is open.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    graph: Option<GraphPage>,
+    /// The graph asked for.
+    graph: GraphPage,
+    /// The route's open proposals, newest first: the first page of them and how many there
+    /// are in all; `list_proposals` with this route as the destination reads the rest.
+    proposals: Cut<RouteProposal>,
+}
+
+/// An open proposal on a route.
+#[derive(Debug, Serialize, JsonSchema)]
+struct RouteProposal {
+    id: ProposalId,
+    title: Title,
+    /// The page that shows the proposal for review.
+    url: String,
 }
 
 /// A page of a route graph.
 #[derive(Debug, Serialize, JsonSchema)]
 struct GraphPage {
-    /// The version; absent for the draft.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    version: Option<VersionNumber>,
-    /// For the draft, the version it extends.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    extends: Option<VersionNumber>,
+    /// The version.
+    version: VersionNumber,
     #[serde(skip_serializing_if = "Option::is_none")]
     default_owner: Option<RoleKey>,
     roles: Vec<Role<KeyRefs>>,
@@ -256,15 +263,9 @@ struct GraphPage {
 }
 
 impl GraphPage {
-    fn of(
-        graph: &cairn_schema::Graph,
-        version: Option<VersionNumber>,
-        extends: Option<VersionNumber>,
-        cursor: Cursor,
-    ) -> Self {
+    fn of(graph: &cairn_schema::Graph, version: VersionNumber, cursor: Cursor) -> Self {
         Self {
             version,
-            extends,
             default_owner: graph.default_owner.clone(),
             roles: graph.roles.values().cloned().collect(),
             participation_kinds: graph.participation_kinds.values().cloned().collect(),
@@ -323,7 +324,7 @@ struct JourneyRow {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportRoute {
     route: RouteId,
-    /// The draft when absent.
+    /// The latest version when absent.
     #[serde(default)]
     version: Option<VersionNumber>,
 }
@@ -706,7 +707,7 @@ impl ToolSet {
             header: summary.header,
             revision: summary.revision,
             latest_version: summary.latest_version,
-            draft_open: summary.draft_open,
+            open_proposals: summary.open_proposals,
         });
         Ok(RoutesOutput {
             routes: routes.collect(),
@@ -714,35 +715,46 @@ impl ToolSet {
         })
     }
 
-    async fn get_route(&self, arguments: GetRoute) -> Result<RouteOutput, ToolError> {
+    async fn get_route(&self, call: &Call, arguments: GetRoute) -> Result<RouteOutput, ToolError> {
         let id = &arguments.route;
         let route = self
             .service
             .route(id)
             .await?
             .ok_or_else(|| ToolError::not_found(format_args!("route {id}")))?;
-        let graph = match arguments.version {
-            Some(number) => {
-                let version = self.service.route_version(id, number).await?;
-                let version = version.ok_or_else(|| {
-                    ToolError::not_found(format_args!("version {number} of route {id}"))
-                })?;
-                Some(GraphPage::of(
-                    &version.graph,
-                    Some(number),
-                    None,
-                    arguments.cursor,
-                ))
-            }
-            None => route
-                .draft
-                .as_ref()
-                .map(|draft| GraphPage::of(&draft.graph, None, draft.extends, arguments.cursor)),
-        };
+        let number = arguments.version.unwrap_or_else(|| route.latest_version());
+        let version = self.service.route_version(id, number).await?;
+        let version = version
+            .ok_or_else(|| ToolError::not_found(format_args!("version {number} of route {id}")))?;
+        let graph = GraphPage::of(&version.graph, number, arguments.cursor);
+        let open = self
+            .service
+            .proposals(
+                call,
+                ProposalListing::Destination(Domain::Route(id.clone())),
+                None,
+                PageSize::MAX,
+            )
+            .await?;
         let url = self.url(&WebAddress::Route {
-            route: arguments.route,
+            route: arguments.route.clone(),
             version: arguments.version,
         });
+        let proposals = Cut {
+            total: open.count,
+            items: open
+                .items
+                .into_iter()
+                .map(|summary| RouteProposal {
+                    url: self.url(&WebAddress::Proposal(
+                        summary.destination,
+                        summary.id.clone(),
+                    )),
+                    id: summary.id,
+                    title: summary.title,
+                })
+                .collect(),
+        };
         Ok(RouteOutput {
             url,
             versions: page(
@@ -752,6 +764,7 @@ impl ToolSet {
             header: route.header,
             revision: route.revision,
             graph,
+            proposals,
         })
     }
 
@@ -855,7 +868,7 @@ impl ToolSet {
         let Some(file) = self.service.export_route(&route, arguments.version).await? else {
             let what = match arguments.version {
                 Some(number) => format!("version {number} of route {route}"),
-                None => format!("route {route}, or no draft open on it"),
+                None => format!("route {route}"),
             };
             return Err(ToolError::not_found(what));
         };

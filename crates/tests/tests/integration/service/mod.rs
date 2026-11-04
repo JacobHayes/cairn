@@ -1,7 +1,7 @@
 //! The tests of `cairn-service`: one module per file beside this one.
 
 #[cfg(test)]
-mod support;
+pub(crate) mod support;
 
 mod arrival;
 mod composition;

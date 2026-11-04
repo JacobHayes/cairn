@@ -22,7 +22,7 @@ import type { Schema } from "@cairn/client";
 import type { Violation } from "../data/writes.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
 import { CheckFailed, FieldBox, FormViolations, type FieldNotes } from "./parts.tsx";
-import { domainOf, type Authored } from "./target.ts";
+import { basisOf, domainOf, isJourney, type Authored, type Basis } from "./target.ts";
 import { byPlace, type Place } from "./violations.ts";
 import { useAuthorWrite, useLivePreview, type AuthorWrite } from "./write.ts";
 import { plural } from "../ui/words.ts";
@@ -30,8 +30,8 @@ import { plural } from "../ui/words.ts";
 export interface Kept {
   /** Only the fields the author changed, so the rest follow the node live (H5). */
   edits: Partial<NodeDraft>;
-  /** The revision the author started from (H5). */
-  base: number;
+  /** What the author saw when they started (H5), kept until they rebase. */
+  base: Basis;
   /** Text typed in the checklist's new-item field and not yet added, so a reload keeps it. */
   newItem?: string;
 }
@@ -157,16 +157,16 @@ export function NodeForm({ authored, node }: NodeFormProps) {
   // A draft that says nothing the node does not already say (what was typed was typed back) is no draft: nothing is left unsaved.
   useDropped(kept !== undefined && changes.length === 0 && (kept.newItem ?? "").trim() === "", () => { setKept(undefined); });
   const change = (next: Partial<NodeDraft>) => {
-    setKept({ ...kept, edits: { ...edits, ...next }, base: kept?.base ?? authored.revision });
+    setKept({ ...kept, edits: { ...edits, ...next }, base: kept?.base ?? basisOf(authored) });
     write.dismiss();
   };
   const newItem = {
     value: kept?.newItem ?? "",
     set: (value: string) => {
-      setKept({ edits, base: kept?.base ?? authored.revision, ...(value === "" ? {} : { newItem: value }) });
+      setKept({ edits, base: kept?.base ?? basisOf(authored), ...(value === "" ? {} : { newItem: value }) });
     },
     add: (next: Partial<NodeDraft>) => {
-      setKept({ edits: { ...edits, ...next }, base: kept?.base ?? authored.revision });
+      setKept({ edits: { ...edits, ...next }, base: kept?.base ?? basisOf(authored) });
       write.dismiss();
     },
   };
@@ -188,13 +188,14 @@ export function NodeForm({ authored, node }: NodeFormProps) {
       <FormViolations places={places} />
       <CheckFailed failure={form.failure} retry={form.retry} />
       <WriteStatus view={write.status} />
-      {write.failed === undefined ? <Receipt receipt={write.receipt} /> : write.failed.rejection.rejection === "invalid" ? null : <RejectionView rejection={write.failed.rejection} onRebase={() => void save(authored.revision)} onDismiss={discard} />}
+      {write.failed === undefined ? <Receipt receipt={write.receipt} /> : write.failed.rejection.rejection === "invalid" ? null : <RejectionView rejection={write.failed.rejection} onRebase={() => void save(basisOf(authored))} onDismiss={discard} />}
       {kept === undefined && changes.length === 0 ? null : (
         <span className="row">
           <Button type="submit" primary disabled={write.disabled || !sendable} data-testid="node-form-save" onMouseDown={(event) => { event.preventDefault(); }}>
             {proposing ? "Propose" : "Save"} {changes.length === 0 ? "" : `(${plural(changes.length, "change")})`}
           </Button>
-          <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" />
+          {/* A route's edits are already a proposal's: Save adds to the one being edited, never to another. */}
+          {isJourney(authored) ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
           <Button disabled={kept === undefined} onClick={discard}>
             Discard changes
           </Button>

@@ -22,7 +22,7 @@ export interface KeyBinding {
   keys: string;
   words: string;
   group?: string;
-  needs?: "frontier" | "mine" | "walk" | "rows" | "view" | "acts";
+  needs?: "frontier" | "mine" | "walk" | "rows" | "view" | "acts" | "edit";
 }
 
 /** What a page offers its keys beyond its subject's offers: the screen shown, the views it cannot show now, and whether its nodes can be acted on. Left out, each is taken as offered (a sheet for no page in particular). */
@@ -30,6 +30,8 @@ export interface KeyPage {
   screen?: Screen | undefined;
   unavailable?: Partial<Record<Screen, string>>;
   acts?: boolean;
+  /** The page offers edit mode, which `e` toggles. */
+  edits?: boolean;
 }
 
 /** Every binding, in the sheet's order. The canvas handles its own keys (canvas/GraphCanvas.tsx) and the table lists them. */
@@ -37,6 +39,7 @@ const KEY_BINDINGS: readonly KeyBinding[] = [
   { keys: "j / k", words: "Next or previous row", needs: "rows" },
   { keys: "Enter", words: "The open node's primary action", needs: "acts" },
   { keys: "Esc", words: "Close a popover or the sheet, then clear the selection" },
+  { keys: "e", words: "Edit, or finish editing", needs: "edit" },
   { keys: "v", words: "Cycle Graph, List and Timeline" },
   { keys: "Shift F", words: "Toggle Frontier", needs: "frontier" },
   { keys: "w", words: "Open the Walkthrough", needs: "walk" },
@@ -69,6 +72,8 @@ function keyActs(binding: KeyBinding, offers: ViewOffers, page: KeyPage): boolea
       return viewState;
     case "acts":
       return page.acts !== false;
+    case "edit":
+      return page.edits === true;
     case "frontier":
       return offers.frontier && viewState && view?.frontier === undefined;
     default:
@@ -134,6 +139,8 @@ export interface KeysProps {
   unavailable: Partial<Record<Screen, string>>;
   /** The address of view `to` from the page as it is now. */
   viewAddress: (to: Screen) => string;
+  /** Toggles edit mode, where the page offers it. */
+  onEdit?: (() => void) | undefined;
 }
 
 /** What one key press acts on: the props, and where the page is now. */
@@ -181,6 +188,9 @@ function onChips(key: string, heard: Heard): boolean {
     return true;
   }
   switch (key) {
+    case "e":
+      heard.onEdit?.();
+      return heard.onEdit !== undefined;
     case "v": {
       const projection = PROJECTIONS.find((each) => each === screen);
       if (projection === undefined) {

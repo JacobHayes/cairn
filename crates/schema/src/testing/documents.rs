@@ -12,8 +12,8 @@ use super::{
 };
 
 use crate::domain::{
-    Deployment, Identity, Journey, JourneyHeader, JourneyStatus, Lineage, Route, RouteDraft,
-    RouteHeader, RouteVersion,
+    Deployment, Identity, Journey, JourneyHeader, JourneyStatus, Lineage, Route, RouteHeader,
+    RouteVersion,
 };
 use crate::graph::{FormatVersion, Graph, ParticipationKind, RetiredKeys, Role, RouteFile};
 use crate::refs::{FileRefs, KeyRefs};
@@ -340,19 +340,15 @@ pub fn arb_route_header() -> impl Strategy<Value = RouteHeader> {
 
 /// A route domain.
 pub fn arb_route() -> impl Strategy<Value = Route> {
-    let draft = (prop::option::of(arb_version_number()), arb_graph())
-        .prop_map(|(extends, graph)| RouteDraft { extends, graph });
     (
         arb_route_header(),
         arb_revision(),
         prop::collection::btree_set(arb_version_number(), 0..3),
-        prop::option::of(draft),
     )
-        .prop_map(|(header, revision, versions, draft)| Route {
+        .prop_map(|(header, revision, versions)| Route {
             header,
             revision,
             versions,
-            draft,
         })
 }
 

@@ -1,5 +1,5 @@
 //! Graph structure (A1, A3, A6, A7, A10, A18, B5, B10): nodes, edges, roles, kinds,
-//! participations, and resources, in a journey or a route's draft.
+//! participations, and resources, in a journey or a route's next version.
 
 use cairn_schema::{
     Edge, GraphKey, GraphRecord, KeyRefs, Limit, Mutation, Node, NodeFieldValue, NodeKey,

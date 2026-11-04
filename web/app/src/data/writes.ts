@@ -24,6 +24,8 @@ export interface WriteIntent {
   deploymentRevision?: number;
   mutations: Mutation[];
   note?: Markdown;
+  /** Drafted into a new proposal of this id and title instead of applied (I6). */
+  proposal?: { id: string; title: string };
 }
 
 /** A fresh patch id (H5): `p_` and 32 hex digits from the browser's random UUID. */
@@ -45,11 +47,6 @@ export function patchOf(intent: WriteIntent, id: string = newPatchId()): Patch {
 export function violationNode(violation: Violation): string | undefined {
   const subject = violation.at.subject;
   return subject != null && typeof subject === "object" && "node" in subject ? subject.node : undefined;
-}
-
-/** Whether `rejection` is invalid with a violation of `code`. */
-export function violates(rejection: Rejection | undefined, code: string): boolean {
-  return rejection?.rejection === "invalid" && rejection.violations.some((violation) => violation.code === code);
 }
 
 /** Why a write was rejected, in a sentence for the chip's popover. */
@@ -177,14 +174,21 @@ export function saveOf(command: Command, answer: Answer, began: number, titleOf:
     const destination = targetDomain(command.patch.target);
     return destination === undefined ? undefined : { text: "Drafted a proposal", lines: [], unlocked: undefined, address: proposalAddress(destination, command.proposal) };
   }
+  if (command.kind === "import") {
+    const proposal = "proposal" in answer ? (typeof answer.proposal === "string" ? answer.proposal : answer.proposal.id) : undefined;
+    return {
+      text: `Imported ${command.request.file.name} as a proposal on ${command.request.file.route}`,
+      lines: [],
+      unlocked: undefined,
+      address: proposal === undefined ? undefined : proposalAddress({ route: command.request.file.route }, proposal),
+    };
+  }
   if (!isPatchAnswer(answer)) {
     return undefined;
   }
   switch (command.kind) {
     case "patch":
       return { text: describe(command.patch, titleOf), lines: consequenceLines(answer), unlocked: unlockedOf(command.patch, answer, began), address: undefined };
-    case "import":
-      return { text: `Imported ${command.request.file.name} as a draft of ${command.request.file.route}`, lines: consequenceLines(answer), unlocked: undefined, address: undefined };
     case "proposal":
       return command.call.op === "apply" ? { text: "Applied a proposal", lines: consequenceLines(answer), unlocked: undefined, address: undefined } : undefined;
   }

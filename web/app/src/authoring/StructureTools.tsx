@@ -1,4 +1,4 @@
-// What structure authoring adds to a page's head, a route draft's or a journey's Edit
+// What structure authoring adds to a page's head, a route's or a journey's Edit
 // structure: `+ Add` (the palette that adds a node) and `Roles
 // and kinds`, each a popover so the forms take no room until asked for.
 import { Menu } from "../screens/Menu.tsx";

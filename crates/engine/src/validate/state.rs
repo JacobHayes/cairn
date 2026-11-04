@@ -1,7 +1,7 @@
 //! Journey state (PRD Invariants: journey; D1; E3; B6; B10): every node has a stored state its
 //! kind's machine has, answers match their decisions, direct role fills and pins never stand
 //! in for a filling or feeding decision, and every record of state hangs off something that
-//! exists. A route version or draft has no state at all. Identity references are checked with
+//! exists. A route version has no state at all. Identity references are checked with
 //! the deployment by the apply pipeline. Each node, and the journey itself, holds at most its
 //! limits of notes and links. Cost at the limits: one pass over each state map, each entry
 //! one lookup by key.
@@ -22,7 +22,7 @@ pub(super) fn check(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
         if !state.is_empty() {
             out.push(violation(
                 ViolationCode::StateNotOnKind,
-                "a route version or draft holds no journey state",
+                "a route version holds no journey state",
             ));
         }
         return;

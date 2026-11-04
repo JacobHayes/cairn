@@ -525,7 +525,7 @@ impl JourneyState {
         annotation_counts_exceeded(&self.annotations)
     }
 
-    /// True for a route version or draft: no state at all.
+    /// True for a route version: no state at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()

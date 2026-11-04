@@ -9,6 +9,7 @@ import { CascadeDialog } from "./CascadeDialog.tsx";
 import { removalMutations, useRemovalPlan } from "./removal.ts";
 import { ancestorsOf, titleIn } from "./graph.ts";
 import type { Authored } from "./target.ts";
+import { forgetRemoved } from "./unsaved.ts";
 
 /** The selected nodes no other selected node contains, in the order selected: removing a node takes its subtree. */
 export function outermost(authored: Authored, keys: readonly string[]): string[] {
@@ -39,7 +40,7 @@ export function RemoveSelected({ authored, keys }: { authored: Authored; keys: r
       dangling={plan.dangling}
       mutations={removalMutations(plan)}
       // The node leaves the graph and the selection with it; the next one's dialog opens in its place.
-      onDone={() => undefined}
+      onDone={() => { forgetRemoved(authored, plan.nodes); }}
       onCancel={() => { setAsking(false); }}
     />
   );

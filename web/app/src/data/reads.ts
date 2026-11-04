@@ -47,7 +47,7 @@ export function referencesKey(identities: readonly string[]): string {
 }
 
 /**
- * E6: what refers to each of `identities` (the journeys, route drafts and route versions naming
+ * E6: what refers to each of `identities` (the journeys and route versions naming
  * it, directly or through a merged key), kept current: a journey ticking past what is held, a
  * route moving, or the deployment moving (a merge or delete) reads it again.
  */
@@ -63,14 +63,15 @@ export function referencesOf(identities: readonly string[]) {
 /** The route index, kept current. */
 export function routeIndex(session: Session): LiveSpec<RouteSummary[]> {
   return {
-    watching: ["routes"],
-    about: (of) => isRoute(of),
+    // Each row counts its route's open proposals, so a proposal drafted, edited, applied or discarded refetches it.
+    watching: ["routes", "proposals"],
+    about: (of) => isRoute(of) || "proposal" in of,
     fetch: () => allPages<RouteSummary, string>((after) => session.host.routes(after)),
     holds: (items) => items.map((item) => ({ of: routeOf(item.header.id), revision: item.revision })),
   };
 }
 
-/** What route detail shows: the route with its draft, its versions' journeys, and those journeys' summaries. */
+/** What route detail shows: the route with its versions, the journeys on them, and those journeys' summaries. */
 export interface RouteRead {
   route: Schema<"Route">;
   detail: RouteDetail;
@@ -79,7 +80,7 @@ export interface RouteRead {
 
 /**
  * C17: route `id` with its versions and the journeys on each, kept current: its own ticks
- * (publishing, a draft, retiring) and any journey's (one started or deleted).
+ * (publishing, retiring) and any journey's (one started or deleted).
  */
 export function routeRead(id: string) {
   return (session: Session): LiveSpec<RouteRead> => ({

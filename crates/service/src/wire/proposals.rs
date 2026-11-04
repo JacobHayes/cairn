@@ -77,6 +77,8 @@ pub enum ProposalAnswer {
     AlreadySaved {
         /// The original receipt.
         receipt: PatchReceipt,
+        /// The proposal the write was to.
+        proposal: ProposalId,
     },
     // PRD: I6.
     /// A create naming a proposal id its caller already holds for this destination: that
@@ -93,8 +95,8 @@ impl From<crate::ProposalWritten> for ProposalAnswer {
             crate::ProposalWritten::Saved { receipt, proposal } => {
                 ProposalAnswer::Saved { receipt, proposal }
             }
-            crate::ProposalWritten::AlreadySaved { receipt } => {
-                ProposalAnswer::AlreadySaved { receipt }
+            crate::ProposalWritten::AlreadySaved { receipt, proposal } => {
+                ProposalAnswer::AlreadySaved { receipt, proposal }
             }
             crate::ProposalWritten::Existing { proposal } => ProposalAnswer::Existing { proposal },
         }
@@ -175,8 +177,8 @@ impl From<crate::ProposalReview> for ProposalReview {
 }
 
 // PRD: A13.
-/// `POST /api/routes/{id}/import`: a route file, imported as a new route or a new draft of
-/// the path's route, matched against the version it extends.
+/// `POST /api/routes/{id}/import`: a route file, imported as a proposal that creates the
+/// route or publishes its next version, matched against the latest version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RouteImport {
@@ -186,10 +188,6 @@ pub struct RouteImport {
     // ARCHITECTURE: File format.
     /// The file, as JSON; its route must be the path's.
     pub file: RouteFile,
-    // PRD: J1.
-    /// A note for each of its events.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<Markdown>,
 }
 
 // PRD: C14.

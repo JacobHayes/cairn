@@ -261,7 +261,12 @@ fn keyed<V: HasKey, L: LimitOf>(values: Vec<V>, what: &str) -> Result<Keyed<V, L
 
 /// Loads every record of one graph. A graph with no rows loads empty.
 pub(crate) fn load(connection: &Connection, graph: &GraphId) -> Result<Graph, StoreError> {
-    let id = sql::graph_id(graph);
+    load_row(connection, &sql::graph_id(graph))
+}
+
+/// Loads every record of the graph whose row id is `id`.
+pub(crate) fn load_row(connection: &Connection, id: &str) -> Result<Graph, StoreError> {
+    let id = id.to_owned();
     let mut children = Children::load(connection, &id, None)?;
     let mut nodes = Vec::new();
     for row in rows(connection, &node_select(""), vec![text(&id)])? {

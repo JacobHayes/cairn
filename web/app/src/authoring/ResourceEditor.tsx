@@ -21,7 +21,7 @@ import { unsent, type Editing } from "./editing.ts";
 import { CheckFailed, invalidAttrs, Labelled, Picker, Problem } from "./parts.tsx";
 import { placeholderOptions, useDraftStored } from "./placeholders.ts";
 import { Refusal, type NodeEditorProps } from "./StructureEditors.tsx";
-import { domainOf, type Authored } from "./target.ts";
+import { basisOf, domainOf, sameBasis, type Authored } from "./target.ts";
 import { useAuthorWrite } from "./write.ts";
 
 const TYPES: { value: ResourceType; label: string }[] = [
@@ -113,7 +113,7 @@ function ResourceFormView({ authored, node, editing, setEditing }: NodeEditorPro
     if (made === undefined) {
       return;
     }
-    if (from !== base) {
+    if (!sameBasis(from, base)) {
       setEditing({ value: form, base: from, opened });
     }
     const mutation: Schema<"Mutation"> = form.key === undefined ? { op: "add_resource", node: node.key, resource: made } : { op: "edit_resource", node: node.key, resource: made };
@@ -135,7 +135,7 @@ function ResourceFormView({ authored, node, editing, setEditing }: NodeEditorPro
         </Button>
         <Button onClick={onClose}>Cancel</Button>
       </span>
-      <Refusal write={write} onRetry={() => { save(authored.revision); }} />
+      <Refusal write={write} onRetry={() => { save(basisOf(authored)); }} />
     </div>
   );
 }
@@ -156,7 +156,7 @@ export function ResourceEditor({ authored, node }: NodeEditorProps) {
           <li key={resource.key} className="row" data-testid="resource" data-key={resource.key} data-type={typeOf(resource)}>
             <LinkRow type={typeOf(resource).replace("_", " ")} title={resource.title} address={addressOf(resource)} />
             <span className="row">
-              <Button disabled={opening} held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setOpening(true); void formOf(resource, authored, deriver).then((form) => { setEditing({ value: form, base: authored.revision, opened: form }); }).finally(() => { setOpening(false); }); }}>Edit</Button>
+              <Button disabled={opening} held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setOpening(true); void formOf(resource, authored, deriver).then((form) => { setEditing({ value: form, base: basisOf(authored), opened: form }); }).finally(() => { setOpening(false); }); }}>Edit</Button>
               <Button aria-label={`Remove the resource ${nameOf(resource)}`} disabled={write.disabled} onClick={() => void write.run([{ op: "remove_resource", node: node.key, resource: resource.key }]).then((landed) => { if (landed && editing?.value.key === resource.key) { setEditing(undefined); } })}>
                 Remove
               </Button>
@@ -166,7 +166,7 @@ export function ResourceEditor({ authored, node }: NodeEditorProps) {
       </ul>
       {editing === undefined ? (
         <span className="row">
-          <Button disabled={full || opening} onClick={() => { const blank: ResourceForm = { key: undefined, type: "tip", title: "", body: "" }; setEditing({ value: blank, base: authored.revision, opened: blank }); }}>Add a resource</Button>
+          <Button disabled={full || opening} onClick={() => { const blank: ResourceForm = { key: undefined, type: "tip", title: "", body: "" }; setEditing({ value: blank, base: basisOf(authored), opened: blank }); }}>Add a resource</Button>
           {room.problems.count === undefined ? null : <span className="muted small">{room.problems.count}</span>}
         </span>
       ) : (

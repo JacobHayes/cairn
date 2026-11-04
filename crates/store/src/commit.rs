@@ -42,8 +42,8 @@ pub enum Precondition {
         except: Option<JourneyId>,
     },
     /// A19: the routes a patch deletes are used by no graph outside the journeys and routes it
-    /// deletes: no journey's lineage, and no insertion in a journey, a route draft, or a
-    /// published version, is on any of their versions.
+    /// deletes: no journey's lineage, and no insertion in a journey or a published version,
+    /// is on any of their versions.
     Unused {
         /// The routes the patch deletes.
         routes: BTreeSet<RouteId>,

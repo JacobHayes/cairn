@@ -49,7 +49,7 @@ use jiff::civil::Date;
 pub enum PatchTarget {
     /// A journey.
     Journey(JourneyId),
-    /// A route, including its draft.
+    /// A route: its header and its versions.
     Route(RouteId),
     /// The deployment.
     Deployment,
@@ -165,25 +165,6 @@ pub struct Patch {
     pub deployment_revision: Option<Revision>,
     /// The mutations, in order.
     pub mutations: Mutations,
-}
-
-// PRD: A11, A13, B8.
-/// Where a route draft comes from.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum DraftSource {
-    /// Editing the latest published version (or an empty route).
-    Edit,
-    /// Importing a route file; the import's content follows as ordinary mutations.
-    Import,
-    // PRD: B8.
-    /// Saving a journey as a route; its structure follows as ordinary mutations.
-    SaveAsRoute {
-        /// The journey saved.
-        journey: JourneyId,
-    },
 }
 
 // PRD: B13.
@@ -479,9 +460,9 @@ mutations! {
 /// structural or state.
 //
 // A mutation without arguments is an empty struct variant, not a unit one: serde lets a unit
-// variant of an internally tagged enum ignore unknown fields, so `{op: discard_draft,
-// route: r_other}` would parse as a discard of the target's draft. A struct variant rejects
-// them; the wire form `{op: discard_draft}` is the same either way.
+// variant of an internally tagged enum ignore unknown fields, so `{op: discard_proposal,
+// proposal: pr_other}` would parse as a discard of the target proposal. A struct variant rejects
+// them; the wire form `{op: discard_proposal}` is the same either way.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Mutation {
@@ -524,7 +505,8 @@ pub enum Mutation {
     },
 
     // Route lifecycle (A11, A13, A19).
-    /// Create the target route, with no versions and no draft.
+    /// Create the target route and publish its first version: empty, or holding the graph
+    /// the same patch builds.
     CreateRoute {
         /// The name.
         name: Title,
@@ -545,17 +527,15 @@ pub enum Mutation {
         /// Retired or not.
         retired: bool,
     },
-    // PRD: A11.
-    /// Open the route's draft.
-    OpenDraft {
-        /// Where it comes from.
-        source: DraftSource,
+    // PRD: B8, B15.
+    /// Ask Cairn to draft a journey's structure, keys kept, as the content of a route: the
+    /// route's next version, or its first with the `create_route` before this one. Written
+    /// only to a proposal, alone or after that `create_route`; Cairn replaces it with the
+    /// mutations that build the structure, so it is never applied itself.
+    SaveAsRoute {
+        /// The journey whose structure is saved.
+        journey: JourneyId,
     },
-    /// Discard the route's draft.
-    DiscardDraft {},
-    // PRD: A11.
-    /// Publish the draft as the next version and clear it.
-    PublishDraft {},
 
     // Graph structure (A1, B4, A18).
     /// Add a node.
@@ -582,7 +562,7 @@ pub enum Mutation {
         /// Exactly what the removal takes with it. In a journey, get it from `get_node` with
         /// `removal` true and clear its `outside_references` in the same patch
         /// (`set_node_field` on the holder's field, `edit_resource`, or `unsnooze`). In a
-        /// route draft, assemble it from `get_route`.
+        /// route, assemble it from `get_route`.
         #[schemars(extend("x-sketch" = true))]
         removal: Removal,
     },
@@ -877,7 +857,7 @@ pub enum Mutation {
     },
     // PRD: E6.
     /// Delete an identity nothing refers to (deployment): the identity, its emails, and
-    /// every alias resolving to it. Rejected while any journey, route draft, or route version
+    /// every alias resolving to it. Rejected while any journey or route version
     /// refers to it or to one of its aliases; the commit rechecks that none does.
     DeleteIdentity {
         /// The identity.
@@ -897,7 +877,7 @@ pub enum Mutation {
         revision: Revision,
     },
     // PRD: A19.
-    /// Delete a route with its draft, every version, and its events, for good
+    /// Delete a route with every version, and its events, for good
     /// (deployment): only while no journey's lineage names any of its versions. Its id is never used again. Rejected when the route is not at `revision`; the
     /// commit rechecks the revision and that nothing has started using it.
     DeleteRoute {
@@ -1030,9 +1010,7 @@ impl Mutation {
             | Mutation::CreateRoute { .. }
             | Mutation::EditRoute { .. }
             | Mutation::SetRouteRetired { .. }
-            | Mutation::OpenDraft { .. }
-            | Mutation::DiscardDraft {}
-            | Mutation::PublishDraft {}
+            | Mutation::SaveAsRoute { .. }
             | Mutation::AddEdge { .. }
             | Mutation::RemoveEdge { .. }
             | Mutation::AddRole { .. }
@@ -1172,9 +1150,7 @@ impl Mutation {
             | Mutation::CreateRoute { .. }
             | Mutation::EditRoute { .. }
             | Mutation::SetRouteRetired { .. }
-            | Mutation::OpenDraft { .. }
-            | Mutation::DiscardDraft {}
-            | Mutation::PublishDraft {}
+            | Mutation::SaveAsRoute { .. }
             | Mutation::RemoveResource { .. }
             | Mutation::Transition { .. }
             | Mutation::Answer { .. }
@@ -1215,9 +1191,7 @@ impl Mutation {
             | Mutation::CreateRoute { .. }
             | Mutation::EditRoute { .. }
             | Mutation::SetRouteRetired { .. }
-            | Mutation::OpenDraft { .. }
-            | Mutation::DiscardDraft {}
-            | Mutation::PublishDraft {}
+            | Mutation::SaveAsRoute { .. }
             | Mutation::AddNode { .. }
             | Mutation::ReplaceNode { .. }
             | Mutation::RemoveNode { .. }
@@ -1286,6 +1260,35 @@ impl Mutation {
                 self,
                 Mutation::SetNodeField { .. } | Mutation::EditIdentity { .. }
             )
+    }
+
+    // PRD: A11.
+    /// True for a mutation that edits a graph's structure: its nodes, edges, roles, kinds,
+    /// default owner or resources. In a patch to a route it makes the patch publish the next
+    /// version; a route's header edits (`edit_route`, `set_route_retired`) never do.
+    #[must_use]
+    pub fn edits_graph(&self) -> bool {
+        matches!(
+            self,
+            Mutation::AddNode { .. }
+                | Mutation::SetNodeField { .. }
+                | Mutation::ReplaceNode { .. }
+                | Mutation::RemoveNode { .. }
+                | Mutation::AddEdge { .. }
+                | Mutation::RemoveEdge { .. }
+                | Mutation::AddRole { .. }
+                | Mutation::EditRole { .. }
+                | Mutation::RemoveRole { .. }
+                | Mutation::AddParticipationKind { .. }
+                | Mutation::EditParticipationKind { .. }
+                | Mutation::RemoveParticipationKind { .. }
+                | Mutation::SetDefaultOwner { .. }
+                | Mutation::SetParticipation { .. }
+                | Mutation::ClearParticipation { .. }
+                | Mutation::AddResource { .. }
+                | Mutation::EditResource { .. }
+                | Mutation::RemoveResource { .. }
+        )
     }
 
     /// True for the mutations that edit a proposal rather than a domain; a proposal's own

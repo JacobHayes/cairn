@@ -167,6 +167,9 @@ export function lineChange(changes: EdgeChanges, edges: readonly LineLink[]): Ex
 /** The editor of the node being typed in the additions: the one hold of an editor that is not a problem to fix. */
 export const ADD_NODE_EDITOR = "add-node";
 
+/** The editor name standing for a route's authoring forms holding input not yet saved. */
+export const AUTHORING_EDITOR = "authoring-forms";
+
 /** I6: why a proposal cannot be applied now, each a reason the screen names. */
 export type Blocker = "not_open" | "editing" | "unsaved" | "stale" | "unresolved" | "invalid" | "no_preview";
 

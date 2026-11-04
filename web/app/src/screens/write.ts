@@ -4,6 +4,7 @@
 // its rejection shows inline (A15) and is counted on the sync chip until it is discarded or
 // the next write of the edit replaces it, wherever the person has gone since.
 import type { Command } from "../data/edit-command.ts";
+import { titled } from "../data/proposals.ts";
 import { useWrite } from "../data/react.ts";
 import type { WriteView } from "../data/write-machine.ts";
 import { newPatchId, patchOf, type Rejection, type WriteIntent } from "../data/writes.ts";
@@ -27,6 +28,9 @@ export interface ScreenWrite {
 /** The patch a screen sends for `intent`, under the patch id `id`. */
 export function screenCommand(intent: WriteIntent, id: string = newPatchId()): Command {
   const patch = patchOf(intent, id);
+  if (intent.proposal !== undefined) {
+    return { kind: "patch", patch, note: titled(intent.proposal.title), proposal: intent.proposal.id };
+  }
   return intent.note === undefined ? { kind: "patch", patch } : { kind: "patch", patch, note: intent.note };
 }
 

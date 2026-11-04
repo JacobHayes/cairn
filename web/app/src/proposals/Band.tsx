@@ -3,23 +3,32 @@
 // destination as it is. Apply is one click when nothing holds it; while something does it is
 // `aria-disabled`, its title says what, and pressing it brings the rail forward and focuses the
 // rail's "Apply waits for" line (or the out-of-date panel), so the reason is one tap away where a title cannot be read.
-import { Link } from "react-router";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 
-import { useFrameActions } from "../shell/frame.tsx";
+import { editAddress, useRouteEdit } from "../routes/edit.ts";
+import { focusForm, openMenu } from "../ui/reveal.ts";
+import type { UnsavedForm } from "../authoring/unsaved.ts";
+
+import { useFrameActions, useFrameState } from "../shell/frame.tsx";
 import { Button } from "../ui/kit.tsx";
 import { useLayer, type Layer } from "./layer.ts";
 import { useToday, useUserWords } from "../data/react.ts";
 import { closedWords, landingOf, overWords, useLand } from "./landing.ts";
-import { holdsWords } from "./Rail.tsx";
+import { layerHolds } from "./Rail.tsx";
 import "./proposals.css";
 import { Tip } from "../ui/Tip.tsx";
 
-/** Brings the rail's hold line (or, where the proposal being out of date is the only hold, the out-of-date panel that says the refresh) into view and focuses it, after the column has had a moment to appear. */
-function showHolds(): void {
+/** Brings the rail's hold line (or, where the proposal being out of date is the only hold, the out-of-date panel that says the refresh) into view and focuses it, after the column has had a moment to appear; `absent` is told when there is none (a node's form has the rail's place). */
+function showHolds(absent: () => void): void {
   window.requestAnimationFrame(() => {
     const line = document.querySelector<HTMLElement>('[data-testid="apply-waits"], [data-testid="stale"]');
-    line?.scrollIntoView({ block: "nearest" });
-    line?.focus();
+    if (line === null) {
+      absent();
+      return;
+    }
+    line.scrollIntoView({ block: "nearest" });
+    line.focus();
   });
 }
 
@@ -45,10 +54,111 @@ function OverBand({ layer, title }: { layer: Layer; title: string }) {
   );
 }
 
-export function Band() {
-  const layer = useLayer();
+/** What Apply reads: a route's edit publishes a version, so it says which (none is named for the route it creates). */
+function applyWords(layer: Layer): string {
+  const after = layer.review?.after;
+  if (layer.kind !== "route" || (after != null && after.destination !== "route")) {
+    return "Apply";
+  }
+  if (layer.creates) {
+    return "Publish";
+  }
+  const was = layer.beforeShown?.of;
+  // A proposal held by a violation has no version after: it would publish the one that follows the version it sits on.
+  const version = after?.destination === "route" ? after.latest?.version : undefined;
+  if (version === undefined) {
+    return was === undefined ? "Apply" : `Publish version ${String(was + 1)}`;
+  }
+  return version > (was ?? 0) ? `Publish version ${String(version)}` : "Apply";
+}
+
+/** The route's Edit beside Apply while its proposal is open and not being edited: Done in the edit band takes edit mode off. */
+function EditProposal({ route, node }: { route: string; node: string | undefined }) {
+  const edit = useRouteEdit(route, false, node);
+  return !edit.offered || edit.on ? null : (
+    <Link className="button" to={edit.to} data-testid="edit-proposal">
+      {edit.label}
+    </Link>
+  );
+}
+
+/** How a held Publish points at an unfinished form of the route editor: edit mode and the node's panel (on the inspector's tab) come up, or its popover opens, and its field takes the focus. */
+function useShowUnsent(layer: Layer) {
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const frame = useFrameActions();
+  const showing = useFrameState()?.inspectorShowing ?? true;
+  return (form: UnsavedForm) => {
+    const route = layer.destination !== "deployment" && "route" in layer.destination ? layer.destination.route : undefined;
+    const node = form.node ?? layer.selected;
+    const editing = new URLSearchParams(search).get("edit") === "on";
+    // A sheet at its peek shows no pane: showing it brings it up before the field can take the focus.
+    if (form.node !== undefined && !showing) {
+      frame?.show("inspector");
+    }
+    if (route !== undefined && (!editing || (form.node !== undefined && form.node !== layer.selected))) {
+      void navigate(editAddress(route, search, true, node, layer.id));
+    }
+    if (form.menu !== undefined) {
+      window.requestAnimationFrame(() => { openMenu(form.menu ?? ""); });
+    }
+    focusForm(form.field);
+  };
+}
+
+/** Apply, or Publish for a route: one click when nothing holds it; while something does it is `aria-disabled`, says what, and brings the rail forward. Nothing where the proposal is not under review. */
+export function ApplyButton({ layer }: { layer: Layer }) {
   const frame = useFrameActions();
   const land = useLand(layer);
+  const show = useShowUnsent(layer);
+  // Where the rail is not on screen to say what Publish waits for, the band says it beside the button.
+  const [said, setSaid] = useState(false);
+  const proposal = layer.review?.proposal;
+  const reviewing = layer.reviewing;
+  if (layer.mode !== "reviewing" || reviewing === undefined || proposal === undefined) {
+    return null;
+  }
+  const held = proposal.status !== "open" || reviewing.blockers.length > 0 || reviewing.write.disabled;
+  const holds = layerHolds(layer, reviewing);
+  return (
+    <>
+      <Button
+        primary
+        aria-disabled={held ? "true" : undefined}
+        tip={holds}
+        data-testid="apply-proposal"
+        data-blockers={reviewing.blockers.join(" ")}
+        onClick={() => {
+          const unsent = reviewing.unsent[0];
+          // Input typed and not saved is found where it was typed: its form, with the focus in it.
+          if (unsent !== undefined) {
+            show(unsent);
+            setSaid(true);
+            return;
+          }
+          if (reviewing.blockers.length > 0) {
+            frame?.show("inspector");
+            showHolds(() => { setSaid(true); });
+            return;
+          }
+          if (!held) {
+            reviewing.apply(land);
+          }
+        }}
+      >
+        {applyWords(layer)}
+      </Button>
+      {said && holds !== undefined && reviewing.blockers.length > 0 ? (
+        <span className="muted small" role="status" data-testid="apply-waits-here">
+          {holds}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+export function Band() {
+  const layer = useLayer();
   if (layer === undefined) {
     return null;
   }
@@ -73,9 +183,6 @@ export function Band() {
   if (layer.mode !== "reviewing" || layer.reviewing === undefined) {
     return <OverBand layer={layer} title={title ?? ""} />;
   }
-  const reviewing = layer.reviewing;
-  const held = proposal.status !== "open" || reviewing.blockers.length > 0 || reviewing.write.disabled;
-  const holds = holdsWords(reviewing.blockers, reviewing.invalid);
   const creates = layer.creates ? `, which creates this ${layer.kind === "route" ? "route" : "journey"}` : "";
   return (
     <div className="layer-band" data-testid="layer-band" data-mode="reviewing" data-revision={proposal.revision}>
@@ -84,25 +191,8 @@ export function Band() {
           Reviewing &quot;{title}&quot;{creates}
         </span>
       </Tip>
-      <Button
-        primary
-        aria-disabled={held ? "true" : undefined}
-        tip={holds}
-        data-testid="apply-proposal"
-        data-blockers={reviewing.blockers.join(" ")}
-        onClick={() => {
-          if (reviewing.blockers.length > 0) {
-            frame?.show("inspector");
-            showHolds();
-            return;
-          }
-          if (!held) {
-            reviewing.apply(land);
-          }
-        }}
-      >
-        Apply
-      </Button>
+      <ApplyButton layer={layer} />
+      {layer.kind === "route" && layer.destination !== "deployment" && "route" in layer.destination ? <EditProposal route={layer.destination.route} node={layer.selected} /> : null}
       {close}
     </div>
   );

@@ -1,12 +1,12 @@
 // A route canvas's reads (ARCHITECTURE, Web UI: reads): what the route graph read finds for a
-// draft, a version and a route with nothing to draw, which ticks keep it current and what it
+// version and a route with nothing to draw, which ticks keep it current and what it
 // holds, and how a shown graph is derived and held.
 import { describe, expect, it } from "vitest";
 
 import type { Deployment, Deriver, Route, RouteVersion } from "../data/host.ts";
 import { sameKey, type ReadAt } from "../data/keyed-read.ts";
 import { FakeDeriver, FakeHost } from "../data/fake.test-support.ts";
-import { ROUTE_DERIVED, ROUTE_GRAPH, routeDerivedKey, routeGraphKey, type Derived, type RouteFound, type Shown } from "./route-reads.ts";
+import { ROUTE_DERIVED, ROUTE_GRAPH, routeDerivedKey, routeGraphKey, type Derived, type Shown } from "./route-reads.ts";
 import { routeScheduleKey } from "./route-views.ts";
 
 const graph = { nodes: [] };
@@ -16,39 +16,24 @@ const routeOf = (parts: Partial<Route>): Route => ({ header, revision: 3, ...par
 
 const at = <T>(): ReadAt<T> => ({ held: undefined, signal: new AbortController().signal, compatible: () => true });
 
-async function found(route: Route, versions: RouteVersion[], wanted?: number): Promise<RouteFound> {
+async function found(route: Route, versions: RouteVersion[], wanted?: number): Promise<Shown> {
   const host = new FakeHost();
   host.routesHeld.set("r_a", { route, versions });
   return ROUTE_GRAPH.read({ host, id: "r_a", version: wanted }, at());
 }
 
 describe("the route graph read", () => {
-  it("finds the draft when one is open and no version is asked for", async () => {
-    const draft = { graph: { nodes: [], default_owner: "r_x" } };
-    const result = await found(routeOf({ draft, versions: [1] }), [version(1)]);
-    expect(result).toMatchObject({ shown: { of: "draft", graph: draft.graph } });
-  });
-
-  it("finds the version asked for, or the latest when there is no draft", async () => {
+  it("finds the version asked for, or the latest when none is", async () => {
     const route = routeOf({ versions: [1, 2] });
-    expect(await found(route, [version(1), version(2)], 1)).toMatchObject({ shown: { of: 1 } });
-    expect(await found(route, [version(1), version(2)])).toMatchObject({ shown: { of: 2 } });
-  });
-
-  it("finds a version even while a draft is open, when one is asked for", async () => {
-    const route = routeOf({ draft: { graph }, versions: [1] });
-    expect(await found(route, [version(1)], 1)).toMatchObject({ shown: { of: 1 } });
-  });
-
-  it("finds nothing to draw for a route whose draft was discarded and that has no version", async () => {
-    const route = routeOf({});
-    expect(await found(route, [])).toEqual({ empty: route });
+    expect(await found(route, [version(1), version(2)], 1)).toMatchObject({ of: 1 });
+    expect(await found(route, [version(1), version(2)])).toMatchObject({ of: 2 });
   });
 
   it("holds the revision of the route it found, and is about that route only", () => {
     const route = routeOf({ revision: 7 });
+    const held: Shown = { route, graph: { nodes: [] }, of: 1 };
     const ticks = ROUTE_GRAPH.ticks?.({ host: new FakeHost(), id: "r_a", version: undefined });
-    expect(ticks?.holds({ empty: route })).toEqual([{ of: { domain: { route: "r_a" } }, revision: 7 }]);
+    expect(ticks?.holds(held)).toEqual([{ of: { domain: { route: "r_a" } }, revision: 7 }]);
     expect(ticks?.about({ domain: { route: "r_a" } })).toBe(true);
     expect(ticks?.about({ domain: { route: "r_b" } })).toBe(false);
     expect(ticks?.about({ domain: { journey: "r_a" } })).toBe(false);
@@ -80,7 +65,7 @@ function holding() {
 
 describe("a shown graph, derived and held", () => {
   const deployment: Deployment = { revision: 4 };
-  const shown: Shown = { route: routeOf({}), graph, of: "draft" };
+  const shown: Shown = { route: routeOf({}), graph, of: 1 };
   const key = (parts: { shown?: Shown; deployment?: Deployment | undefined }) => routeDerivedKey(new FakeDeriver(), parts.shown ?? shown, "deployment" in parts ? parts.deployment : deployment);
 
   it("has nothing to read before the deployment is held, or without a graph", () => {
@@ -98,7 +83,7 @@ describe("a shown graph, derived and held", () => {
     expect(sameKey(key({})?.freshness, base?.freshness)).toBe(true);
   });
 
-  it("is another read for another route, and for a draft and a version of one route", () => {
+  it("is another read for another route, and for another version of one route", () => {
     const other: Shown = { ...shown, route: routeOf({ header: { ...header, id: "r_b" } }) };
     expect(key({ shown: other })?.of).not.toEqual(key({})?.of);
     expect(key({ shown: { ...shown, of: 2 } })?.of).not.toEqual(key({})?.of);

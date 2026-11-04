@@ -348,7 +348,7 @@ pub const HISTORY_PARAMS: &[ParamSpec] = &[
 /// `GET /api/routes/{id}/export` (A13).
 pub const EXPORT_PARAMS: &[ParamSpec] = &[ParamSpec::one::<VersionNumber>(
     "version",
-    "The published version to export; the draft when none.",
+    "The published version to export; the latest when none.",
 )];
 
 /// A request's query parameters, checked against what its endpoint declares.

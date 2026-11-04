@@ -18,8 +18,8 @@ use crate::graph::Edge;
 use crate::node::ParticipationSource;
 use crate::number::SignedDays;
 use crate::patch::{
-    DraftSource, EdgeEnd, InsertedEdge, KindChoice, Mutation, Mutations, Override,
-    ParticipationRef, Patch, PatchTarget, RecordedEnd, Removal, RoleChoice, Transition,
+    EdgeEnd, InsertedEdge, KindChoice, Mutation, Mutations, Override, ParticipationRef, Patch,
+    PatchTarget, RecordedEnd, Removal, RoleChoice, Transition,
 };
 use crate::proposal::{ParticipationMapping, Proposal, ProposalDraft, ProposalStatus, ReviewItem};
 use crate::record::{GraphRecord, Record, RecordKey, RetiredKey, Write};
@@ -40,7 +40,6 @@ pub fn arb_domain() -> BoxedStrategy<Domain> {
 pub fn arb_graph_id() -> BoxedStrategy<GraphId> {
     prop_oneof![
         arb_journey_id().prop_map(GraphId::Journey),
-        arb_route_id().prop_map(GraphId::RouteDraft),
         (arb_route_id(), arb_version_number())
             .prop_map(|(route, version)| GraphId::RouteVersion { route, version }),
     ]
@@ -137,14 +136,7 @@ fn arb_lifecycle_mutation() -> BoxedStrategy<Mutation> {
         (arb_title(), prop::option::of(arb_markdown()))
             .prop_map(|(name, description)| Mutation::EditRoute { name, description }),
         any::<bool>().prop_map(|retired| Mutation::SetRouteRetired { retired }),
-        prop_oneof![
-            Just(DraftSource::Edit),
-            Just(DraftSource::Import),
-            arb_journey_id().prop_map(|journey| DraftSource::SaveAsRoute { journey }),
-        ]
-        .prop_map(|source| Mutation::OpenDraft { source }),
-        Just(Mutation::DiscardDraft {}),
-        Just(Mutation::PublishDraft {}),
+        arb_journey_id().prop_map(|journey| Mutation::SaveAsRoute { journey }),
     ]
     .boxed()
 }
@@ -533,8 +525,6 @@ fn arb_domain_record() -> BoxedStrategy<Record> {
     prop_oneof![
         arb_journey_header().prop_map(Record::JourneyHeader),
         arb_route_header().prop_map(Record::RouteHeader),
-        (arb_route_id(), prop::option::of(arb_version_number()))
-            .prop_map(|(route, extends)| Record::RouteDraft { route, extends }),
         (arb_route_id(), arb_version_number(), arb_timestamp()).prop_map(
             |(route, version, published_at)| Record::RouteVersion {
                 route,

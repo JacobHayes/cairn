@@ -1,26 +1,27 @@
-// What authoring's browser tests share: starting a route with an empty
-// draft, adding a node from the palette and reaching its structure, a node form's fields,
+// What authoring's browser tests share: starting a route as an empty
+// proposal in edit mode, adding a node from the palette and reaching its structure, a node form's fields,
 // roles, and a journey's edit mode, each the way a person does it.
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { versionSelect } from "./around.ts";
 import { fresh, open, openJourney, openSheet, settled, whenSettled } from "./shell.ts";
 
 /** A fresh name for a route this run starts. */
 export const routeName = (stem: string) => fresh(stem);
 
-/** Starts a route with an empty draft from the new-route form; its id, once its draft's canvas opens. */
+/** Starts a route from the new-route form; its id, once the proposal that makes it opens in edit mode. */
 export async function newRoute(page: Page, name: string): Promise<string> {
   await open(page, "/routes/new");
   const form = page.getByTestId("new-route");
   await form.getByLabel("New route name").fill(name);
   const id = await whenSettled(page, () => form.getByLabel("New route id").inputValue());
   await form.getByTestId("new-create").click();
-  await expect(versionSelect(page)).toContainText("Draft");
+  // The route is made by a proposal, opened in edit mode.
+  await expect(page).toHaveURL(new RegExp(`/routes/${id}/proposals/`));
+  await expect(page.getByTestId("authoring-bar")).toBeVisible();
   return id;
 }
 
-/** The open node's structure: a draft node's panel, or a journey node's in edit mode. */
+/** The open node's structure: a route node's panel in edit mode, or a journey node's in edit mode. */
 export function structure(page: Page): Locator {
   return page.getByTestId("authoring");
 }

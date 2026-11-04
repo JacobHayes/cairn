@@ -3,15 +3,18 @@
 //! roles). Only an item that still needs a choice blocks; everything else the items say is
 //! ordinary mutations, so apply runs them like any patch's and validates the result strictly.
 //!
-//! Cost: one pass over the mutations and one over the items, with a parent walk per added
+//! Cost: one pass over the mutations and one over the items, with a parent walk per
 //! node for exclusions, O((m + i) log n + n x depth).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
-    IdentityKey, Mutation, NodeKey, ParticipationMapping, ParticipationSource, Participations,
-    ProposalDraft, ReviewItem, RoleKey, UnresolvedItem, UnresolvedReason,
+    IdentityKey, Mutation, NodeFieldValue, NodeKey, ParticipationMapping, ParticipationSource,
+    Participations, ProposalDraft, ReviewItem, RoleKey, UnresolvedItem, UnresolvedReason,
 };
+
+use crate::edit::{add_requirement, full_removals};
+use crate::graph::Document;
 
 /// A proposal's mutations with its items' choices applied, and the items that still need a
 /// choice (their effect left out).
@@ -23,13 +26,17 @@ pub struct Resolved {
     pub unresolved: Vec<UnresolvedItem>,
 }
 
-/// C14, I6: the mutations a proposal applies once every item that needs a choice has one.
+/// C14, I6: the mutations a proposal applies once every item that needs a choice has one, to a
+/// destination whose graph is `base` (the route's latest version; none for any other).
 ///
 /// # Errors
 ///
 /// Every item that still needs a choice, or whose choice it does not offer.
-pub fn resolve(draft: &ProposalDraft) -> Result<Vec<Mutation>, Vec<UnresolvedItem>> {
-    let resolved = resolve_partial(draft);
+pub fn resolve(
+    draft: &ProposalDraft,
+    base: Option<&Document>,
+) -> Result<Vec<Mutation>, Vec<UnresolvedItem>> {
+    let resolved = resolve_partial(draft, base);
     if resolved.unresolved.is_empty() {
         Ok(resolved.mutations)
     } else {
@@ -38,18 +45,28 @@ pub fn resolve(draft: &ProposalDraft) -> Result<Vec<Mutation>, Vec<UnresolvedIte
 }
 
 /// Resolves what can be resolved, leaving out the effect of each item that cannot, for a
-/// preview of a proposal still under review.
+/// preview of a proposal still under review. A node the reviewer excludes that `base` already
+/// holds is removed with its subtree, so the version the proposal publishes leaves it out.
 #[must_use]
-pub fn resolve_partial(draft: &ProposalDraft) -> Resolved {
+pub fn resolve_partial(draft: &ProposalDraft, base: Option<&Document>) -> Resolved {
     let mut unresolved = Vec::new();
-    let mapping = Mapping::of(draft, &mut unresolved);
-    let excluded = excluded(draft);
+    let mut mapping = Mapping::of(draft, base, &mut unresolved);
+    let excluded = excluded(draft, base);
     let mut mutations: Vec<Mutation> = draft
         .mutations
         .as_slice()
         .iter()
         .filter_map(|mutation| rewrite(mutation, &excluded, &mapping, &mut unresolved))
         .collect();
+    // A role a mapping creates exists only here, so an edit the proposal holds of it is the
+    // role as it is created, not a change to a role the route has.
+    mutations.retain(|mutation| match mutation {
+        Mutation::EditRole { role } if mapping.new_roles.contains_key(&role.key) => {
+            mapping.new_roles.insert(role.key.clone(), role.clone());
+            false
+        }
+        _ => true,
+    });
     mutations.extend(
         mapping
             .new_roles
@@ -57,6 +74,10 @@ pub fn resolve_partial(draft: &ProposalDraft) -> Resolved {
             .cloned()
             .map(|role| Mutation::AddRole { role }),
     );
+    if let Some(base) = base {
+        remap_held(base, &mapping, &excluded, &mut mutations, &mut unresolved);
+        remove_excluded(draft, base, &mut mutations);
+    }
     unresolved.sort();
     unresolved.dedup();
     Resolved {
@@ -82,8 +103,14 @@ struct Mapping {
 }
 
 impl Mapping {
-    fn of(draft: &ProposalDraft, unresolved: &mut Vec<UnresolvedItem>) -> Self {
-        let default_owner = draft
+    fn of(
+        draft: &ProposalDraft,
+        base: Option<&Document>,
+        unresolved: &mut Vec<UnresolvedItem>,
+    ) -> Self {
+        // The owner the draft sets, else the one the route already has: a plan sets it only
+        // when it changes.
+        let set = draft
             .mutations
             .as_slice()
             .iter()
@@ -91,8 +118,11 @@ impl Mapping {
             .find_map(|mutation| match mutation {
                 Mutation::SetDefaultOwner { role } => Some(role.clone()),
                 _ => None,
-            })
-            .flatten();
+            });
+        let default_owner = match set {
+            Some(role) => role,
+            None => base.and_then(|base| base.default_owner.clone()),
+        };
         let mut mapping = Mapping::default();
         for (index, item) in draft.items.as_slice().iter().enumerate() {
             let ReviewItem::Participation {
@@ -172,9 +202,174 @@ impl Mapping {
     }
 }
 
-/// B8: the nodes the proposal adds that an excluded node holds, by the parents its added
-/// nodes name.
-fn excluded(draft: &ProposalDraft) -> BTreeSet<NodeKey> {
+/// Where the removals of nodes go among `mutations`: after the last replacement or parent
+/// move, else before the first addition, else last.
+fn replacements_end(mutations: &[Mutation]) -> usize {
+    mutations
+        .iter()
+        .rposition(|mutation| {
+            matches!(
+                mutation,
+                Mutation::ReplaceNode { .. }
+                    | Mutation::SetNodeField {
+                        value: NodeFieldValue::Parent(_),
+                        ..
+                    }
+            )
+        })
+        .map(|last| last + 1)
+        .or_else(|| {
+            mutations
+                .iter()
+                .position(|mutation| matches!(mutation, Mutation::AddNode { .. }))
+        })
+        .unwrap_or(mutations.len())
+}
+
+/// B8: a node `base` holds that the proposal does not add or replace, naming an identity the
+/// review maps, has its participations set to the mapping, so a choice reaches every holder of
+/// the identity and not only the nodes the proposal changes. Only participations are written,
+/// so another change the proposal holds to the node stays. An excluded node goes with its
+/// participations, so it is skipped: its mapping blocks nothing.
+fn remap_held(
+    base: &Document,
+    mapping: &Mapping,
+    excluded: &BTreeSet<NodeKey>,
+    mutations: &mut Vec<Mutation>,
+    unresolved: &mut Vec<UnresolvedItem>,
+) {
+    if mapping.items.is_empty() {
+        return;
+    }
+    let touched: BTreeSet<NodeKey> = mutations
+        .iter()
+        .filter_map(|mutation| match mutation {
+            Mutation::AddNode { node } | Mutation::ReplaceNode { node } => Some(node.key.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut gone = BTreeSet::new();
+    for mutation in mutations.iter() {
+        if let Mutation::RemoveNode { removal } = mutation {
+            gone.extend(removal.nodes().cloned());
+        }
+    }
+    let mut changes: Vec<Mutation> = Vec::new();
+    for node in base.nodes.values().filter(|node| {
+        !touched.contains(&node.key) && !gone.contains(&node.key) && !excluded.contains(&node.key)
+    }) {
+        let participations = mapping.participations(&node.participations, unresolved);
+        let held = node.participations.as_map();
+        let rewritten = participations.as_map();
+        for kind in held.keys().filter(|kind| !rewritten.contains_key(*kind)) {
+            changes.push(Mutation::ClearParticipation {
+                node: node.key.clone(),
+                kind: kind.clone(),
+            });
+        }
+        for (kind, source) in rewritten {
+            if held.get(kind) != Some(source) {
+                changes.push(Mutation::SetParticipation {
+                    node: node.key.clone(),
+                    kind: kind.clone(),
+                    source: source.clone(),
+                });
+            }
+        }
+    }
+    // Before any participation edit the proposal holds, so an edit made after the mapping
+    // applies is not written over by it.
+    let at = mutations
+        .iter()
+        .position(|mutation| {
+            matches!(
+                mutation,
+                Mutation::SetParticipation { .. } | Mutation::ClearParticipation { .. }
+            )
+        })
+        .map_or_else(
+            || replacements_end(mutations),
+            |first| first.min(replacements_end(mutations)),
+        );
+    mutations.splice(at..at, changes);
+}
+
+/// B8: the removal of each excluded node `base` holds, with its subtree, in the mutations: one
+/// set of removals read from `base` as the replacements before them leave it, in place of the
+/// removals the proposal drafted, placed after the replacements they read, so every one names
+/// what the graph holds when it applies.
+fn remove_excluded(draft: &ProposalDraft, base: &Document, mutations: &mut Vec<Mutation>) {
+    // Every node the route holds under an excluded one, as the proposal places them, including
+    // a held node moved into an excluded group the proposal adds.
+    let roots: BTreeSet<NodeKey> = excluded(draft, Some(base))
+        .into_iter()
+        .filter(|node| base.nodes.get(node).is_some())
+        .collect();
+    if roots.is_empty() {
+        return;
+    }
+    let mut gone = roots;
+    for mutation in mutations.iter() {
+        if let Mutation::RemoveNode { removal } = mutation {
+            gone.extend(removal.nodes().cloned());
+        }
+    }
+    mutations.retain(|mutation| !matches!(mutation, Mutation::RemoveNode { .. }));
+    let at = replacements_end(mutations);
+    let mut current = base.clone();
+    for mutation in mutations.iter().take(at) {
+        match mutation {
+            Mutation::ReplaceNode { node } => assert!(
+                current.nodes.put(node.clone()).is_ok(),
+                "a replacement keeps the node count"
+            ),
+            Mutation::SetNodeField {
+                node,
+                value: value @ NodeFieldValue::Parent(_),
+            } => {
+                if let Some(mut moved) = current.nodes.get(node).cloned() {
+                    assert!(
+                        value.clone().write(&mut moved),
+                        "a parent write always applies"
+                    );
+                    assert!(
+                        current.nodes.put(moved).is_ok(),
+                        "a parent move keeps the node count"
+                    );
+                }
+            }
+            Mutation::AddEdge { edge } => {
+                if let Some(mut holder) = current.nodes.get(&edge.node).cloned() {
+                    let _ = add_requirement(&mut holder, &edge.requires);
+                    assert!(
+                        current.nodes.put(holder).is_ok(),
+                        "an edge write keeps the node count"
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    let topmost: Vec<NodeKey> = gone
+        .iter()
+        .filter(|key| {
+            current
+                .nodes
+                .get(key)
+                .and_then(|node| node.parent.as_ref())
+                .is_none_or(|parent| !gone.contains(parent))
+        })
+        .cloned()
+        .collect();
+    let removals = full_removals(&current, &topmost)
+        .into_iter()
+        .map(|removal| Mutation::RemoveNode { removal });
+    mutations.splice(at..at, removals);
+}
+
+/// B8: the nodes that an excluded node holds in the structure the proposal leaves, `base`'s
+/// nodes as the proposal's additions and replacements place them, by the parents they name.
+fn excluded(draft: &ProposalDraft, base: Option<&Document>) -> BTreeSet<NodeKey> {
     let roots: BTreeSet<&NodeKey> = draft
         .items
         .as_slice()
@@ -190,15 +385,28 @@ fn excluded(draft: &ProposalDraft) -> BTreeSet<NodeKey> {
     if roots.is_empty() {
         return BTreeSet::new();
     }
-    let parents: BTreeMap<&NodeKey, Option<&NodeKey>> = draft
-        .mutations
-        .as_slice()
-        .iter()
-        .filter_map(|mutation| match mutation {
-            Mutation::AddNode { node } => Some((&node.key, node.parent.as_ref())),
-            _ => None,
-        })
-        .collect();
+    let mut parents: BTreeMap<&NodeKey, Option<&NodeKey>> = base.map_or_default(|base| {
+        base.nodes
+            .values()
+            .map(|node| (&node.key, node.parent.as_ref()))
+            .collect()
+    });
+    parents.extend(
+        draft
+            .mutations
+            .as_slice()
+            .iter()
+            .filter_map(|mutation| match mutation {
+                Mutation::AddNode { node } | Mutation::ReplaceNode { node } => {
+                    Some((&node.key, node.parent.as_ref()))
+                }
+                Mutation::SetNodeField {
+                    node,
+                    value: NodeFieldValue::Parent(parent),
+                } => Some((node, parent.as_ref())),
+                _ => None,
+            }),
+    );
     let mut found = BTreeSet::new();
     for start in parents.keys() {
         let mut at = Some(*start);
@@ -215,7 +423,7 @@ fn excluded(draft: &ProposalDraft) -> BTreeSet<NodeKey> {
     found
 }
 
-/// A drafted mutation as the save-as-route choices leave it: an excluded node is not added,
+/// A drafted mutation as the save-as-route choices leave it: an excluded node is not added or replaced,
 /// edges into one are dropped, and explicit identities become roles.
 fn rewrite(
     mutation: &Mutation,
@@ -223,7 +431,7 @@ fn rewrite(
     mapping: &Mapping,
     unresolved: &mut Vec<UnresolvedItem>,
 ) -> Option<Mutation> {
-    let Mutation::AddNode { node } = mutation else {
+    let (Mutation::AddNode { node } | Mutation::ReplaceNode { node }) = mutation else {
         return Some(mutation.clone());
     };
     if excluded.contains(&node.key) {
@@ -245,7 +453,10 @@ fn rewrite(
     if !mapping.roles.is_empty() || !mapping.items.is_empty() {
         node.participations = mapping.participations(&node.participations, unresolved);
     }
-    Some(Mutation::AddNode { node })
+    Some(match mutation {
+        Mutation::ReplaceNode { .. } => Mutation::ReplaceNode { node },
+        _ => Mutation::AddNode { node },
+    })
 }
 
 /// The node an item is about, for locating a violation.
@@ -254,6 +465,7 @@ pub(crate) fn item_node(item: &ReviewItem) -> Option<&NodeKey> {
     match item {
         ReviewItem::Exclusion { node, .. } => Some(node),
         ReviewItem::Participation { .. }
+        | ReviewItem::SavedFrom { .. }
         | ReviewItem::Cascade { .. }
         | ReviewItem::Violation { .. } => None,
     }

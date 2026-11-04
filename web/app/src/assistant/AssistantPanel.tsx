@@ -1,5 +1,5 @@
 // The assistant panel (I5, I7): the caller's conversation with the in-app assistant about a
-// journey or a route's draft, in the inspector column's ASSISTANT tab. A message is one turn on
+// journey or a route, in the inspector column's ASSISTANT tab. A message is one turn on
 // the host; the conversation shows as the host keeps it: the user's words, Cairn's receipt for
 // each write, and the replies. A proposal the last turn drafted links to proposal review (C14),
 // where applying it is the user's click. Offered only when the host's capabilities say there is
@@ -152,7 +152,7 @@ function Composer({ target, ready, sending, send }: { target: AssistantTarget; r
 function Empty({ target }: { target: AssistantTarget }) {
   return (
     <p className="muted" data-testid="assistant-empty">
-      {"journey" in target ? "Try: \u201CWhat should I do next?\u201D" : "Try: \u201CWhat does this draft still need?\u201D"}
+      {"journey" in target ? "Try: \u201CWhat should I do next?\u201D" : "Try: \u201CWhat does this route still need?\u201D"}
     </p>
   );
 }

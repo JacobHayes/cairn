@@ -7,9 +7,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
-    AttachmentKey, DeletedId, Domain, DraftSource, Edge, JourneyStatus, KeyRefs, KindKey, Lineage,
-    Mutation, Named, Node, NodeField, NodeFieldValue, NodeKey, ParticipationRef, Removal,
-    ReviewItem, RoleKey,
+    AttachmentKey, DeletedId, Domain, Edge, JourneyStatus, KeyRefs, KindKey, Lineage, Mutation,
+    Named, Node, NodeField, NodeFieldValue, NodeKey, ParticipationRef, Removal, ReviewItem,
+    RoleKey,
 };
 
 use crate::edit;
@@ -41,7 +41,6 @@ pub(crate) struct Cost {
 
 /// [`fold`] and what it cost. Passes repeat until one drops nothing so chained cancellations
 /// finish in one call.
-#[cfg_attr(not(feature = "testing"), expect(dead_code))]
 pub(crate) fn fold_counted(
     mutations: &[Mutation],
     items: &[ReviewItem],
@@ -116,8 +115,7 @@ impl Repeated {
 enum Lifecycle {
     Journey { status: JourneyStatus, live: bool },
     MissingJourney { deleted: bool },
-    RouteOpen { live: bool },
-    RouteClosed { can_open: bool },
+    Route { open: bool, live: bool },
     MissingRoute { deleted: bool },
     Deployment,
 }
@@ -135,7 +133,7 @@ impl Lifecycle {
     fn is_open(self) -> bool {
         match self {
             Self::Journey { status, .. } => status.accepts_changes(),
-            Self::RouteOpen { .. } => true,
+            Self::Route { open, .. } => open,
             _ => false,
         }
     }
@@ -143,7 +141,7 @@ impl Lifecycle {
     fn has_live(self) -> bool {
         matches!(
             self,
-            Self::Journey { live: true, .. } | Self::RouteOpen { live: true }
+            Self::Journey { live: true, .. } | Self::Route { live: true, .. }
         )
     }
 }
@@ -161,8 +159,8 @@ pub struct Taken {
 }
 
 impl Taken {
-    /// The keys `destination` holds in `records`: its graph, a route's draft and every
-    /// published version of it, retired keys included.
+    /// The keys `destination` holds in `records`: its graph, or every published version of a
+    /// route, retired keys included.
     #[must_use]
     pub fn of(records: &Records, destination: &Domain) -> Self {
         let mut taken = Self::default();
@@ -184,24 +182,19 @@ impl Taken {
             }
             Domain::Route(id) => {
                 if let Some(route) = records.routes.get(id) {
-                    if let Some(draft) = route.draft.as_ref() {
-                        taken.lifecycle = Lifecycle::RouteOpen { live: true };
-                        taken.take(&draft.graph);
-                        taken.hold(&draft.graph);
-                    } else {
-                        let latest = route.versions.iter().next_back().copied();
-                        let loaded = latest.and_then(|v| {
-                            records.versions.get(&Lineage {
-                                route: id.clone(),
-                                version: v,
-                            })
-                        });
-                        taken.lifecycle = Lifecycle::RouteClosed {
-                            can_open: latest.is_none() || loaded.is_some(),
-                        };
-                        if let Some(ver) = loaded {
-                            taken.hold(&ver.graph);
-                        }
+                    let latest = route.versions.iter().next_back().copied();
+                    let loaded = latest.and_then(|v| {
+                        records.versions.get(&Lineage {
+                            route: id.clone(),
+                            version: v,
+                        })
+                    });
+                    taken.lifecycle = Lifecycle::Route {
+                        open: latest.is_none() || loaded.is_some(),
+                        live: loaded.is_some(),
+                    };
+                    if let Some(ver) = loaded {
+                        taken.hold(&ver.graph);
                     }
                 } else {
                     let deleted = records.deleted.contains_key(&DeletedId::Route(id.clone()));
@@ -543,7 +536,10 @@ impl<'a> Pass<'a> {
             Mutation::CreateRoute { .. } => {
                 self.barrier();
                 if matches!(self.lifecycle, Lifecycle::MissingRoute { deleted: false }) {
-                    self.lifecycle = Lifecycle::RouteClosed { can_open: true };
+                    self.lifecycle = Lifecycle::Route {
+                        open: true,
+                        live: false,
+                    };
                 }
             }
             Mutation::SetJourneyStatus { status } => {
@@ -555,20 +551,6 @@ impl<'a> Pass<'a> {
                         status: *status,
                         live,
                     };
-                }
-            }
-            Mutation::OpenDraft { source } => {
-                self.barrier();
-                if matches!(self.lifecycle, Lifecycle::RouteClosed { can_open: true }) {
-                    self.lifecycle = Lifecycle::RouteOpen {
-                        live: matches!(source, DraftSource::Edit),
-                    };
-                }
-            }
-            Mutation::DiscardDraft {} | Mutation::PublishDraft {} => {
-                self.barrier();
-                if matches!(self.lifecycle, Lifecycle::RouteOpen { .. }) {
-                    self.lifecycle = Lifecycle::RouteClosed { can_open: false };
                 }
             }
             Mutation::InsertRoute { .. } | Mutation::ApplyProposal { .. } => {

@@ -5,7 +5,8 @@
 // did not land. The write a pick makes is the edit manager's; the banner reads it through
 // `useWriteById`, and the sync chip shows it too.
 import { useActorRef, useSelector } from "@xstate/react";
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 
 import { useSession, useCaller, useWriteById } from "../data/react.ts";
 import { currentAddress } from "../data/session.ts";
@@ -17,7 +18,7 @@ import { overlayOpen, typing } from "../ui/typing.ts";
 import { drawingView, edgeDrawing, type DrawingView, type KeySource, type Refusal } from "./edge-drawing.ts";
 import { titleIn, type Tree } from "./graph.ts";
 import { domainOf, type Authored } from "./target.ts";
-import { LOCAL_USER, previewOf } from "./write.ts";
+import { carryDrafts, LOCAL_USER, previewOf, startedAddress, startedElsewhere, startingProposal } from "./write.ts";
 
 /** An edge being drawn: what it is, and how to start or stop it. */
 export interface Connecting {
@@ -64,8 +65,19 @@ export interface EdgeDrawing extends Connecting {
 export function useEdgeDrawing(authored: Authored | undefined): EdgeDrawing {
   const session = useSession();
   const { caller } = useCaller();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  // The machine is made once; what it tells the page is read when it speaks.
+  const follow = useRef<(proposal: string) => void>(() => undefined);
+  follow.current = (proposal) => {
+    if (authored !== undefined) {
+      carryDrafts(authored.target, proposal);
+      void navigate(startedAddress(authored.target, proposal, undefined, search), { replace: true });
+    }
+  };
   const actor = useActorRef(edgeDrawing, {
     input: {
+      started: (proposal) => { follow.current(proposal); },
       edits: session.edits,
       preview: (graph, mutations, user) => previewOf({ deriver: session.deriver, user, authored: graph, mutations }),
       compatible: () => !session.skewed,
@@ -90,10 +102,11 @@ export function useEdgeDrawing(authored: Authored | undefined): EdgeDrawing {
     },
     pick: (to) => {
       // The actor, not the rendered view: two clicks may come before a render, and the second is swallowed too.
-      if (authored === undefined || !actor.getSnapshot().matches("active")) {
+      if (authored === undefined || !actor.getSnapshot().matches("active") || startedElsewhere(session.edits.getSnapshot().context.writes, authored)) {
         return false;
       }
-      actor.send({ type: "pick", to, authored, user: caller?.user ?? LOCAL_USER, address: currentAddress() });
+      const starts = startingProposal(authored);
+      actor.send({ type: "pick", to, authored, user: caller?.user ?? LOCAL_USER, address: currentAddress(), ...(starts === undefined ? {} : { starts }) });
       return true;
     },
   };

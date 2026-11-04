@@ -1,9 +1,8 @@
-// A route's draft authored by hand on its canvas (A11, A12): the draft is always in edit mode,
-// with the palette and the roles and participation kinds (StructureTools.tsx), drawing a requirement between two
-// cards, and a node's form in the inspector at the draft's address with the node's key. A
-// published version is read only: its nodes open in the inspector too, as what they say; when no
-// draft is open the header offers to open one from the latest version (RouteDraft.tsx). Every
-// edit is a patch to the route's draft.
+// A route authored by hand on its canvas (A11, A12): in edit mode the palette and the roles and
+// participation kinds (StructureTools.tsx), drawing a requirement between two cards, and a node's
+// form in the inspector at its address. A published version is read only: its nodes open in the
+// inspector too, as what they say. Every edit is a patch to the proposal that collects the
+// editor's changes, which publishes the next version when applied.
 import "./authoring.css";
 
 import { Link } from "react-router";
@@ -87,7 +86,6 @@ function VersionNode({ tree, node }: { tree: Tree; node: GraphNode }) {
           </Section>
         )}
       </div>
-      <p className="muted">A published version is read only. Open a draft to change it.</p>
     </div>
   );
 }
@@ -101,7 +99,7 @@ export function RouteNodePanel({ tree, held, nodeKey, close, authored, onRemoved
   if (node === undefined) {
     return (
       <aside className="detail-panel panel" data-testid="node-detail-missing">
-        <p className="callout">{authored === undefined ? "This version has no such node." : "The draft has no such node."}</p>
+        <p className="callout">{authored === undefined ? "This version has no such node." : "The proposal has no such node."}</p>
         <Link to={close}>Close</Link>
       </aside>
     );
