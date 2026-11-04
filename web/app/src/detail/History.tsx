@@ -131,7 +131,7 @@ function PatchItem({ scope, patch, told, name }: { scope: PatchScope; patch: Pat
         {name(lead.actor)} {what}
         {told.some((each) => each.byAgent) ? " (through an agent)" : ""}
       </span>
-      {note == null ? null : <div className="muted small" data-testid="history-note">{note}</div>}
+      {note == null ? null : <Markdown className="muted" text={note} data-testid="history-note" />}
       {view === undefined || decision === undefined
         ? null
         : answers.map((answer, index) => (

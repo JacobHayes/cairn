@@ -132,14 +132,3 @@ export function flatLines(view: Ready, rows: readonly NodeRow[], sort: SortBy | 
   const over = (row: NodeRow) => (sort === "due" || sort === "slack") && view.derived.nodes[row.key]?.open !== true;
   return [...ordered.filter((row) => !over(row)), ...ordered.filter(over)].map((row) => ({ key: row.key, depth: 0, row, container: false, foldable: false, open: false, guides: [] }));
 }
-
-/** B2, C12: a rationale's first paragraph as plain text, for a one-line cell. */
-export function firstParagraph(markdown: string): string {
-  const paragraph = markdown.trim().split(/\n\s*\n/)[0] ?? "";
-  return paragraph
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.|>)\s+/gm, "")
-    .replace(/[*_`~]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}

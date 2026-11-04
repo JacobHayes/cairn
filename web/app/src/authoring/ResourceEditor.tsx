@@ -12,6 +12,8 @@ import { useSession } from "../data/react.ts";
 
 import type { Deriver } from "../data/host.ts";
 import { Button, Input } from "../ui/kit.tsx";
+import { addressOf, nameOf, typeOf, type ResourceType } from "../detail/resource-kind.ts";
+import { LinkRow } from "../ui/LinkRow.tsx";
 import type { Resource } from "./graph.ts";
 import { mintKey } from "./keys.ts";
 import { countCheck, useValueProblems } from "./form-problems.ts";
@@ -21,9 +23,6 @@ import { placeholderOptions, useDraftStored } from "./placeholders.ts";
 import { Refusal, type NodeEditorProps } from "./StructureEditors.tsx";
 import { domainOf, type Authored } from "./target.ts";
 import { useAuthorWrite } from "./write.ts";
-
-/** The kinds of resource (A10), as the schema names their content. */
-export type ResourceType = "tip" | "template" | "example" | "reference" | "message_draft";
 
 const TYPES: { value: ResourceType; label: string }[] = [
   { value: "tip", label: "Tip" },
@@ -40,11 +39,6 @@ export interface ResourceForm {
   title: string;
   /** The tip's text, the link's address, or the draft as written (roles by id, decisions by path). */
   body: string;
-}
-
-/** A resource's type and its content. */
-export function typeOf(resource: Resource): ResourceType {
-  return resource.tip !== undefined ? "tip" : resource.message_draft !== undefined ? "message_draft" : resource.template !== undefined ? "template" : resource.example !== undefined ? "example" : "reference";
 }
 
 /** A resource's form; a draft's text is shown as an author writes it (the engine's reading of it). */
@@ -157,17 +151,16 @@ export function ResourceEditor({ authored, node }: NodeEditorProps) {
   const full = room.problems.count !== undefined;
   return (
     <div className="stack" data-testid="resource-editor">
-      {resources.length === 0 ? <span className="muted small">No resources.</span> : null}
       <ul className="detail-list">
         {resources.map((resource) => (
           <li key={resource.key} className="row" data-testid="resource" data-key={resource.key} data-type={typeOf(resource)}>
-            <span>
-              {resource.title ?? TYPES.find((each) => each.value === typeOf(resource))?.label} <span className="muted small">({typeOf(resource).replace("_", " ")})</span>
+            <LinkRow type={typeOf(resource).replace("_", " ")} title={resource.title} address={addressOf(resource)} />
+            <span className="row">
+              <Button disabled={opening} held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setOpening(true); void formOf(resource, authored, deriver).then((form) => { setEditing({ value: form, base: authored.revision, opened: form }); }).finally(() => { setOpening(false); }); }}>Edit</Button>
+              <Button aria-label={`Remove the resource ${nameOf(resource)}`} disabled={write.disabled} onClick={() => void write.run([{ op: "remove_resource", node: node.key, resource: resource.key }]).then((landed) => { if (landed && editing?.value.key === resource.key) { setEditing(undefined); } })}>
+                Remove
+              </Button>
             </span>
-            <Button disabled={opening} held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setOpening(true); void formOf(resource, authored, deriver).then((form) => { setEditing({ value: form, base: authored.revision, opened: form }); }).finally(() => { setOpening(false); }); }}>Edit</Button>
-            <Button aria-label={`Remove the resource ${resource.title ?? resource.key}`} disabled={write.disabled} onClick={() => void write.run([{ op: "remove_resource", node: node.key, resource: resource.key }]).then((landed) => { if (landed && editing?.value.key === resource.key) { setEditing(undefined); } })}>
-              Remove
-            </Button>
           </li>
         ))}
       </ul>

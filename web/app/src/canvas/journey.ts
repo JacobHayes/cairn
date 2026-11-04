@@ -12,7 +12,8 @@ import { currentStagesOf } from "../journeys/requests.ts";
 import { isFinished } from "../status/state.ts";
 import type { DisplayState } from "../status/words.ts";
 import type { CardBadge, CardBody, CardState, JourneyExtras, LevelNode, Looks } from "./model.ts";
-import { dependsWords, firstParagraph, footWords } from "./words.ts";
+import { plainText } from "../ui/markdown.tsx";
+import { dependsWords, footWords } from "./words.ts";
 import { snoozeWords } from "../status/snooze.ts";
 
 /** A node's display state (D8): the engine's one state, which the canvas shows as it is. */
@@ -82,7 +83,7 @@ function bodyOf(context: Context, node: GraphNode, derived: NodeDerived, at: Lev
       return undefined;
     }
     const rationale = view.journey.graph.state?.rationales?.[node.key];
-    return { kind: "answer", text: answerText(view, answer, node), rationale: rationale === undefined || rationale === "" ? undefined : firstParagraph(rationale) };
+    return { kind: "answer", text: answerText(view, answer, node), rationale: rationale === undefined || rationale === "" ? undefined : plainText(rationale, { firstParagraph: true }) };
   }
   if (derived.skips_beneath === true && state === "done") {
     return { kind: "marked_done", skipped: derived.skip_count ?? 0, keptPending: (derived.kept_work_pending ?? []).length > 0 };

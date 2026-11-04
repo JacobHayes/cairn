@@ -168,7 +168,8 @@ steps:
 - note: >-
     The workload and the baseline finish, which completes testing and opens
     reporting; the findings are written, and the findings reviewer is answered with a new
-    person created in the same patch.
+    person created in the same patch. The **draft report** is linked from the final
+    report; its layout is in [the report guide](example.org/guides/report).
   today: "2026-10-26"
   at: "2026-10-26T17:00:00Z"
   actor:

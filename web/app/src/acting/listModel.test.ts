@@ -6,7 +6,7 @@ import { actingView } from "./acting.test-support.ts";
 import { containerKeys } from "../plan/tree.ts";
 import { planOrder } from "../plan/tree.ts";
 import type { ListSettings } from "./address.ts";
-import { addableColumns, columnsOf, firstParagraph, flatLines, treeLines } from "./listModel.ts";
+import { addableColumns, columnsOf, flatLines, treeLines } from "./listModel.ts";
 import type { NodeRow } from "./why.ts";
 
 const view = actingView();
@@ -111,8 +111,4 @@ describe("snoozed nodes", () => {
       expect(keysOf(flatLines(view, mixed, sort))).toEqual(["n_work", "n_later", "n_pick", "n_meet"]);
     }
   });
-});
-
-it("a rationale in a cell is its first paragraph as plain text", () => {
-  expect(firstParagraph("We chose **Partner**: see [the memo](https://example.org).\n\nMore detail.")).toBe("We chose Partner: see the memo.");
 });

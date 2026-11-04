@@ -17,7 +17,7 @@ import { Badge } from "../ui/kit.tsx";
 import { TreeFold, TreeGuides } from "../ui/Tree.tsx";
 import type { ListSettings } from "./address.ts";
 import type { Column, Line } from "./listModel.ts";
-import { firstParagraph } from "./listModel.ts";
+import { plainText } from "../ui/markdown.tsx";
 import { factOf } from "./reasons.ts";
 import { RowActions } from "./RowActions.tsx";
 import { plural } from "../ui/words.ts";
@@ -254,7 +254,8 @@ export function Cell({ column, line, context }: { column: Column; line: Line; co
     }
     case "why": {
       const rationale = context.decisions.get(line.key)?.rationale;
-      return rationale === undefined ? null : <Tip tip={firstParagraph(rationale)} kind="cut"><span className="list-why">{firstParagraph(rationale)}</span></Tip>;
+      const why = rationale === undefined ? undefined : plainText(rationale, { firstParagraph: true });
+      return why === undefined ? null : <Tip tip={why} kind="cut"><span className="list-why">{why}</span></Tip>;
     }
     case "affects":
       return <Affects context={context} node={line.key} />;

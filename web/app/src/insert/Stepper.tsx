@@ -6,6 +6,7 @@
 // insertion and a person's are reviewed the same way). The same stepper serves a journey and a
 // route draft, since both are an `Authored` graph.
 import "./insert.css";
+import { plainText } from "../ui/markdown.tsx";
 
 import { useActorRef, useSelector } from "@xstate/react";
 import { useEffect, useMemo, useState } from "react";
@@ -38,7 +39,7 @@ function Offer({ offer, onChoose }: { offer: RouteOffer; onChoose: (version: num
     <li className="stack route-offer" data-testid="route-offer" data-route={offer.id}>
       <button type="button" className="route-choice" onClick={() => { onChoose(offer.latest); }}>
         <strong>{offer.name}</strong>
-        {offer.description === undefined ? null : <span className="muted small">{offer.description}</span>}
+        {offer.description === undefined ? null : <span className="muted small">{plainText(offer.description, { firstParagraph: true })}</span>}
       </button>
       {older.length === 0 ? null : (
         <details className="small">

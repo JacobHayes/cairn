@@ -5641,7 +5641,7 @@
         "type": "object"
       },
       "Markdown": {
-        "description": "Markdown, at most body_bytes_max (64 KiB) bytes.",
+        "description": "Markdown: paragraphs, lists, quotes, code, bold and italics, and links written as [text](https://...) or a bare https:// address; raw HTML shows as text. At most body_bytes_max (64 KiB) bytes.",
         "maxLength": 65536,
         "minLength": 1,
         "type": "string"

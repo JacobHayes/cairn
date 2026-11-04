@@ -1436,11 +1436,23 @@ input[type="radio"] {
 }
 
 /* ---- markdown --------------------------------------------------------------------------------- */
+/* Prose is the base size (DESIGN, Typography). */
+.markdown {
+  font-size: var(--type-base-size);
+}
 .markdown > :first-child {
   margin-top: 0;
 }
 .markdown > :last-child {
   margin-bottom: 0;
+}
+/* A long address wraps inside its row instead of spilling out of it. */
+.link-row {
+  min-width: 0;
+}
+.link-row > :is(a, span.mono) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .markdown-code {
   background: var(--color-band);

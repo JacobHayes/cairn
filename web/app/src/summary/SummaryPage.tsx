@@ -179,7 +179,7 @@ function About({ ready }: { ready: Ready }) {
       <OwnersLine ready={ready} all />
       {header.description == null ? null : <Markdown text={header.description} data-testid="overview-description" />}
       <LineageBlock ready={ready} lineage={lineage} />
-      {!writable && annotations.length === 0 ? null : <AnnotationList view={ready} node={null} annotations={annotations} bare showNone={false} />}
+      {!writable && annotations.length === 0 ? null : <AnnotationList view={ready} node={null} annotations={annotations} bare />}
     </section>
   );
 }

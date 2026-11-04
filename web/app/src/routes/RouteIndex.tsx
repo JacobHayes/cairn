@@ -19,6 +19,7 @@ import { activeJourneyCounts, inUseWords, startableVersion } from "./model.ts";
 import "../journeys/journeys.css";
 import { Failed } from "../ui/Failed.tsx";
 import { RetiredBadge } from "./RetiredBadge.tsx";
+import { plainText } from "../ui/markdown.tsx";
 import { Tip } from "../ui/Tip.tsx";
 
 const ACTIVE = { ...DEFAULT_FILTERS };
@@ -57,7 +58,10 @@ function UseCell({ route, reading }: { route: RouteSummary; reading: UseReading 
 function RouteRow({ route, reading }: { route: RouteSummary; reading: UseReading }) {
   const { header } = route;
   const start = startableVersion(route);
-  const summary = header.description?.split("\n")[0]?.trim();
+  const whole = header.description == null ? undefined : plainText(header.description);
+  const summary = header.description == null ? undefined : plainText(header.description, { firstParagraph: true });
+  // The row prints the first paragraph: the whole description is the tip when there is more than that.
+  const more = whole !== undefined && whole.replace(/\s+/g, " ") !== summary;
   return (
     <tr data-testid="route-row" data-route={header.id}>
       <td data-column="name">
@@ -66,8 +70,7 @@ function RouteRow({ route, reading }: { route: RouteSummary; reading: UseReading
           {header.retired === true ? <RetiredBadge /> : route.draft_open ? <Badge tone="warn">Draft open</Badge> : null}
         </span>
         {summary === undefined || summary === "" ? null : (
-          // The row prints the first line only: the whole description is the tip when there is more than that line.
-          <Tip tip={header.description?.trim()} kind={(header.description?.trim() ?? "") === summary ? "cut" : "describe"} tap={(header.description?.trim() ?? "") !== summary}>
+          <Tip tip={whole} kind={more ? "describe" : "cut"} tap={more}>
             <span className="cell-second cell-description">{summary}</span>
           </Tip>
         )}

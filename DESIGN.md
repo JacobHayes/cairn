@@ -77,7 +77,8 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 - **Buttons.** Hairline box on paper; primary is ink-filled, never blue. Disabled is 45% opacity and keeps its value.
 - **Inputs and selects.** Hairline box at `--control-h`; accent on focus. Fields carry a label above, never a placeholder alone. On a phone a text field is 16px, so the browser never zooms into it.
 - **Multi-value input.** One growing box of chips then the input. A value that fails stays in the input with the reason under it. This is the one chip: an active filter is the same chip.
-- **Links.** Text colour with an underline; never blue.
+- **Links.** Text colour with an underline; never blue. A link shows one anchor: its title, or its address when it has none, never both.
+- **Prose.** Every markdown field renders through the one Markdown component, which renders a fixed safe subset to elements, never HTML: paragraphs, lists, quotes, code, bold and italics, `[text](url)` links and bare `https://` addresses. Only `https`, `http` and `mailto` become links; anything else shows its words. Titles, labels and message drafts are plain text.
 - **Segmented control.** The active segment has the band fill and an ink underline, not the accent; so does a pressed toggle.
 - **Popover and menu.** Paper, framed, anchored to its control; its body scrolls; Esc closes and returns focus. Items are sentence case, grouped by frequency.
 - **Modal.** A native `<dialog>`, its body the scroller, Esc closes. Used rarely.

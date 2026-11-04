@@ -79,12 +79,6 @@ export function dependsWords(node: GraphNode, names: ConditionNames): string | u
   return decisionOf(condition) === undefined ? decisionsIn(condition).map((decision) => names.title(decision)).join(" and ") : conditionWords(condition, names);
 }
 
-/** The first paragraph of a markdown rationale as plain text, for a hover. */
-export function firstParagraph(markdown: string): string {
-  const first = markdown.trim().split(/\n\s*\n/)[0] ?? "";
-  return first.replace(/[*_`#>]|\[([^\]]*)\]\([^)]*\)/g, (_, text: string | undefined) => text ?? "").replace(/\s+/g, " ").trim();
-}
-
 /** What each kind of line is called, and how the Key says to tell it apart: one table, for the Key and for a line's card. */
 export const LINE_KIND_WORDS: Record<LineKind, { label: string; key: string }> = {
   requires: { label: "Needs", key: "the line ends in an arrow." },

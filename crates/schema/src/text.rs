@@ -62,7 +62,7 @@ fn check_body(text: &str, limit: Limit) -> Result<(), TextError> {
 
 /// Declares a newtype over `String` checked by `$check` against `$limit`.
 macro_rules! bounded_text {
-    ($(#[$doc:meta])* $name:ident, $check:ident, $limit:expr, $description:literal) => {
+    ($(#[$doc:meta])* $name:ident, $check:ident, $limit:expr, $description:expr) => {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(String);
@@ -95,12 +95,17 @@ bounded_text!(
     Limit::TitleBytes,
     "Single-line text, at most title_bytes_max (256) bytes."
 );
+/// What the web app renders of a `Markdown` field, in the words every agent reads (the type's
+/// schema description, so the API document, the route-file schema, and the tool schemas all
+/// carry it). The renderer shows exactly this and nothing else.
+pub const MARKDOWN_SUBSET: &str = "paragraphs, lists, quotes, code, bold and italics, and links written as [text](https://...) or a bare https:// address; raw HTML shows as text";
+
 bounded_text!(
     /// Markdown free text: a description, prompt, help text, note, or tip.
     Markdown,
     check_body,
     Limit::BodyBytes,
-    "Markdown, at most body_bytes_max (64 KiB) bytes."
+    format!("Markdown: {MARKDOWN_SUBSET}. At most body_bytes_max (64 KiB) bytes.")
 );
 bounded_text!(
     /// The reason a skip, override, or bypass requires.

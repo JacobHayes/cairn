@@ -1,15 +1,17 @@
 // G1, G2: the node's notes and links, attributed and timestamped, each editable and
-// deletable, and a link designated as the node's artifact or not (G2: a `requires_artifact`
-// deliverable's guard looks for one on the node itself; removing it after completion leaves
-// the node done and `stale`). Adding one is a form kept as a draft until it is sent. The
+// deletable; a link is the node's artifact by its type, which Edit picks (G2: a
+// `requires_artifact` deliverable's guard looks for one on the node itself; removing it after
+// completion leaves the node done and `stale`). Adding one is a form kept as a draft until it
+// is sent. The
 // journey's own notes and links (G1, on the journey's overview) are the same list with no
 // node, and no artifact.
 import type { Schema } from "@cairn/client";
 
 import { useUserWords } from "../data/react.ts";
 import { dateWords } from "../status/when.ts";
-import { Badge, Button, Input } from "../ui/kit.tsx";
-import { Markdown, safeHref } from "../ui/markdown.tsx";
+import { Button, Input } from "../ui/kit.tsx";
+import { LinkRow } from "../ui/LinkRow.tsx";
+import { Markdown } from "../ui/markdown.tsx";
 import { foldKey } from "./folds.ts";
 import type { Annotation, NodeDetail, Ready } from "./model.ts";
 import { Section } from "./parts.tsx";
@@ -39,11 +41,6 @@ export function withContent(body: Body, type: AnnotationType, text: string): Bod
   const kept: Body = { key: body.key, node: body.node ?? null };
   const titled = body.title == null || body.title === "" ? kept : { ...kept, title: body.title };
   return { ...titled, [type]: text };
-}
-
-/** G2: designating a link as the artifact, or a designated one back to a plain reference. */
-export function designated(body: Body, artifact: boolean): Body {
-  return withContent(body, artifact ? "artifact" : "reference", contentOf(body).text);
 }
 
 /** A fresh attachment key: `a_` and 24 hex digits from the browser's random UUID. */
@@ -100,31 +97,20 @@ function Editor({ write, node, form, types }: { write: NodeWrite; node: string |
   );
 }
 
-function Item({ annotation, today, write, onEdit }: { annotation: Annotation; today: string; write: NodeWrite; onEdit: () => void }) {
+export function Item({ annotation, today, userWords, write, held, onEdit }: { annotation: Annotation; today: string; userWords: (user: string) => string; write: NodeWrite; held?: string | undefined; onEdit: () => void }) {
   const { body } = annotation;
   const { type, text } = contentOf(body);
   const link = type !== "note";
-  const designates = link && body.node != null;
-  const userWords = useUserWords();
   return (
     <li className="stack attachment" data-testid="annotation" data-key={body.key} data-type={type}>
-      <span className="row">
-        <Badge tone={type === "artifact" ? "good" : "plain"}>{type}</Badge>
-        {body.title == null ? null : <strong>{body.title}</strong>}
-        {link ? safeHref(text) ? <a href={text} target="_blank" rel="noreferrer noopener">{text}</a> : <span className="mono">{text}</span> : null}
-      </span>
+      {link ? <LinkRow type={type} tone={type === "artifact" ? "good" : "plain"} title={body.title} address={text} /> : <LinkRow type={type} title={body.title} />}
       {link ? null : <Markdown text={text} />}
       <span className="muted small">
         Added by {userWords(annotation.created_by)} on {dateWords(annotation.created_at.slice(0, 10), today)}
         {annotation.edited_at == null ? "" : `; edited ${dateWords(annotation.edited_at.slice(0, 10), today)}`}
       </span>
       {!write.writable ? null : <span className="row">
-        <Button disabled={write.disabled} onClick={onEdit}>Edit</Button>
-        {designates ? (
-          <Button disabled={write.disabled} onClick={() => void write.run([{ op: "edit_annotation", annotation: designated(body, type !== "artifact") }])}>
-            {type === "artifact" ? "Not the artifact" : "Make it the artifact"}
-          </Button>
-        ) : null}
+        <Button disabled={write.disabled} held={held} onClick={onEdit}>Edit</Button>
         <Button disabled={write.disabled} onClick={() => void write.run([{ op: "remove_annotation", annotation: body.key }])}>
           Remove
         </Button>
@@ -146,7 +132,6 @@ export function AnnotationList({
   bare = false,
   open = true,
   fold,
-  showNone = true,
 }: {
   view: Ready;
   node: string | null;
@@ -156,10 +141,9 @@ export function AnnotationList({
   /** Whether the section starts open, and the key its fold is remembered under (folds.ts). */
   open?: boolean;
   fold?: string;
-  /** Whether an empty list says "None yet." */
-  showNone?: boolean;
 }) {
   const write = useNodeWrite(view, `annotations:${node ?? "journey"}`, node ?? undefined);
+  const userWords = useUserWords();
   const form = useFormDraft<AnnotationDraft>(write.journey, node ?? "journey", "annotation");
   const types = node === null ? ANNOTATION_TYPES.filter((type) => type !== "artifact") : ANNOTATION_TYPES;
   const edit = (annotation: Annotation) => {
@@ -168,10 +152,9 @@ export function AnnotationList({
   };
   const body = (
     <>
-      {annotations.length === 0 && showNone ? <span className="muted small">None yet.</span> : null}
       <ul className="plain-list stack">
         {annotations.map((annotation) => (
-          <Item key={annotation.body.key} annotation={annotation} today={view.derived.today} write={write} onEdit={() => { edit(annotation); }} />
+          <Item key={annotation.body.key} annotation={annotation} today={view.derived.today} userWords={userWords} write={write} held={form.draft === undefined ? undefined : "Save or cancel the form below first, or its changes are lost"} onEdit={() => { edit(annotation); }} />
         ))}
       </ul>
       {!write.writable ? null : form.draft === undefined ? (

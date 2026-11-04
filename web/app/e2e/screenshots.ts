@@ -20,7 +20,7 @@ import type { AddressName } from "../src/address.ts";
 import { JOURNEY_OFFERS, ROUTE_OFFERS } from "../src/journeys/view.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { reviewOpen } from "./proposals.ts";
-import { openEditing, openForm, saveForm } from "./authoring.ts";
+import { openEditing, openForm, saveForm, section as authoringSection } from "./authoring.ts";
 import { section } from "./detail.ts";
 import { holdToday, nodeCard, nodePanel, open, openAt, openFromCanvas, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
 
@@ -125,6 +125,8 @@ const DRAFTING_WINDOW = { width: 1440, height: 900 };
 
 /** The nodes whose pin, answer and snooze carry a time of day in the fixtures, and the day and time the pin form is typed with (in the deployment's zone). */
 const TIMED = { pin: "n_findings", answer: "n_meeting_date", snooze: "n_decision_meeting" } as const;
+/** The deliverable whose description carries links, and whose guidance and notes hold titled links. */
+const LINKED = "n_final_report";
 const TYPED_PIN = { day: "2026-10-26", time: "09:30" } as const;
 
 /** Node `node`'s inspector in the list of `journey`. */
@@ -265,9 +267,10 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   ],
   journeyNode: [
     { name: "list", reach: (page, on) => journeyAt(page, on.journey, "list", on.node), ready: (page) => inspector(page).getByTestId("detail-header") },
-    { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", on.node); await fitGraph(page); }, ready: (page, on) => nodePanel(page, on.node) },
     { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on, { editing: false }), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
     { name: "kept-item-editor", reach: (page, on) => keptForPerson(page, on, { editing: true }), ready: (page) => page.getByLabel(`Only a person ticks ${KEPT_ITEMS[0]}`), only: "desktop" },
+    { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
+    { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "author-resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
     { name: "pin-time-form", reach: (page, on) => enterPin(page, on), ready: (page) => page.getByTestId("pin-form"), only: "desktop" },
     { name: "pinned-time", reach: async (page, on) => { await settledInspector(page, on.journey, TIMED.pin); await section(nodePanel(page, TIMED.pin), "dates"); }, ready: (page) => nodePanel(page, TIMED.pin).getByTestId("dates") },
     { name: "answered-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.answer), ready: (page) => nodePanel(page, TIMED.answer) },
@@ -280,7 +283,9 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   routes: [{ name: "index", reach: (page) => indexAt(page, "/routes"), ready: (page) => page.getByTestId("routes") }],
   routeNew: [{ name: "form", reach: (page) => indexAt(page, "/routes/new"), ready: (page) => page.getByTestId("new-route") }],
   route: nonEmpty(viewsOf(ROUTE_OFFERS.screens, async (page, on, view) => { await routeAt(page, on.route, view); if (view === "graph") { await fitGraph(page); } }, routeReady)),
-  routeNode: [{ name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${on.node}`), ready: (page) => page.getByTestId("route-node") }],
+  routeNode: [
+    { name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${LINKED}`), ready: (page) => page.getByTestId("route-node") },
+  ],
   routeEdge: [{ name: "edge-card", reach: async (page, on) => { await routeAt(page, on.route, "graph", `/edges/${on.edge}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [{ name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") }],

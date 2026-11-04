@@ -122,6 +122,6 @@ pub use state::{
     AnswerText, AnswerValue, Bypass, Guard, GuardFailure, JourneyState, NodeState, OverrideKind,
     Overrides, Reopened, SnoozeTarget, StaleReason, State,
 };
-pub use text::{Email, Markdown, Reason, TextError, Title, Url};
+pub use text::{Email, MARKDOWN_SUBSET, Markdown, Reason, TextError, Title, Url};
 pub use touched::TouchedSet;
 pub use when::When;

@@ -424,6 +424,11 @@ button.person-mark {
   border-bottom: 1px dashed var(--color-border);
 }
 
+/* The section's own rule closes the list; a last row adds none beside it. */
+.attachment:last-child {
+  border-bottom: 0;
+}
+
 .draft {
   margin: 0;
   padding: var(--space-2) var(--space-3);

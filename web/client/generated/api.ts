@@ -2899,7 +2899,7 @@ export interface components {
              */
             seq: number;
         };
-        /** @description Markdown, at most body_bytes_max (64 KiB) bytes. */
+        /** @description Markdown: paragraphs, lists, quotes, code, bold and italics, and links written as [text](https://...) or a bare https:// address; raw HTML shows as text. At most body_bytes_max (64 KiB) bytes. */
         Markdown: string;
         /**
          * @description How an agent reaches this host's MCP server: what the Connect an agent page tells a

@@ -11,6 +11,7 @@ import { routeRead, type RouteRead } from "../data/reads.ts";
 import { valueOf } from "../data/keyed-read.ts";
 import { useLive, useToday } from "../data/react.ts";
 import { journeyPath, newJourneyPath } from "../journeys/address.ts";
+import { Markdown } from "../ui/markdown.tsx";
 import { dateWords } from "../status/when.ts";
 import { startsJourneys, versionRows, type VersionRow } from "./model.ts";
 
@@ -27,7 +28,7 @@ export function RouteFacts({ read, children }: { read: RouteRead; children?: Rea
   }
   return (
     <div className="stack" data-testid="route-facts">
-      {header.description == null ? null : <p data-testid="route-description">{header.description}</p>}
+      {header.description == null ? null : <Markdown text={header.description} data-testid="route-description" />}
       {children}
     </div>
   );

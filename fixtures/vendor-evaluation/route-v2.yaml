@@ -2,7 +2,7 @@ format: 1
 route: vendor-evaluation
 name: Vendor evaluation
 description: >-
-  Evaluate a vendor's product against a comparison set and report a
+  Evaluate a vendor's **product** against a comparison set and report a
   recommendation at a decision meeting.
 extends: 1
 default_owner: eval_owner
@@ -212,6 +212,10 @@ nodes:
   parent: reporting/final-review
   kind: deliverable
   title: Final report
+  description: >-
+    Write up the **recommendation** and the evidence behind it. Findings are kept
+    at https://example.org/evaluations/findings; the layout is in [the report
+    guide](example.org/guides/report).
   weight: 5
   estimate: 3
   requires_artifact: true

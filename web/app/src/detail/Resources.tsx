@@ -8,10 +8,11 @@ import type { RenderedDraft } from "@cairn/wasm";
 import type { Deriver } from "../data/host.ts";
 import { PROJECTION, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import { useKeyedRead, useSession } from "../data/react.ts";
-import { Badge } from "../ui/kit.tsx";
 import { CopyButton } from "../ui/CopyButton.tsx";
-import { Markdown, safeHref } from "../ui/markdown.tsx";
+import { LinkRow } from "../ui/LinkRow.tsx";
+import { Markdown } from "../ui/markdown.tsx";
 import { foldKey } from "./folds.ts";
+import { addressOf, typeOf } from "./resource-kind.ts";
 import { journeyPath } from "../journeys/address.ts";
 import type { NodeDetail, Ready } from "./model.ts";
 import { Section } from "./parts.tsx";
@@ -62,16 +63,11 @@ function MessageDraft({ view, node, resource }: { view: Ready; node: string; res
   );
 }
 
-function Item({ view, node, resource }: { view: Ready; node: string; resource: Resource }) {
-  const kind = resource.tip !== undefined ? "tip" : resource.message_draft !== undefined ? "message draft" : resource.template !== undefined ? "template" : resource.example !== undefined ? "example" : "reference";
-  const link = resource.template ?? resource.example ?? resource.reference;
+export function Item({ view, node, resource }: { view: Ready; node: string; resource: Resource }) {
+  const type = typeOf(resource);
   return (
     <li className="stack attachment" data-testid="resource" data-key={resource.key}>
-      <span className="row">
-        <Badge>{kind}</Badge>
-        {resource.title == null ? null : <strong>{resource.title}</strong>}
-        {link === undefined ? null : safeHref(link) ? <a href={link} target="_blank" rel="noreferrer noopener">{link}</a> : <span className="mono">{link}</span>}
-      </span>
+      <LinkRow type={type.replace("_", " ")} title={resource.title} address={addressOf(resource)} />
       {resource.tip === undefined ? null : <Markdown text={resource.tip} />}
       {resource.message_draft === undefined ? null : <MessageDraft view={view} node={node} resource={resource.key} />}
     </li>

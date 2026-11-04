@@ -1,9 +1,9 @@
-// G1, G2: a note or link's content and its artifact designation; G3: a rendered draft's copy
+// G1, G2: a note or link's content; G3: a rendered draft's copy
 // text; J4: history pages joined where a patch spans two.
 import type { Schema } from "@cairn/client";
 import { describe, expect, it } from "vitest";
 
-import { contentOf, designated, newAttachmentKey, withContent } from "./Attachments.tsx";
+import { contentOf, newAttachmentKey, withContent } from "./Attachments.tsx";
 import { Reads, appended } from "./History.tsx";
 import { journeyUrl } from "./Resources.tsx";
 
@@ -13,12 +13,6 @@ describe("annotations (G1, G2)", () => {
   it("reads a link's type and address, and a note's text", () => {
     expect(contentOf(link)).toEqual({ type: "reference", text: "https://example.org/r" });
     expect(contentOf({ key: "a_two", note: "Hello" })).toEqual({ type: "note", text: "Hello" });
-  });
-
-  it("designates a link as the artifact and back, keeping its key, node, title, and address", () => {
-    const artifact = designated(link, true);
-    expect(artifact).toEqual({ key: "a_one", node: "n_a", title: "Draft", artifact: "https://example.org/r" });
-    expect(designated(artifact, false)).toEqual(link);
   });
 
   it("writes one content field, of the type chosen", () => {
