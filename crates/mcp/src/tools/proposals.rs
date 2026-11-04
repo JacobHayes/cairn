@@ -18,8 +18,12 @@ pub(crate) const SPECS: &[Spec] = &[
     Spec {
         name: "edit_proposal",
         description: "Replace the whole content of an open proposal, discard it, or refresh it, \
-            against its editing revision. To add to it, write the same patch again with its \
-            `proposal` and `proposal_revision`.",
+            against its editing revision. To change part of it, write the change with its \
+            `proposal` and `proposal_revision`: a change to what it adds folds into it. A \
+            replace carries the whole draft: build it from every page of `mutations` and of \
+            `items` that `get_proposal` returns (follow `cursor` and `items_cursor` until no \
+            `next` remains), all at one editing revision (start again if a page reports \
+            another), and replace against that revision; a shorter draft drops the rest.",
         writes: Writes::Proposal,
         destructive: true,
         schema: schema_citing_mutations::<EditProposal>,

@@ -285,8 +285,10 @@ mod mcp_in_process {
             assert_eq!(proposed["status"], "saved", "{arguments}");
             assert_eq!(proposed["destination"], destination, "{arguments}");
             let id = &arguments["proposal"];
-            let held = agent.ok("get_proposal", json!({ "proposal": id })).await;
-            let mutations = held["proposal"]["draft"]["mutations"].as_array().unwrap();
+            let held = agent
+                .ok("get_proposal", json!({ "proposal": id, "mutations": true }))
+                .await;
+            let mutations = held["mutations"]["items"].as_array().unwrap();
             let fields = drafts.as_object().unwrap();
             assert!(
                 mutations

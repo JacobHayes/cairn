@@ -164,6 +164,11 @@ impl<T> Default for Cut<T> {
 }
 
 impl<T> Cut<T> {
+    /// The list holds nothing.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.total == 0
+    }
+
     /// The first page of `items`.
     pub(crate) fn of(items: Vec<T>) -> Self {
         let Paged { items, total, .. } = page(items, Cursor::START);

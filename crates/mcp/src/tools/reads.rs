@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
     Actor, AgentId, AttachmentKey, Consequences, Cursor, Domain, EventType, Identity, IdentityKey,
-    JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown, Node, NodeKey, ParticipationKind,
-    PatchEvents, PatchId, Proposal, ProposalId, ProposalPreview, Revision, RevisionConflict, Role,
+    JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown, Mutation, Node, NodeKey,
+    ParticipationKind, PatchEvents, PatchId, Proposal, ProposalClosing, ProposalId,
+    ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, Revision, RevisionConflict, Role,
     RoleKey, RouteHeader, RouteId, Subject, Timestamp, Title, TouchedSet, UnresolvedItem, UserId,
     VersionNumber, Violation, Write, to_yaml,
 };
@@ -80,8 +81,8 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "get_proposal",
-        description: "A proposal's content and status; with `review`, what applying it now \
-            would do.",
+        description: "A proposal's header, a page of its review items and what it does in counts; `review` \
+            adds what applying it now would do, `mutations` a page of its drafted mutations.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<GetProposal>,
@@ -400,14 +401,55 @@ pub(crate) struct GetProposal {
     /// Also preview what applying it now would do.
     #[serde(default)]
     review: bool,
+    /// Also a page of its drafted mutations, in order.
+    #[serde(default)]
+    mutations: bool,
+    /// With `mutations`, where the page starts.
+    #[serde(default)]
+    cursor: Cursor,
+    /// Where the page of review items starts, from the `next` of the last page of them.
+    #[serde(default)]
+    items_cursor: Cursor,
 }
 
-/// A proposal, and its review when asked for.
+/// A proposal's header and outline, its review when asked for, and its drafted mutations when
+/// asked for.
 #[derive(Debug, Serialize, JsonSchema)]
 struct ProposalOutput {
-    proposal: Proposal,
+    proposal: ProposalHeader,
+    /// A page of its review items (identity mappings, exclusions, cascades) with the choices
+    /// made; absent for a proposal you drafted yourself. More pages come with `items_cursor`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    items: Option<Paged<ReviewItem>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mutations: Option<Paged<Mutation>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     review: Option<Review>,
+}
+
+// PRD: C14, I6.
+/// A proposal without its drafted mutations.
+#[derive(Debug, Serialize, JsonSchema)]
+struct ProposalHeader {
+    id: ProposalId,
+    title: Title,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<Markdown>,
+    destination: Domain,
+    status: ProposalStatus,
+    /// Its editing revision: the next change to it and `reviewed_revision` name it.
+    revision: Revision,
+    /// The destination's revision it was drafted against: the base of anything added.
+    destination_revision: Revision,
+    created_by: UserId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposing_agent: Option<AgentId>,
+    created_at: Timestamp,
+    /// Who applied or discarded it, and when; absent while it is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closed: Option<ProposalClosing>,
+    /// What it does, in counts.
+    outline: ProposalOutline,
 }
 
 // PRD: C14, D7.
@@ -858,28 +900,57 @@ impl ToolSet {
         arguments: GetProposal,
     ) -> Result<ProposalOutput, ToolError> {
         let id = &arguments.proposal;
-        if arguments.review {
-            let destination = self
-                .service
-                .proposal(id)
-                .await?
-                .ok_or_else(|| ToolError::not_found(format_args!("proposal {id}")))?
-                .destination;
+        let proposal = self
+            .service
+            .proposal(id)
+            .await?
+            .ok_or_else(|| ToolError::not_found(format_args!("proposal {id}")))?;
+        let (proposal, outline, review) = if arguments.review {
             let review = self
                 .service
-                .preview_proposal(call, &destination, id)
+                .preview_proposal(call, &proposal.destination, id)
                 .await?;
-            return Ok(ProposalOutput {
-                proposal: review.proposal.clone(),
-                review: Some(review.into()),
-            });
-        }
-        let proposal = self.service.proposal(id).await?;
-        let proposal =
-            proposal.ok_or_else(|| ToolError::not_found(format_args!("proposal {id}")))?;
+            // What it does once the reviewer's choices are resolved.
+            let outline = review.preview.outline.clone();
+            (review.proposal.clone(), outline, Some(Review::from(review)))
+        } else {
+            let outline = ProposalOutline::of(proposal.draft.mutations.as_slice());
+            (proposal, outline, None)
+        };
+        let Proposal {
+            id,
+            destination,
+            revision,
+            status,
+            draft,
+            proposing_agent,
+            created_by,
+            created_at,
+            closed,
+        } = proposal;
+        let header = ProposalHeader {
+            id,
+            title: draft.title,
+            description: draft.description,
+            destination,
+            status,
+            revision,
+            destination_revision: draft.destination_revision,
+            created_by,
+            proposing_agent,
+            created_at,
+            closed,
+            outline,
+        };
+        let mutations = arguments
+            .mutations
+            .then(|| page(draft.mutations.into_vec(), arguments.cursor));
         Ok(ProposalOutput {
-            proposal,
-            review: None,
+            proposal: header,
+            items: (!draft.items.as_slice().is_empty())
+                .then(|| page(draft.items.into_vec(), arguments.items_cursor)),
+            mutations,
+            review,
         })
     }
 

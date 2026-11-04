@@ -221,7 +221,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **I3** The snapshot is the first agent read and stays small at any size: the journey's facts and counts. Each count is the total of a node list filter, and reads of those lists and of single nodes carry the rest.
 - **I4** Agent instructions ship with the server, so any connected agent gets them.
 - **I5** The in-app assistant uses the same tools and instructions as an external agent. It writes what the user asks for directly, and proposes a change that is structural, large, or ambiguous. It never applies a proposal or imports a file. It is optional.
-- **I6** A proposal is where a patch lands: any write naming a proposal adds to it instead of applying, creating it if new. Anyone can review, edit, apply, or discard one. Apply checks the destination's base, validates, and commits atomically; a stale proposal is refreshed and reviewed again.
+- **I6** A proposal is where a patch lands: any write naming a proposal adds to it instead of applying, creating it if new. A proposal holds what it would do, not how it was drafted: a change to something it adds is folded into that addition. Anyone can review, edit, apply, or discard one. Apply checks the destination's base, validates, and commits atomically; a stale proposal is refreshed and reviewed again.
 - **I7** An agent has its user's capabilities, except ticking an item kept for a person (G5); applying a proposal needs the same confirmation from anyone.
 
 ### J. Audit log

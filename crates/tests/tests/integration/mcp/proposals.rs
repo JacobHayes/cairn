@@ -5,6 +5,7 @@
 
 use crate::mcp::support;
 
+use cairn_schema::limits::PAGE_ITEM_COUNT_MAX;
 use serde_json::{Value, json};
 
 use support::{World, agent, user};
@@ -39,10 +40,7 @@ async fn a_proposal_is_drafted_extended_reviewed_and_applied() {
         .ok(&ann, "get_proposal", json!({ "proposal": "pr_workload" }))
         .await;
     assert_eq!(held["proposal"]["proposing_agent"], "ag_helper");
-    assert_eq!(
-        held["proposal"]["draft"]["title"],
-        "Break the workload down"
-    );
+    assert_eq!(held["proposal"]["title"], "Break the workload down");
     let again = world.ok(&helper, "apply_patch", create.clone()).await;
     assert_eq!(
         again["status"], "already_saved",
@@ -72,10 +70,7 @@ async fn a_proposal_is_drafted_extended_reviewed_and_applied() {
     let review = world.ok(&ann, "get_proposal", review).await;
     assert_eq!(review["review"].get("violations"), None);
     assert_eq!(
-        review["proposal"]["draft"]["mutations"]
-            .as_array()
-            .map(Vec::len),
-        Some(2),
+        review["proposal"]["outline"]["nodes_added"], 2,
         "both writes are in the proposal"
     );
     let apply = json!({ "proposal": "pr_workload", "reviewed_revision": 2, "patch_id": "p_apply" });
@@ -85,6 +80,147 @@ async fn a_proposal_is_drafted_extended_reviewed_and_applied() {
         .ok(&ann, "get_proposal", json!({ "proposal": "pr_workload" }))
         .await;
     assert_eq!(held["proposal"]["status"], "applied");
+}
+
+/// Three writes to one proposal that drafts a new route: two groups, a group's two children
+/// and an edge between them; then a rename, a move under the other group and a resource; then
+/// the first child's removal with the edge into it.
+fn fresh_route_writes() -> [serde_json::Value; 3] {
+    let add = |key: &str, id: &str, kind: &str, title: &str, parent: Option<&str>| {
+        let mut node = json!({ "key": key, "id": id, "kind": kind, "title": title });
+        if let Some(parent) = parent {
+            node["parent"] = json!(parent);
+        }
+        json!({ "op": "add_node", "node": node })
+    };
+    let write = |patch: &str, extra: serde_json::Value, mutations: serde_json::Value| {
+        let mut call = json!({ "target": { "route": "fresh" }, "base_revision": 0,
+            "patch_id": patch, "proposal": "pr_fresh", "mutations": mutations });
+        for (key, value) in extra.as_object().into_iter().flatten() {
+            call[key] = value.clone();
+        }
+        call
+    };
+    [
+        write(
+            "p_first",
+            json!({ "note": "Draft a route" }),
+            json!([
+                { "op": "create_route", "name": "Fresh" },
+                { "op": "open_draft", "source": "edit" },
+                add("n_setup", "setup", "group", "Setup", None),
+                add("n_testing", "testing", "group", "Testing", None),
+                add("n_one", "one", "action", "One", Some("n_setup")),
+                add("n_two", "two", "action", "Two", Some("n_setup")),
+                { "op": "add_edge", "edge": { "node": "n_two", "requires": "n_one" } },
+            ]),
+        ),
+        write(
+            "p_second",
+            json!({ "proposal_revision": 1 }),
+            json!([
+                { "op": "set_node_field", "node": "n_one", "value": { "title": "First" } },
+                { "op": "set_node_field", "node": "n_two", "value": { "parent": "n_testing" } },
+                { "op": "add_resource", "node": "n_two",
+                  "resource": { "key": "a_two_tip", "tip": "Check the access first." } },
+            ]),
+        ),
+        write(
+            "p_third",
+            json!({ "proposal_revision": 2 }),
+            json!([{ "op": "remove_node", "removal": { "node": "n_one",
+                "edges": [{ "node": "n_two", "requires": "n_one" }] } }]),
+        ),
+    ]
+}
+
+/// I6, C14: an agent drafts a new route (two groups, a group's two children, an edge between
+/// them), then corrects it in two more writes with the writes it already knows: a rename, a
+/// move under the other group, a resource, and the removal of the first child with the edge into
+/// it. The stored draft holds only what survives, in its final form; it reviews clean and
+/// applies.
+#[tokio::test]
+async fn a_new_routes_draft_is_corrected_into_its_end_state() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let helper = agent("ag_helper", "u_ann");
+    for (at, call) in fresh_route_writes().into_iter().enumerate() {
+        let saved = world.ok(&helper, "apply_patch", call).await;
+        assert_eq!(saved["revision"], at + 1);
+    }
+
+    let held = world
+        .ok(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_fresh", "mutations": true, "review": true }),
+        )
+        .await;
+    assert_eq!(held["review"].get("violations"), None, "{held:#?}");
+    let mutations = held["mutations"]["items"].as_array().unwrap();
+    let ops: Vec<String> = mutations
+        .iter()
+        .map(|m| match m["op"].as_str().unwrap() {
+            "add_node" => format!(
+                "add {} under {} with {} resources and {} requires",
+                m["node"]["key"],
+                m["node"]["parent"],
+                m["node"]["resources"].as_array().map_or(0, Vec::len),
+                m["node"]["requires"].as_array().map_or(0, Vec::len)
+            ),
+            other => other.to_owned(),
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        [
+            "create_route".to_owned(),
+            "open_draft".to_owned(),
+            r#"add "n_setup" under null with 0 resources and 0 requires"#.to_owned(),
+            r#"add "n_testing" under null with 0 resources and 0 requires"#.to_owned(),
+            r#"add "n_two" under "n_testing" with 1 resources and 0 requires"#.to_owned(),
+        ],
+        "{mutations:#?}"
+    );
+
+    let apply = json!({ "proposal": "pr_fresh", "reviewed_revision": 3, "patch_id": "p_apply" });
+    world.ok(&ann, "apply_proposal", apply).await;
+    let route = world
+        .ok(&ann, "get_route", json!({ "route": "fresh" }))
+        .await;
+    let text = route.to_string();
+    assert!(text.contains("n_two") && !text.contains("n_one"), "{text}");
+}
+
+/// I6: through the service, a draft that adds a node its destination already has and removes it
+/// again is not cancelled into nothing: the review still reports the refused addition.
+#[tokio::test]
+async fn an_addition_the_destination_holds_is_not_cancelled_through_the_service() {
+    let world = World::new();
+    let ann = user("u_ann");
+    world.vendor_journey().await;
+    let helper = agent("ag_helper", "u_ann");
+    let again = json!({ "op": "add_node", "node": { "key": "n_workload", "id": "again",
+        "kind": "action", "title": "Again" } });
+    let drop = json!({ "op": "remove_node", "removal": { "node": "n_workload" } });
+    let created = proposing("p_dup", &[again, drop]);
+    world.ok(&helper, "apply_patch", created).await;
+    let held = world
+        .ok(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_workload", "review": true, "mutations": true }),
+        )
+        .await;
+    let mutations = held["mutations"]["items"].as_array().unwrap();
+    assert_eq!(mutations.len(), 2, "{mutations:#?}");
+    let codes: Vec<&str> = held["review"]["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|violation| violation["code"].as_str())
+        .collect();
+    assert!(codes.contains(&"duplicate_key"), "{codes:?}");
 }
 
 /// A proposal is discarded against its editing revision; a stale edit is refused.
@@ -227,4 +363,184 @@ async fn a_stale_or_closed_proposal_takes_no_addition() {
         matches!(answered, Err(cairn_mcp::ToolError::Rejected { .. })),
         "{answered:?}"
     );
+}
+
+/// A route-creating proposal of a chain of `steps` actions, each requiring the one before: a
+/// proposal holds its net draft, so each edge is folded into the node it belongs to, and the
+/// draft is `2 + steps` mutations, in order.
+fn chain(steps: usize) -> Vec<Value> {
+    let mut mutations = vec![
+        json!({ "op": "create_route", "name": "Chain" }),
+        json!({ "op": "open_draft", "source": "edit" }),
+    ];
+    for step in 0..steps {
+        mutations.push(json!({ "op": "add_node", "node": {
+            "key": format!("n_step_{step}"), "id": format!("step-{step}"),
+            "kind": "action", "title": format!("Step {step}"),
+        }}));
+        if step > 0 {
+            mutations.push(json!({ "op": "add_edge", "edge": {
+                "node": format!("n_step_{step}"), "requires": format!("n_step_{}", step - 1),
+            }}));
+        }
+    }
+    mutations
+}
+
+/// I6, C14: checking a proposal costs what its answer says, not what its draft weighs. A
+/// route-creating proposal of 300 mutations is reviewed in a small answer with its outline and
+/// no mutations; they come back only when asked for, a page at a time, none dropped or repeated at
+/// the page boundary.
+#[tokio::test]
+async fn a_proposal_read_leaves_the_draft_out_until_asked() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let mutations = chain(298);
+    let create = json!({ "target": { "route": "chain" }, "base_revision": 0, "patch_id": "p_chain",
+        "proposal": "pr_chain", "note": "A long chain", "mutations": mutations });
+    world.ok(&ann, "apply_patch", create).await;
+    let drafted_count = 300;
+    let page_max = usize::try_from(PAGE_ITEM_COUNT_MAX).unwrap();
+
+    let review = json!({ "proposal": "pr_chain", "review": true });
+    let reviewed = world.ok(&ann, "get_proposal", review).await;
+    assert_eq!(reviewed["review"].get("violations"), None, "{reviewed}");
+    assert_eq!(
+        reviewed.get("mutations"),
+        None,
+        "a review leaves the draft out"
+    );
+    assert_eq!(reviewed["proposal"]["outline"]["nodes_added"], 298);
+    assert_eq!(reviewed["proposal"].get("draft"), None);
+    let bytes = serde_json::to_vec(&reviewed).unwrap().len();
+    assert!(bytes < 2048, "the review of 300 mutations is {bytes} bytes");
+
+    let all = json!({ "proposal": "pr_chain", "mutations": true });
+    let first = world.ok(&ann, "get_proposal", all).await;
+    let page = &first["mutations"];
+    assert_eq!(page["total"], drafted_count);
+    assert_eq!(page["items"].as_array().unwrap().len(), page_max);
+    let next = page["next"].clone();
+    let second = json!({ "proposal": "pr_chain", "mutations": true, "cursor": next });
+    let second = world.ok(&ann, "get_proposal", second).await;
+    let rest = &second["mutations"];
+    assert_eq!(
+        rest["items"].as_array().unwrap().len(),
+        drafted_count - page_max
+    );
+    assert_eq!(rest.get("next"), None, "the second page is the last");
+    let mut read = page["items"].as_array().unwrap().clone();
+    read.extend(rest["items"].as_array().unwrap().iter().cloned());
+    let stored = world.service.proposal(&"pr_chain".parse().unwrap()).await;
+    let stored = serde_json::to_value(stored.unwrap().unwrap().draft.mutations).unwrap();
+    assert_eq!(
+        Value::Array(read),
+        stored,
+        "the pages are the stored draft, each mutation once, in order"
+    );
+}
+
+/// B8, I6: a proposal Cairn drafts for a save as a route shows its review items without its
+/// mutations.
+#[tokio::test]
+async fn a_saved_routes_items_are_read_without_its_mutations() {
+    let world = World::new();
+    let ann = user("u_ann");
+    world.vendor_journey().await;
+    let save = json!({ "target": { "route": "saved" }, "base_revision": 0, "patch_id": "p_save",
+        "proposal": "pr_save", "note": "Save it", "mutations": [
+            { "op": "create_route", "name": "Saved" },
+            { "op": "open_draft", "source": { "save_as_route": { "journey": "j_vendor_eval" } } },
+        ] });
+    world.ok(&ann, "apply_patch", save).await;
+    let held = world
+        .ok(&ann, "get_proposal", json!({ "proposal": "pr_save" }))
+        .await;
+    assert_eq!(held.get("mutations"), None);
+    let items = held["items"]["items"]
+        .as_array()
+        .expect("its items are listed");
+    assert_ne!(items.len(), 0, "{held}");
+    assert_eq!(held["items"]["total"], items.len());
+    assert_eq!(held["items"].get("next"), None, "a few items fit one page");
+    let unreviewed = held["proposal"]["outline"]["nodes_added"].as_u64().unwrap();
+
+    // A node the reviewer leaves out is not among the nodes the reviewed outline says it adds.
+    let mut items = items.clone();
+    let leaf = items
+        .iter_mut()
+        .find(|item| item["item"] == "exclusion")
+        .expect("a save offers nodes to leave out");
+    leaf["excluded"] = json!(true);
+    let mutations = world
+        .ok(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_save", "mutations": true }),
+        )
+        .await["mutations"]["items"]
+        .clone();
+    let draft = json!({ "title": "Save it", "destination_revision": 0,
+        "mutations": mutations, "items": items });
+    let replace = json!({ "proposal": "pr_save", "change": { "replace": { "draft": draft } },
+        "base_revision": 1, "patch_id": "p_exclude" });
+    world.ok(&ann, "edit_proposal", replace).await;
+    let reviewed = json!({ "proposal": "pr_save", "review": true });
+    let reviewed = world.ok(&ann, "get_proposal", reviewed).await;
+    let kept = reviewed["proposal"]["outline"]["nodes_added"]
+        .as_u64()
+        .unwrap();
+    assert!(
+        kept < unreviewed,
+        "{kept} nodes kept of {unreviewed} drafted"
+    );
+}
+
+/// A route-creating proposal of `steps` independent actions, with one exclusion item for each.
+async fn wide(world: &World, steps: usize) -> (Vec<Value>, Vec<Value>) {
+    let mut mutations = vec![
+        json!({ "op": "create_route", "name": "Wide" }),
+        json!({ "op": "open_draft", "source": "edit" }),
+    ];
+    mutations.extend((0..steps).map(|step| {
+        json!({ "op": "add_node", "node": {
+            "key": format!("n_step_{step}"), "id": format!("step-{step}"),
+            "kind": "action", "title": format!("Step {step}") }})
+    }));
+    let create = json!({ "target": { "route": "wide" }, "base_revision": 0, "patch_id": "p_wide",
+        "proposal": "pr_wide", "note": "Wide", "mutations": mutations });
+    world.ok(&user("u_ann"), "apply_patch", create).await;
+    let items = (0..steps)
+        .map(|step| json!({ "item": "exclusion", "node": format!("n_step_{step}"), "excluded": false }))
+        .collect();
+    (mutations, items)
+}
+
+/// I6: review items are paged like the drafted mutations, so a save of a large journey does not
+/// put them all in every read.
+#[tokio::test]
+async fn review_items_come_a_page_at_a_time() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let page_max = usize::try_from(PAGE_ITEM_COUNT_MAX).unwrap();
+    let steps = page_max + 50;
+    let (mutations, items) = wide(&world, steps).await;
+    let draft = json!({ "title": "Wide", "destination_revision": 0,
+        "mutations": mutations, "items": items });
+    let replace = json!({ "proposal": "pr_wide", "change": { "replace": { "draft": draft } },
+        "base_revision": 1, "patch_id": "p_wide_items" });
+    world.ok(&ann, "edit_proposal", replace).await;
+
+    let first = world
+        .ok(&ann, "get_proposal", json!({ "proposal": "pr_wide" }))
+        .await;
+    assert_eq!(first["items"]["total"], steps);
+    assert_eq!(first["items"]["items"].as_array().unwrap().len(), page_max);
+    let more = json!({ "proposal": "pr_wide", "items_cursor": first["items"]["next"] });
+    let rest = world.ok(&ann, "get_proposal", more).await;
+    assert_eq!(
+        rest["items"]["items"].as_array().unwrap().len(),
+        steps - page_max
+    );
+    assert_eq!(rest["items"].get("next"), None);
 }

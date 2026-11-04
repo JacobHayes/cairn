@@ -34,8 +34,9 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    an `id` (a slug unique among its siblings). Add more later with the same call, naming the
    `proposal` and its `proposal_revision`.
 4. **Check it.** `get_proposal` with `review` lists every violation the draft would cause
-   (a cycle, an unknown reference, a date rule that contradicts another). Fix them by adding
-   corrections, or with `edit_proposal` and `replace`, against the proposal's editing revision.
+   (a cycle, an unknown reference, a date rule that contradicts another). Fix them by writing
+   the corrections to the proposal (a change to a node it adds is folded into that node);
+   `edit_proposal` with `replace` only for a rewrite.
    A node counts toward the end of the route when the final milestone needs it, directly
    or through the stage it sits in: it then holds the final date back and is ranked by what
    rides on the end. A node nothing needs is fine for reference or for work on its own

@@ -34,7 +34,7 @@ use crate::id::{
 use crate::node::{IdentitySet, Node, ParticipationSource};
 use crate::number::{Revision, SignedDays};
 use crate::proposal::ProposalDraft;
-use crate::refs::KeyRefs;
+use crate::refs::{KeyRefs, Named};
 use crate::state::{AnswerValue, OverrideKind, SnoozeTarget};
 use crate::text::{Markdown, Reason, Title};
 use crate::when::When;
@@ -1022,6 +1022,148 @@ impl Mutation {
             | Mutation::ApplyProposal { .. }
             | Mutation::DiscardProposal {} => None,
         }
+    }
+
+    /// Every node, role and participation kind key this mutation names: its subject, the ends
+    /// of an edge, a parent, a condition, a rule, a participation, a placeholder, a removal's
+    /// scope, an insertion's choices, and what a proposal's own mutations name. Free text names
+    /// nothing, even when it quotes a key.
+    #[must_use]
+    // One arm per kind of mutation, so a new one has to say what it names.
+    #[allow(clippy::too_many_lines)]
+    pub fn names(&self) -> Named {
+        let mut named = Named::default();
+        named.nodes.extend(self.node().cloned());
+        match self {
+            Mutation::AddNode { node } | Mutation::ReplaceNode { node } => named.add_node(node),
+            Mutation::SetNodeField { value, .. } => {
+                named.extend(Named::of_value(value).unwrap_or_default());
+            }
+            Mutation::RemoveNode { removal } => {
+                named.nodes.extend(removal.nodes().cloned());
+                for edge in &removal.edges {
+                    named.nodes.insert(edge.node.clone());
+                    named.nodes.insert(edge.requires.clone());
+                }
+                for held in &removal.participations {
+                    named.nodes.insert(held.node.clone());
+                    named.kinds.insert(held.kind.clone());
+                }
+            }
+            Mutation::AddEdge { edge } | Mutation::RemoveEdge { edge } => {
+                named.nodes.insert(edge.node.clone());
+                named.nodes.insert(edge.requires.clone());
+            }
+            Mutation::AddRole { role } | Mutation::EditRole { role } => {
+                named.roles.insert(role.key.clone());
+            }
+            Mutation::RemoveRole { role }
+            | Mutation::FillRole { role, .. }
+            | Mutation::ClearRoleFill { role } => {
+                named.roles.insert(role.clone());
+            }
+            Mutation::SetDefaultOwner { role } => named.roles.extend(role.iter().cloned()),
+            Mutation::AddParticipationKind { kind } | Mutation::EditParticipationKind { kind } => {
+                named.kinds.insert(kind.key.clone());
+            }
+            Mutation::RemoveParticipationKind { kind }
+            | Mutation::ClearParticipation { kind, .. } => {
+                named.kinds.insert(kind.clone());
+            }
+            Mutation::SetParticipation { kind, source, .. } => {
+                named.kinds.insert(kind.clone());
+                if let ParticipationSource::Role(role) = source {
+                    named.roles.insert(role.clone());
+                }
+            }
+            Mutation::AddResource { resource, .. } | Mutation::EditResource { resource, .. } => {
+                named.add_resource(resource);
+            }
+            Mutation::InsertRoute {
+                parent,
+                roles,
+                kinds,
+                omit,
+                edges,
+                ..
+            } => {
+                named.nodes.extend(parent.iter().cloned());
+                named.nodes.extend(omit.iter().cloned());
+                for choice in roles {
+                    named.roles.insert(choice.0.clone());
+                    if let RoleChoice::Existing(role) = choice.1 {
+                        named.roles.insert(role.clone());
+                    }
+                }
+                for choice in kinds {
+                    named.kinds.insert(choice.0.clone());
+                    if let KindChoice::Existing(kind) = choice.1 {
+                        named.kinds.insert(kind.clone());
+                    }
+                }
+                for edge in edges {
+                    for end in [&edge.node, &edge.requires] {
+                        let (EdgeEnd::Route(node) | EdgeEnd::Host(node)) = end;
+                        named.nodes.insert(node.clone());
+                    }
+                }
+            }
+            Mutation::Snooze {
+                until: SnoozeTarget::Node(node),
+                ..
+            } => {
+                named.nodes.insert(node.clone());
+            }
+            Mutation::AddAnnotation { annotation } | Mutation::EditAnnotation { annotation } => {
+                named.nodes.extend(annotation.node.iter().cloned());
+            }
+            Mutation::CreateProposal { proposal } | Mutation::EditProposal { proposal } => {
+                for inner in proposal.mutations.as_slice() {
+                    named.extend(inner.names());
+                }
+            }
+            Mutation::ExtendProposal { mutations, .. } => {
+                for inner in mutations.as_slice() {
+                    named.extend(inner.names());
+                }
+            }
+            // A subject alone, or nothing a graph key names.
+            Mutation::CreateJourney { .. }
+            | Mutation::EditJourney { .. }
+            | Mutation::SetJourneyStatus { .. }
+            | Mutation::CreateRoute { .. }
+            | Mutation::EditRoute { .. }
+            | Mutation::SetRouteRetired { .. }
+            | Mutation::OpenDraft { .. }
+            | Mutation::DiscardDraft {}
+            | Mutation::PublishDraft {}
+            | Mutation::RemoveResource { .. }
+            | Mutation::Transition { .. }
+            | Mutation::Answer { .. }
+            | Mutation::SetRecordedDate { .. }
+            | Mutation::SetPin { .. }
+            | Mutation::ShiftPin { .. }
+            | Mutation::ClearPin { .. }
+            | Mutation::Snooze {
+                until: SnoozeTarget::Date(_),
+                ..
+            }
+            | Mutation::Unsnooze { .. }
+            | Mutation::ApplyOverride { .. }
+            | Mutation::RemoveOverride { .. }
+            | Mutation::SetAtomic { .. }
+            | Mutation::SetTicked { .. }
+            | Mutation::RemoveAnnotation { .. }
+            | Mutation::CreateIdentity { .. }
+            | Mutation::EditIdentity { .. }
+            | Mutation::MergeIdentities { .. }
+            | Mutation::DeleteIdentity { .. }
+            | Mutation::DeleteJourney { .. }
+            | Mutation::DeleteRoute { .. }
+            | Mutation::ApplyProposal { .. }
+            | Mutation::DiscardProposal {} => {}
+        }
+        named
     }
 
     /// PRD glossary, Structural change: what this mutation is in a journey or the

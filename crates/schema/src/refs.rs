@@ -5,7 +5,7 @@
 //! document and the graph document are two types with one shape (PRD, Keys and
 //! references: references are stored by key; paths and ids are the serialization form).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::Hash;
 use std::str::FromStr;
@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::attachment::{MessageTemplate, Resource, ResourceContent, Segment, TemplateRefusal};
-use crate::field::NodeField;
+use crate::field::{NodeField, NodeFieldValue};
 use crate::id::{AttachmentKey, KindKey, NodeKey, Path, RoleKey, Slug};
 use crate::node::{
     AnswerSpec, DateRule, DateSource, Decision, Node, ParticipationSource, Participations, Payload,
@@ -218,6 +218,147 @@ pub trait MapReferences<A: References, B: References> {
     /// stays in the result, so a translator that can be asked to map two kinds to one
     /// reports it here, and one whose mapping is one to one never is.
     fn kinds_collapsed(&mut self, kind: &A::Kind);
+}
+
+/// The node, role and participation kind keys something names, found by reading graph-form
+/// values in place: nothing is rebuilt, so what a large node holds beyond its references is
+/// not copied. The walk visits the places [`Node::map_references`] translates; a test holds
+/// the two to the same set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Named {
+    /// Node keys.
+    pub nodes: BTreeSet<NodeKey>,
+    /// Role keys.
+    pub roles: BTreeSet<RoleKey>,
+    /// Participation kind keys.
+    pub kinds: BTreeSet<KindKey>,
+}
+
+impl Named {
+    /// Adds everything `other` names.
+    pub fn extend(&mut self, other: Named) {
+        self.nodes.extend(other.nodes);
+        self.roles.extend(other.roles);
+        self.kinds.extend(other.kinds);
+    }
+
+    /// Adds the keys of `node`: its own, its parent, requirements, conditions, date rules,
+    /// participations, resources' placeholders and payload.
+    pub fn add_node(&mut self, node: &Node<KeyRefs>) {
+        self.add_node_but_requirements(node);
+        self.nodes.extend(node.requires.iter().cloned());
+    }
+
+    /// Adds the keys of `node` other than its requirements.
+    pub fn add_node_but_requirements(&mut self, node: &Node<KeyRefs>) {
+        self.nodes.insert(node.key.clone());
+        self.nodes.extend(node.parent.iter().cloned());
+        if let Some(condition) = &node.relevant_when {
+            self.nodes
+                .extend(condition.decisions().into_iter().cloned());
+        }
+        for rule in [&node.due_by, &node.not_before].into_iter().flatten() {
+            self.add_rule(rule);
+        }
+        for (kind, source) in node.participations.as_map() {
+            self.kinds.insert(kind.clone());
+            if let ParticipationSource::Role(role) = source {
+                self.roles.insert(role.clone());
+            }
+        }
+        for resource in &node.resources {
+            self.add_resource(resource);
+        }
+        if let Payload::Decision(decision) = &node.payload {
+            match &decision.answer {
+                AnswerSpec::Date {
+                    feeds_milestone: node,
+                }
+                | AnswerSpec::Days {
+                    feeds_estimate: node,
+                } => {
+                    self.nodes.extend(node.iter().cloned());
+                }
+                AnswerSpec::Identity { fills_role: role }
+                | AnswerSpec::IdentityList { fills_role: role } => {
+                    self.roles.extend(role.iter().cloned());
+                }
+                AnswerSpec::Boolean
+                | AnswerSpec::SingleChoice(_)
+                | AnswerSpec::MultiChoice(_)
+                | AnswerSpec::Text => {}
+            }
+        }
+    }
+
+    /// Adds the keys a resource's message draft names.
+    pub fn add_resource(&mut self, resource: &Resource<KeyRefs>) {
+        if let ResourceContent::MessageDraft(template) = &resource.content {
+            for segment in template.segments() {
+                match segment {
+                    Segment::RoleName(role) => {
+                        self.roles.insert(role.clone());
+                    }
+                    Segment::Answer(node) => {
+                        self.nodes.insert(node.clone());
+                    }
+                    Segment::Text(_) | Segment::Journey(_) => {}
+                }
+            }
+        }
+    }
+
+    fn add_rule(&mut self, rule: &DateRule<KeyRefs>) {
+        for source in rule.sources.as_set() {
+            if let DateSource::Node(node) = source {
+                self.nodes.insert(node.clone());
+            }
+        }
+    }
+
+    /// What a node field's new value names, or none for a field that can name nothing, so a
+    /// change to it leaves a node's references as they were. A field that can name, set to
+    /// nothing, names nothing but still changes them.
+    #[must_use]
+    pub fn of_value(value: &NodeFieldValue<KeyRefs>) -> Option<Named> {
+        let mut named = Named::default();
+        match value {
+            NodeFieldValue::Parent(node)
+            | NodeFieldValue::FeedsMilestone(node)
+            | NodeFieldValue::FeedsEstimate(node) => {
+                named.nodes.extend(node.iter().cloned());
+            }
+            NodeFieldValue::RelevantWhen(condition) => {
+                if let Some(condition) = condition {
+                    named
+                        .nodes
+                        .extend(condition.decisions().into_iter().cloned());
+                }
+            }
+            NodeFieldValue::DueBy(rule) | NodeFieldValue::NotBefore(rule) => {
+                if let Some(rule) = rule {
+                    named.add_rule(rule);
+                }
+            }
+            NodeFieldValue::FillsRole(role) => named.roles.extend(role.iter().cloned()),
+            NodeFieldValue::Id(_)
+            | NodeFieldValue::Title(_)
+            | NodeFieldValue::Description(_)
+            | NodeFieldValue::Weight(_)
+            | NodeFieldValue::Estimate(_)
+            | NodeFieldValue::Placeholder(_)
+            | NodeFieldValue::RequiresArtifact(_)
+            | NodeFieldValue::RequiresNote(_)
+            | NodeFieldValue::Checklist(_)
+            | NodeFieldValue::RequiresChecklist(_)
+            | NodeFieldValue::Final(_)
+            | NodeFieldValue::AutoDone(_)
+            | NodeFieldValue::Prompt(_)
+            | NodeFieldValue::Help(_)
+            | NodeFieldValue::Choices(_) => return None,
+        }
+        Some(named)
+    }
 }
 
 impl<A: References> Node<A> {

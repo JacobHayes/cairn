@@ -72,5 +72,5 @@ applied: nothing changes until a person reviews and applies the proposal, which 
 says is saved. To add to it, send the same kind of write again with its `proposal` and the
 `proposal_revision` from the last answer, and the `base_revision` it was drafted against. A
 proposal can create its destination (`base_revision` 0). `get_proposal` with `review` lists
-what it would do and every violation; `edit_proposal` replaces its whole content, discards it,
+what it would do and every violation; `edit_proposal` replaces its whole content (build it from every page of `mutations` and `items`), discards it,
 or refreshes it when its destination moved. Applying a proposal is a person's, never yours.

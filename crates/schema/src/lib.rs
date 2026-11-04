@@ -113,7 +113,7 @@ pub use proposal::{
     ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, UnresolvedItem, UnresolvedReason,
 };
 pub use record::{GraphKey, GraphRecord, Record, RecordKey, RetiredKey, Write};
-pub use refs::{FileRefs, KeyRefs, KeySlot, MapReferences, Reference, References};
+pub use refs::{FileRefs, KeyRefs, KeySlot, MapReferences, Named, Reference, References};
 pub use rejection::{
     Location, Rejection, RevisionConflict, RevisionOf, Violation, ViolationCode, Violations,
     wire_name,

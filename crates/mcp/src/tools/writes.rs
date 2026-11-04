@@ -46,7 +46,8 @@ pub(crate) const SPECS: &[Spec] = &[
             Add `proposal` (a new id) to draft the patch for review instead of applying it: it is \
             created with `note` as its title, against `base_revision`; with the id of an open \
             proposal and its `proposal_revision`, the mutations are added to it, drafted against \
-            the revision it names. A person applies a proposal. Saving a journey as a route is an \
+            the revision it names. A change to something the proposal adds is folded into that \
+            addition, so the proposal reads as what it would do. A person applies a proposal. Saving a journey as a route is an \
             `open_draft` from `save_as_route` (after `create_route` for a new route), alone, with \
             `proposal`: Cairn drafts the route.",
         writes: Writes::Patch,

@@ -34,7 +34,8 @@ pub use insertion_plan::plan_insertion;
 pub use pipeline::{Applied, ApplyInputs, apply};
 pub use project::{DerivedJourney, DraftContext, ProjectionError, history};
 pub use proposal::{
-    Candidate, candidate, destination_after, preview, preview_of, resolve, resolve_partial,
+    Candidate, Taken, candidate, destination_after, fold, preview, preview_of, resolve,
+    resolve_partial,
 };
 pub use records::Records;
 pub use replay::replay;

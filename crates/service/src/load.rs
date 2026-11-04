@@ -254,13 +254,12 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
             }
         }
         PatchTarget::Deployment => {}
-        PatchTarget::Proposal { id, .. } => proposals.push(id.clone()),
-    }
-    for id in proposals {
-        if let Some(proposal) = store.proposal(&id).await? {
-            records.proposals.insert(id, proposal);
+        PatchTarget::Proposal { id, destination } => {
+            proposals.push(id.clone());
+            load_destination_if_saved(store, &mut records, patch, destination).await?;
         }
     }
+    load_proposals(store, &mut records, proposals).await?;
     let mutations = effective_mutations(&records, patch);
     let read = versions_read(&records, patch, &mutations);
     let merges = merges(&mutations);
@@ -301,6 +300,90 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
             .collect(),
         hard_deletes,
     })
+}
+
+/// The proposals `records` holds, as the store has them now.
+async fn load_proposals(
+    store: &dyn Store,
+    records: &mut Records,
+    proposals: Vec<ProposalId>,
+) -> Result<(), StoreError> {
+    for id in proposals {
+        if let Some(proposal) = store.proposal(&id).await? {
+            records.proposals.insert(id, proposal);
+        }
+    }
+    Ok(())
+}
+
+/// Whether a proposal write saves content, which is folded against its destination (a discard
+/// saves none).
+fn saves_content(patch: &Patch) -> bool {
+    patch
+        .mutations
+        .as_slice()
+        .iter()
+        .any(|mutation| !matches!(mutation, Mutation::DiscardProposal {}))
+}
+
+/// The destination's graph, when the write saves content to fold against it.
+async fn load_destination_if_saved(
+    store: &dyn Store,
+    records: &mut Records,
+    patch: &Patch,
+    destination: &Domain,
+) -> Result<(), StoreError> {
+    if saves_content(patch) {
+        load_destination(store, records, destination).await?;
+    }
+    Ok(())
+}
+
+/// The graph a proposal's destination holds now (saving a proposal folds its draft against it): a journey's, or a route's draft and its latest
+/// published version (the one a new draft opens from).
+async fn load_destination(
+    store: &dyn Store,
+    records: &mut Records,
+    destination: &Domain,
+) -> Result<(), StoreError> {
+    match destination {
+        Domain::Journey(id) => {
+            if let Some(found) = journey(store, id).await? {
+                records.journeys.insert(id.clone(), found);
+            }
+        }
+        Domain::Route(id) => load_route_with_latest(store, records, id).await?,
+        Domain::Deployment => {}
+    }
+    Ok(())
+}
+
+/// A route and its latest published version, which a draft opened on it reads.
+async fn load_route_with_latest(
+    store: &dyn Store,
+    records: &mut Records,
+    id: &cairn_schema::RouteId,
+) -> Result<(), StoreError> {
+    let Some(Document::Route(found)) = store.load(&LoadTarget::Route(id.clone())).await? else {
+        return Ok(());
+    };
+    if let Some(latest) = found.versions.iter().next_back().copied() {
+        let target = LoadTarget::RouteVersion {
+            route: id.clone(),
+            version: latest,
+        };
+        if let Some(Document::RouteVersion(version)) = store.load(&target).await? {
+            records.versions.insert(
+                Lineage {
+                    route: id.clone(),
+                    version: latest,
+                },
+                version,
+            );
+        }
+    }
+    records.routes.insert(id.clone(), found);
+    Ok(())
 }
 
 /// A19: the journeys and routes a patch deletes, and for each route the graphs using it beyond
@@ -487,24 +570,7 @@ pub(crate) async fn drafting(
     if let Some(held) = journey(store, id).await? {
         records.journeys.insert(id.clone(), held);
     }
-    if let Some(Document::Route(found)) = store.load(&LoadTarget::Route(route.clone())).await? {
-        if let Some(latest) = found.versions.iter().next_back().copied() {
-            let target = LoadTarget::RouteVersion {
-                route: route.clone(),
-                version: latest,
-            };
-            if let Some(Document::RouteVersion(version)) = store.load(&target).await? {
-                records.versions.insert(
-                    Lineage {
-                        route: route.clone(),
-                        version: latest,
-                    },
-                    version,
-                );
-            }
-        }
-        records.routes.insert(route.clone(), found);
-    }
+    load_route_with_latest(store, &mut records, route).await?;
     Ok(records)
 }
 

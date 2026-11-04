@@ -4,7 +4,8 @@
 
 use cairn_schema::{
     BoundedVec, Domain, Limit, Mutation, PatchTarget, Proposal, ProposalClosing, ProposalDraft,
-    ProposalStatus, Record, RevisionConflict, RevisionOf, Subject, ViolationCode, Write,
+    ProposalStatus, Record, ReviewItem, RevisionConflict, RevisionOf, Subject, ViolationCode,
+    Write,
 };
 
 use super::{ARCHIVED_REFUSAL, Session};
@@ -29,7 +30,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
             destination: destination.clone(),
             revision,
             status: ProposalStatus::Open,
-            draft: proposal.clone(),
+            draft: folded(session, proposal),
             proposing_agent: inputs.actor.agent.clone(),
             created_by: inputs.actor.user.clone(),
             created_at: inputs.at,
@@ -41,7 +42,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
         }
         (Mutation::EditProposal { proposal }, Some(found)) => Proposal {
             revision,
-            draft: proposal.clone(),
+            draft: folded(session, proposal),
             proposing_agent: inputs.actor.agent.clone(),
             ..found
         },
@@ -133,6 +134,7 @@ fn extended(
     destination_revision: cairn_schema::Revision,
     added: &[Mutation],
 ) -> Option<ProposalDraft> {
+    let taken = crate::proposal::Taken::of(&session.candidate, &found.destination);
     let drafted = found.draft.destination_revision;
     if destination_revision != drafted {
         stale_unless(
@@ -151,6 +153,7 @@ fn extended(
         .chain(added)
         .cloned()
         .collect();
+    let (all, items) = crate::proposal::fold(&all, found.draft.items.as_slice(), &taken);
     let Ok(mutations) = BoundedVec::new(all) else {
         reject(
             session,
@@ -168,7 +171,7 @@ fn extended(
         draft.description.clone(),
         draft.destination_revision,
         mutations,
-        draft.items.clone(),
+        bounded_items(items),
     ) else {
         reject(
             session,
@@ -178,6 +181,31 @@ fn extended(
         return None;
     };
     Some(grown)
+}
+
+/// The review items folding left: a subset of a bounded list, so it is bounded too.
+fn bounded_items(
+    items: Vec<ReviewItem>,
+) -> BoundedVec<ReviewItem, cairn_schema::collections::ByDocumentSize> {
+    match BoundedVec::new(items) {
+        Ok(items) => items,
+        Err(error) => unreachable!("folding keeps a subset of the items: {error}"),
+    }
+}
+
+/// I6: `draft` with each later change to something it adds folded into that addition.
+fn folded(session: &Session<'_>, draft: &ProposalDraft) -> ProposalDraft {
+    let taken = crate::proposal::Taken::of(&session.candidate, &session.domain());
+    let (mutations, items) =
+        crate::proposal::fold(draft.mutations.as_slice(), draft.items.as_slice(), &taken);
+    let Ok(mutations) = BoundedVec::new(mutations) else {
+        unreachable!("folding never lengthens a bounded list")
+    };
+    ProposalDraft {
+        mutations,
+        items: bounded_items(items),
+        ..draft.clone()
+    }
 }
 
 /// Whether `proposal`'s content is past the size a proposal may hold, rejecting the write when
