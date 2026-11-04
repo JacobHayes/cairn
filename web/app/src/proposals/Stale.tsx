@@ -4,6 +4,7 @@
 // destination as it stands, the reviewer's choices carried over, at a new revision, so it is
 // reviewed again before it can be applied.
 import type { Schema } from "@cairn/client";
+import { useState, type ReactNode } from "react";
 import type { Host } from "../data/host.ts";
 import { HOST_READ, type ReadSource } from "../data/keyed-read.ts";
 import { allPages } from "../data/live.ts";
@@ -46,12 +47,48 @@ function useIntervening(journey: string | undefined, expected: number, current: 
   return view.status === "failed" || view.status === "behind" ? { failed: view.error.message } : undefined;
 }
 
-/** The patches that came between, each as who did what, in order. */
+/**
+ * I6: how many of the changes since a proposal was drafted the panel tells (the newest), the rest
+ * counted. The panel is the rail's fixed top: a destination dozens of changes on would
+ * push the outline below the fold, and the newest few say what moved.
+ */
+export const STALE_SHOWN = 3;
+
+/**
+ * The newest `STALE_SHOWN` of `items` (oldest first) as `children` tells them, then how many more
+ * there are. The destination has no page of its own for its history, so the count is a control:
+ * pressing it tells every change, and pressing again folds the older ones away.
+ */
+export function Since<T>({ items, children }: { items: readonly T[]; children: (shown: T[]) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? [...items] : items.slice(-STALE_SHOWN);
+  const more = items.length - STALE_SHOWN;
+  return (
+    <>
+      {children(shown)}
+      {more <= 0 ? null : (
+        <button
+          type="button"
+          className="intervening-more"
+          aria-expanded={all}
+          onClick={() => {
+            setAll(!all);
+          }}
+          data-testid="intervening-more"
+        >
+          {all ? "Show only the newest" : `and ${String(more)} more since it was drafted`}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The newest patches that came between, each as who did what, in order. */
 function InterveningPatches({ journey, patches }: { journey: string; patches: PatchEvents[] }) {
   const view = useJourney(journey);
   const sessionToday = useToday();
   const ready = view.status === "ready" ? view : undefined;
-  return <PatchList scope={{ view: ready, node: "", today: ready?.key.today ?? sessionToday }} patches={patches} testId="intervening" />;
+  return <Since items={patches}>{(shown) => <PatchList scope={{ view: ready, node: "", today: ready?.key.today ?? sessionToday }} patches={shown} testId="intervening" />}</Since>;
 }
 
 export interface StaleProps {
@@ -71,17 +108,26 @@ export function StalePanel({ review, disabled, onRefresh }: StaleProps) {
     return null;
   }
   return (
-    <section className="callout stack" role="alert" data-testid="stale" data-expected={stale.conflict.expected} data-current={stale.conflict.current}>
+    <section className="callout stack" role="alert" tabIndex={-1} data-testid="stale" data-expected={stale.conflict.expected} data-current={stale.conflict.current}>
       <strong>This proposal is out of date.</strong>
       <span>It was drafted before its {journey === undefined ? "destination" : "journey"} last changed. Refresh it, then review it again before applying.</span>
+      <span className="row">
+        <Button primary disabled={disabled} onClick={onRefresh} data-testid="refresh">
+          Refresh against the current {journey === undefined ? "destination" : "journey"}
+        </Button>
+      </span>
       {journey === undefined ? (
-        <ul className="detail-list" data-testid="intervening">
-          {words(stale.intervening).map((record) => (
-            <li key={record} data-testid="intervening-record">
-              {record}
-            </li>
-          ))}
-        </ul>
+        <Since items={words(stale.intervening)}>
+          {(shown) => (
+            <ul className="detail-list" data-testid="intervening">
+              {shown.map((record) => (
+                <li key={record} data-testid="intervening-record">
+                  {record}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Since>
       ) : patches === undefined ? (
         <span className="muted small">Reading what changed...</span>
       ) : "failed" in patches ? (
@@ -89,11 +135,6 @@ export function StalePanel({ review, disabled, onRefresh }: StaleProps) {
       ) : (
         <InterveningPatches journey={journey} patches={patches} />
       )}
-      <span className="row">
-        <Button primary disabled={disabled} onClick={onRefresh} data-testid="refresh">
-          Refresh against the current {journey === undefined ? "destination" : "journey"}
-        </Button>
-      </span>
     </section>
   );
 }

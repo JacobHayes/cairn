@@ -117,6 +117,24 @@ export function proposalAddress(destination: Domain, proposal: string, key?: str
   return key === undefined ? pathTo("routeProposal", { route, proposal }) : pathTo("routeProposalNode", { route, proposal, key });
 }
 
+/** The proposal a page at `pathname` shows, with the destination it is under and the node it has picked: none for a path that is no proposal's page. */
+export function proposalPageAt(pathname: string): { destination: Domain; proposal: string; node?: string } | undefined {
+  for (const name of ["journeyProposal", "journeyProposalNode", "journeyProposalEdge"] as const) {
+    const found = matchPath({ path: entryOf(name).path, end: true }, pathname);
+    if (found?.params.journey !== undefined && found.params.proposal !== undefined) {
+      return { destination: { journey: found.params.journey }, proposal: found.params.proposal, ...(found.params.key === undefined ? {} : { node: found.params.key }) };
+    }
+  }
+  for (const name of ["routeProposal", "routeProposalNode", "routeProposalEdge"] as const) {
+    const found = matchPath({ path: entryOf(name).path, end: true }, pathname);
+    if (found?.params.route !== undefined && found.params.proposal !== undefined) {
+      return { destination: { route: found.params.route }, proposal: found.params.proposal, ...(found.params.key === undefined ? {} : { node: found.params.key }) };
+    }
+  }
+  const found = matchPath({ path: entryOf("deploymentProposal").path, end: true }, pathname);
+  return found?.params.proposal === undefined ? undefined : { destination: "deployment", proposal: found.params.proposal };
+}
+
 /** The rail entry the page at `pathname` belongs to, or none for a path that is no page. */
 export function sectionOf(pathname: string): Section | undefined {
   return ADDRESSES.find(({ path }) => matchPath({ path, end: true }, pathname) !== null)?.section;

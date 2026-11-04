@@ -96,8 +96,8 @@ export function routeSwitched(route: string, search: string, to: Screen, node: s
   return routePath(route, { version, node, screen: to, proposal }, params.toString());
 }
 
-/** C14: the route's page without the layer at `search`: the view stays; the version is the route as it stands. */
-export function routeLayerExit(route: string, search: string): string {
+/** C14: the route's page without the layer at `search`: the view stays, and `node` when one is named; the version is the route as it stands. */
+export function routeLayerExit(route: string, search: string, node?: string): string {
   const params = new URLSearchParams(search);
-  return routePath(route, { screen: routeScreenOf(params) }, search);
+  return routePath(route, { screen: routeScreenOf(params), node }, search);
 }

@@ -641,10 +641,17 @@ export const keyedRead = setup({
         },
         // Version skew stops new work; it never lifts.
         stopped: { entry: "stopped", on: { "stream.tick": {}, "stream.opened": {}, refresh: {} } },
-        // The subject no longer exists (A19): left only for another `of`, or by a refresh.
+        // The subject does not exist (A19): left for another `of`, by a refresh, by a tick that
+        // names it at a newer revision (it came into existence: a route or journey a proposal
+        // creates, an id whose address is reopened), or by a want of new freshness.
         gone: {
           entry: ["releaseHeld", "ended"],
-          on: { "stream.tick": {}, "stream.opened": {}, refresh: { target: "deciding", actions: "owe" } },
+          on: {
+            "stream.tick": { guard: "asks", target: "deciding", actions: "hear" },
+            "stream.opened": {},
+            refresh: { target: "deciding", actions: "owe" },
+            want: { guard: "newFreshness", target: "deciding", actions: "wantMore" },
+          },
         },
       },
     },

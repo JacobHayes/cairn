@@ -16,8 +16,9 @@ import type { Deployment } from "../data/host.ts";
 import type { Domain, ProposalReview } from "../data/proposals.ts";
 import type { Ready } from "../detail/model.ts";
 import type { Shown } from "../screens/route-reads.ts";
-import { diffMarks, graphDiff, reviewEntries, type DiffKind, type DiffMark, type GraphDiff, type ProposalDraft, type ProposalPreview, type ReviewEntry, type ReviewItem, type UnresolvedReason } from "./model.ts";
+import { diffMarks, edgeChanges, graphDiff, reviewEntries, type DiffKind, type DiffMark, type GraphDiff, type ProposalDraft, type ProposalPreview, type ReviewEntry, type ReviewItem, type UnresolvedReason } from "./model.ts";
 import type { Blocker } from "./model.ts";
+import type { Outcome } from "./landing.ts";
 import type { Names } from "./words.ts";
 import type { ProposalWrite } from "./write.ts";
 import { identityLabel } from "../people/label.ts";
@@ -42,9 +43,10 @@ export interface Reviewing {
   rebase: () => void;
   save: () => void;
   refresh: () => void;
-  /** Applies the proposal at the revision on screen (`applyRevision`); nothing to send while it is being redrawn. */
-  apply: () => void;
-  discard: () => void;
+  /** Applies the proposal at the revision on screen (`applyRevision`); nothing to send while it is being redrawn. `landed` is called once the apply is committed, never for a refused or stale answer. */
+  apply: (landed: (outcome: Outcome) => void) => void;
+  /** Discards it; `landed` is called once the discard is committed. */
+  discard: (landed: (outcome: Outcome) => void) => void;
 }
 
 /** What the layer shows of the proposal, worked out from it as edited and the destination before and after. */
@@ -101,14 +103,16 @@ export interface Layer {
   beforeShown: Shown | undefined;
   /** The deployment as it is now, and as it would be. */
   deployment: { before: Deployment; after: Deployment | undefined } | undefined;
-  /** Whether the proposal creates its destination, so there is none to close to. */
+  /** Whether the proposal creates its destination (or did, once it is over), so until it is applied there is none to close to. */
   creates: boolean;
+  /** The page's query: the view and the settings the landing keeps. */
+  search: string;
+  /** The node the address names, which the landing keeps while it is still there. */
+  selected: string | undefined;
   /** The nodes the proposal removes, which the views put back, ghosted. */
   removed: ReadonlySet<string>;
   /** The changes cannot be drawn (the candidate breaks a rule): the views draw the destination as it is. */
   drawnAs: "after" | "before" | "nothing";
-  /** Where Close goes: the destination's page with the same view, or where a proposal that creates it came from. */
-  exit: string;
   /** Where a proposal that does not exist at the address finds the destination's open proposals. */
   proposals: string;
 }
@@ -184,10 +188,26 @@ export function withRemoved(after: CanvasModel, before: CanvasModel | undefined,
   const cards: Card[] = [...after.cards, ...back.map((card) => ({ ...card, parent: card.parent !== undefined && cardKeys.has(card.parent) ? card.parent : undefined }))];
   const lines = new Map<string, Line>(after.lines.map((line) => [line.id, line]));
   const removedLines = new Set<string>();
+  const changes = edgeChanges({ edgesAdded: [], edgesRemoved: edges });
+  const afterCard = new Map(after.cards.flatMap((card) => standsFor(card).map((key): [string, string] => [key, card.key])));
+  const afterConditions = new Set(
+    after.lines.flatMap((line) => line.edges.filter((edge) => edge.kind === "condition").map((edge) => `${edge.requirement}->${edge.dependent}`)),
+  );
   for (const line of before.lines) {
     const touches = back.some((card) => card.key === line.from || card.key === line.to);
     if (touches && cardKeys.has(line.from) && cardKeys.has(line.to) && !lines.has(line.id)) {
-      lines.set(line.id, line);
+      // An edge is gone when a node it joins was removed, when the diff removed its requirement, or when a condition between two still-drawn cards no longer exists in `after`.
+      const gone = (edge: LineLink) => {
+        if (removed.has(edge.requirement) || removed.has(edge.dependent)) {
+          return true;
+        }
+        if (edge.kind === "condition") {
+          const [reqCard, depCard] = [afterCard.get(edge.requirement), afterCard.get(edge.dependent)];
+          return reqCard !== undefined && depCard !== undefined && reqCard !== depCard && !afterConditions.has(`${edge.requirement}->${edge.dependent}`);
+        }
+        return changes(edge) === "removed";
+      };
+      lines.set(line.id, { ...line, edges: line.edges.map((edge) => (gone(edge) ? { ...edge, removed: true as const } : edge)) });
       removedLines.add(line.id);
     }
   }

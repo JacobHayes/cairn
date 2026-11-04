@@ -20,7 +20,7 @@ export function proposalCommand(ask: ProposalAsk, id: string = newPatchId()): Pr
 }
 
 export interface ProposalWrite {
-  /** Runs `ask` under a fresh patch id; its answer when it landed. */
+  /** Runs `ask` under a fresh patch id; its answer when it landed (an apply or discard also when it lands after a Retry from the sync chip). */
   run: (ask: ProposalAsk) => Promise<Answer | undefined>;
   pending: boolean;
   disabled: boolean;

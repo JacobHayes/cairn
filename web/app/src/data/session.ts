@@ -51,9 +51,15 @@ export interface SessionParts {
 /** The page, when there is one: the unit tests run without a window, so no online or offline events. */
 const page: Window | undefined = typeof window === "undefined" ? undefined : window;
 
+/** The path and query of the screen now shown. */
+export function currentLocation(): { pathname: string; search: string } | undefined {
+  return typeof window === "undefined" ? undefined : { pathname: window.location.pathname, search: window.location.search };
+}
+
 /** The address of the screen now shown, for Go to it. */
 export function currentAddress(): string | undefined {
-  return typeof window === "undefined" ? undefined : `${window.location.pathname}${window.location.search}`;
+  const at = currentLocation();
+  return at === undefined ? undefined : `${at.pathname}${at.search}`;
 }
 
 export class Session {

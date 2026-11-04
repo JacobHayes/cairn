@@ -20,11 +20,12 @@ import { Markdown } from "../ui/markdown.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
 import { Additions, ChangeList } from "./Changes.tsx";
 import { Problem } from "./Entries.tsx";
-import { RailLine, useDrawnAs } from "./lineSlot.tsx";
+import type { DrawnLine } from "../canvas/tiles.ts";
+import { RailLine, useLineOf, type LineOf } from "./lineSlot.tsx";
 import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
+import { useLand } from "./landing.ts";
 import { identityDiff, useLayer, type Layer, type LayerModel } from "./layer.ts";
-import type { RequirementEdge } from "../canvas/overlay.ts";
 import { ADD_NODE_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type DiffKind, type DiffMark, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
@@ -253,7 +254,7 @@ function ChangeKey({ counts }: { counts: Record<DiffKind, number> }) {
 }
 
 /** The marked nodes, grouped by what the proposal does to them, then the requirements and the header and other changes in words. */
-function ChangesFold({ model, onPick, onLine }: { model: LayerModel; onPick: (key: string) => void; onLine: (edge: RequirementEdge) => void }) {
+export function ChangesFold({ model, lineOf, onPick, onLine }: { model: Pick<LayerModel, "marks" | "diff" | "entries" | "names" | "draft">; lineOf: LineOf; onPick: (key: string) => void; onLine: (from: string, to: string) => void }) {
   const counts = { added: 0, changed: 0, removed: 0 };
   for (const mark of Object.values(model.marks)) {
     counts[mark.kind] += 1;
@@ -272,11 +273,11 @@ function ChangesFold({ model, onPick, onLine }: { model: LayerModel; onPick: (ke
   return (
     <Section title="Changes" summary={<ChangeKey counts={counts} />} testId="changes-fold">
       {total === 0 ? <p className="muted">It changes nothing in the graph.</p> : null}
-      <ul className="plain-list route-list" data-testid="diff-list">
+      <ul className="plain-list route-list diff-list" data-testid="diff-list">
         {entries.map((entry) => {
           const note = [entry.mark.note, entry.cause === undefined ? undefined : `with ${names.node(entry.cause)}`, entry.fields.length === 0 ? undefined : entry.fields.map(fieldWords).join(", ")].filter((part) => part !== undefined).join(" · ");
           return (
-            <li key={entry.key} className="route-list-row" data-testid="diff-node" data-node={entry.key} data-status={entry.mark.kind} style={entry.cause === undefined ? undefined : { paddingLeft: "var(--space-6)" }}>
+            <li key={entry.key} className="route-list-row" data-testid="diff-node" data-node={entry.key} data-status={entry.mark.kind} data-caused={entry.cause === undefined ? undefined : ""}>
               <MarkWord mark={entry.mark} />
               <button type="button" className="link route-list-title" onClick={() => { onPick(entry.key); }}>
                 {names.node(entry.key)}
@@ -285,14 +286,25 @@ function ChangesFold({ model, onPick, onLine }: { model: LayerModel; onPick: (ke
             </li>
           );
         })}
-        {edges.map(({ edge, kind }) => (
-          <li key={`${kind}:${edge.node}>${edge.requires}`} className="route-list-row" data-testid="diff-edge" data-status={kind}>
-            <MarkWord mark={{ kind }} />
-            <button type="button" className="link route-list-title" onClick={() => { onLine(edge); }}>
-              {names.node(edge.node)} {kind === "added" ? "now requires" : "no longer requires"} {names.node(edge.requires)}
-            </button>
-          </li>
-        ))}
+        {edges.map(({ edge, kind }) => {
+          const words = `${names.node(edge.node)} ${kind === "added" ? "now requires" : "no longer requires"} ${names.node(edge.requires)}`;
+          const drawn = lineOf(edge.requires, edge.node);
+          return (
+            <li key={`${kind}:${edge.node}>${edge.requires}`} className="route-list-row" data-testid="diff-edge" data-status={kind}>
+              <MarkWord mark={{ kind }} />
+              {drawn.kind === "line" ? (
+                <button type="button" className="link route-list-title" onClick={() => { onLine(drawn.from, drawn.to); }}>
+                  {words}
+                </button>
+              ) : (
+                <>
+                  <span className="route-list-title">{words}</span>
+                  <span className="muted small" data-testid="diff-edge-inside">{noLineWords(drawn, names)}</span>
+                </>
+              )}
+            </li>
+          );
+        })}
         {others.map((mutation, at) => (
           <li key={at} className="route-list-row" data-testid="diff-other">
             <span className="route-list-title">{mutationWords(mutation, names)}</span>
@@ -301,6 +313,11 @@ function ChangesFold({ model, onPick, onLine }: { model: LayerModel; onPick: (ke
       </ul>
     </Section>
   );
+}
+
+/** Why the view draws no line for a requirement, said in its row instead of opening a view that says "no line". */
+function noLineWords(drawn: Exclude<DrawnLine, { kind: "line" }>, names: LayerModel["names"]): string {
+  return drawn.kind === "inside" ? `Both are inside ${names.node(drawn.card)}, so no line is drawn.` : "No line is drawn for it in this view.";
 }
 
 /** The fold of what still needs a choice: each item about a node picks it, the others are edited here. */
@@ -381,7 +398,7 @@ function LineBody({ back }: { back: string }) {
 }
 
 /** What the rail holds while no node is picked: the description, what still needs a choice, the changes, what can be acted on after, and every change. */
-function ProposalBody({ layer, model, onPick, onLine }: { layer: Layer; model: LayerModel; onPick: (key: string) => void; onLine: (edge: RequirementEdge) => void }) {
+function ProposalBody({ layer, model, lineOf, onPick, onLine }: { layer: Layer; model: LayerModel; lineOf: LineOf; onPick: (key: string) => void; onLine: (from: string, to: string) => void }) {
   const contexts = useContexts(layer, model);
   const proposal = layer.review?.proposal;
   const added = rolesAddedBy(model);
@@ -395,7 +412,7 @@ function ProposalBody({ layer, model, onPick, onLine }: { layer: Layer; model: L
       )}
       <div className="detail-folds">
         <ChoicesFold model={model} contexts={contexts} onPick={onPick} />
-        <ChangesFold model={model} onPick={onPick} onLine={onLine} />
+        <ChangesFold model={model} lineOf={lineOf} onPick={onPick} onLine={onLine} />
         {layer.kind !== "journey" || model.preview.frontier === undefined || !model.known ? null : (
           <Section title="What can be acted on after" testId="frontier-section">
             <FrontierAfter layer={layer} model={model} />
@@ -410,17 +427,12 @@ function ProposalBody({ layer, model, onPick, onLine }: { layer: Layer; model: L
   );
 }
 
-/** The head: the proposal's title, a chip only when it is not open, then `notes` (what holds Apply comes before the attribution, so a sheet at its peek says what is to be done), then who proposed it. */
+/** The head: the proposal's title, then `notes` (what holds Apply comes before the attribution, so a sheet at its peek says what is to be done), then who proposed it. */
 function Head({ proposal, notes }: { proposal: Proposal; notes?: ReactNode }) {
   return (
     <header className="stack layer-head detail-head" data-testid="rail-head">
       <span className="row">
         <h2 data-testid="proposal-title">{proposal.draft.title}</h2>
-        {proposal.status === "open" ? null : (
-          <Badge tone={proposal.status === "applied" ? "good" : "warn"} data-testid="proposal-status" data-status={proposal.status}>
-            {proposal.status}
-          </Badge>
-        )}
       </span>
       {notes}
       <Origin proposal={proposal} />
@@ -435,9 +447,11 @@ function Closed({ layer }: { layer: Layer }) {
     return null;
   }
   return (
-    <aside className="detail-panel panel stack rail" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode}>
-      <Head proposal={proposal} />
-      <p data-testid="rail-outline">{outlineWords(layer.review?.preview.outline ?? {})}</p>
+    <aside className="detail-panel panel stack" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode}>
+      {/* The band says which proposal and how it ended; the card keeps who proposed it and what it did. */}
+      <Origin proposal={proposal} />
+      {/* What it did, or for a discarded one what it would have done: the band says which. */}
+      <p data-testid="rail-outline">{outlineWords(layer.review?.preview.outline ?? {}, proposal.status === "applied" ? "done" : "undone")}</p>
       {proposal.draft.description == null ? null : <Markdown text={proposal.draft.description} />}
     </aside>
   );
@@ -448,7 +462,8 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
   const layer = useLayer();
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
-  const drawnAs = useDrawnAs();
+  const lineOf = useLineOf();
+  const land = useLand(layer);
   if (layer === undefined || layer.review === undefined) {
     return null;
   }
@@ -462,15 +477,15 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
     );
   }
   const onPick = (key: string) => void navigate(addresses.open(key), { state: { reveal: { key, how: "centre" } } });
-  // A requirement the proposal adds or removes opens the line between the cards the view draws for its ends.
-  const onLine = (each: RequirementEdge) => void navigate(addresses.line(drawnAs(each.requires), drawnAs(each.node)));
+  // A requirement the proposal adds or removes opens the line the view draws for it.
+  const onLine = (from: string, to: string) => void navigate(addresses.line(from, to));
   const lined = selected === undefined && edge !== undefined && layer.kind !== "deployment";
-  const holds = holdsWords(reviewing.blockers, reviewing.invalid);
+  const holds = holdsWords(reviewing.blockers.filter((blocker) => blocker !== "stale"), reviewing.invalid); // the out-of-date panel says the refresh
   const body: ReactNode =
-    selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} onPick={onPick} onLine={onLine} />;
+    selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} lineOf={lineOf} onPick={onPick} onLine={onLine} />;
   return (
     <Inspector focus={`proposal:${layer.id}:${selected ?? edge ?? ""}`} reveal={selected !== undefined || lined}>
-      <aside className="detail-panel panel stack rail" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>
+      <aside className="detail-panel panel stack" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>
         <div className="stack rail-lead">
           <Head
             proposal={proposal}
@@ -481,7 +496,7 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
                     {reviewing.blockers.includes("unresolved") ? (
                       <>
                         <span className="rail-holds-full">{holds}</span>
-                        <span className="rail-holds-peek" aria-hidden="true">Choices needed. Tap to review.</span>
+                        <span className="rail-holds-peek" aria-hidden="true">Choices needed. Apply shows them.</span>
                       </>
                     ) : (
                       holds
@@ -502,7 +517,7 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
         {body}
         {proposal.status !== "open" ? null : (
           <footer className="layer-foot">
-            <Button disabled={reviewing.write.disabled} onClick={reviewing.discard} data-testid="discard-proposal">
+            <Button disabled={reviewing.write.disabled} onClick={() => { reviewing.discard(land); }} data-testid="discard-proposal">
               Discard the proposal
             </Button>
           </footer>

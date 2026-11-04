@@ -6,14 +6,14 @@
 import { useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
-import { pathTo, proposalsAddress } from "../address.ts";
+import { proposalsAddress } from "../address.ts";
 import { errorWords, DERIVE, beforeWork, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import type { DomainDocument, Deployment, Route, Deriver } from "../data/host.ts";
 import type { Domain, ProposalReview } from "../data/proposals.ts";
 import { useDeployment, useJourney, useKeyedRead, useLive, useSession } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
-import { indexPath, layerExit } from "../journeys/address.ts";
-import { ROUTES_INDEX_PATH, routeLayerExit } from "../routes/address.ts";
+import { indexPath } from "../journeys/address.ts";
+import { ROUTES_INDEX_PATH } from "../routes/address.ts";
 import { ROUTE_GRAPH, routeGraphKey, type Shown } from "../screens/route-reads.ts";
 import { Failed } from "../ui/Failed.tsx";
 import { LayerContext, type Layer, type LayerMode } from "./layer.ts";
@@ -48,18 +48,21 @@ function modeOf(review: ProposalReview | undefined): LayerMode {
   return status === "open" ? "reviewing" : status === "applied" ? "applied" : "discarded";
 }
 
+/** Whether the proposal, open or over, was drafted to create its destination: a journey or a route. */
+function made(review: ProposalReview | undefined): boolean {
+  return review !== undefined && review.proposal.draft.destination_revision === 0 && review.proposal.destination !== "deployment";
+}
+
 /** Whether applying the proposal creates its destination: it was drafted against revision 0 and is still open. */
 export function createsIt(review: ProposalReview): boolean {
-  return review.proposal.draft.destination_revision === 0 && review.proposal.status === "open" && review.proposal.destination !== "deployment";
+  return made(review) && review.proposal.status === "open";
 }
 
 const NONE: ReadonlySet<string> = new Set();
 
-const IDENTITIES_PATH = pathTo("identities");
-
 /** A layer for a proposal that is over or absent: the destination as it is, no marks, only the band and the closed rail. */
-function plain(base: Pick<Layer, "destination" | "kind" | "id" | "exit" | "proposals">, review: ProposalReview | undefined, before: Pick<Layer, "before" | "beforeShown" | "deployment">): Layer {
-  return { ...base, ...before, mode: modeOf(review), review, reviewing: undefined, model: undefined, creates: false, removed: NONE, drawnAs: "before" };
+function plain(base: Pick<Layer, "destination" | "kind" | "id" | "proposals" | "search" | "selected">, review: ProposalReview | undefined, before: Pick<Layer, "before" | "beforeShown" | "deployment">): Layer {
+  return { ...base, ...before, mode: modeOf(review), review, reviewing: undefined, model: undefined, creates: made(review), removed: NONE, drawnAs: "before" };
 }
 
 /** What the journey after needs from the engine's answer when the proposal creates the journey: the document, derived and held under the proposal's slot. */
@@ -109,12 +112,14 @@ function useCreatedAfter(id: string, review: ProposalReview, creating: boolean):
 interface JourneyHostProps {
   id: string;
   proposal: string;
+  /** The node the address names, if any. */
+  selected: string | undefined;
   /** The page, over the journey to draw: the journey after, or as it is when there is no after; none when there is nothing to draw. */
   children: (ready: Ready | undefined) => ReactNode;
 }
 
 /** A journey under a proposal that is under review. */
-function JourneyReviewing({ id, review, refetch, before, children }: Omit<JourneyHostProps, "proposal"> & { review: ProposalReview; refetch: () => void; before: Ready | undefined }) {
+function JourneyReviewing({ id, selected, review, refetch, before, children }: Omit<JourneyHostProps, "proposal"> & { review: ProposalReview; refetch: () => void; before: Ready | undefined }) {
   const { search } = useLocation();
   const deployment = useDeployment();
   const proposal = review.proposal;
@@ -142,7 +147,6 @@ function JourneyReviewing({ id, review, refetch, before, children }: Omit<Journe
     writing: edits.write.disabled,
   });
   const destination: Domain = { journey: id };
-  const exit = creates ? indexPath() : layerExit({ journey: id }, search);
   const reviewingNow = buildReviewing(edits, review, model.preview, previewed && !local.gone ? proposal.revision : undefined);
   const removed = useMemo<ReadonlySet<string>>(() => new Set(Object.entries(model.marks).filter(([, mark]) => mark.kind === "removed").map(([key]) => key)), [model.marks]);
   const layer: Layer = {
@@ -157,21 +161,22 @@ function JourneyReviewing({ id, review, refetch, before, children }: Omit<Journe
     beforeShown: undefined,
     deployment: undefined,
     creates,
+    search,
+    selected,
     removed,
     drawnAs: known ? "after" : before === undefined ? "nothing" : "before",
-    exit,
     proposals: proposalsAddress(destination),
   };
   return <LayerContext value={layer}>{children(after ?? before)}</LayerContext>;
 }
 
 /** The journey page's layer: the proposal at its address over the journey, or over the journey it would create. */
-export function JourneyLayerHost({ id, proposal: pid, children }: JourneyHostProps) {
+export function JourneyLayerHost({ id, selected, proposal: pid, children }: JourneyHostProps) {
   const destination: Domain = { journey: id };
   const { search } = useLocation();
   const read = useReview(destination, pid);
   const journey = useJourney(id);
-  const base = { destination, kind: "journey" as const, id: pid, exit: layerExit({ journey: id }, search), proposals: proposalsAddress(destination) };
+  const base = { destination, kind: "journey" as const, id: pid, proposals: proposalsAddress(destination), search, selected };
   if (read.review === undefined && read.status !== "gone") {
     return <Reading status={read.status} error={read.error} what="The proposal" />;
   }
@@ -186,8 +191,8 @@ export function JourneyLayerHost({ id, proposal: pid, children }: JourneyHostPro
   }
   const review = read.review;
   if (journey.status === "missing") {
-    if (review !== undefined && createsIt(review) && review.proposal.status === "open") {
-      return <JourneyReviewing id={id} review={review} refetch={read.refresh} before={undefined}>{children}</JourneyReviewing>;
+    if (review !== undefined && createsIt(review)) {
+      return <JourneyReviewing id={id} selected={selected} review={review} refetch={read.refresh} before={undefined}>{children}</JourneyReviewing>;
     }
     // A proposal that is over keeps its receipt where the journey is missing (discarded: it never created it).
     if (review !== undefined && review.proposal.status !== "open") {
@@ -202,12 +207,14 @@ export function JourneyLayerHost({ id, proposal: pid, children }: JourneyHostPro
   if (review === undefined || review.proposal.status !== "open") {
     return <LayerContext value={plain(base, review, { before: journey, beforeShown: undefined, deployment: undefined })}>{children(journey)}</LayerContext>;
   }
-  return <JourneyReviewing id={id} review={review} refetch={read.refresh} before={journey}>{children}</JourneyReviewing>;
+  return <JourneyReviewing id={id} selected={selected} review={review} refetch={read.refresh} before={journey}>{children}</JourneyReviewing>;
 }
 
 interface RouteHostProps {
   id: string;
   proposal: string;
+  /** The node the address names, if any. */
+  selected: string | undefined;
   /** The page, over the route to draw (the route after, or as it is); none when there is nothing to draw. */
   children: (shown: Shown | undefined, route: Route | undefined) => ReactNode;
 }
@@ -225,7 +232,7 @@ export function shownAfter(after: ProposalReview["after"]): { shown: Shown | und
 }
 
 /** A route under a proposal that is under review. */
-function RouteReviewing({ id, review, refetch, before, children }: Omit<RouteHostProps, "proposal"> & { review: ProposalReview; refetch: () => void; before: Shown | undefined }) {
+function RouteReviewing({ id, selected, review, refetch, before, children }: Omit<RouteHostProps, "proposal"> & { review: ProposalReview; refetch: () => void; before: Shown | undefined }) {
   const { search } = useLocation();
   const deployment = useDeployment();
   const proposal = review.proposal;
@@ -248,7 +255,6 @@ function RouteReviewing({ id, review, refetch, before, children }: Omit<RouteHos
     writing: edits.write.disabled,
   });
   const destination: Domain = { route: id };
-  const exit = creates ? ROUTES_INDEX_PATH : routeLayerExit(id, search);
   const reviewingNow = buildReviewing(edits, review, model.preview, proposal.revision);
   const removed = useMemo<ReadonlySet<string>>(() => new Set(Object.entries(model.marks).filter(([, mark]) => mark.kind === "removed").map(([key]) => key)), [model.marks]);
   const layer: Layer = {
@@ -263,16 +269,17 @@ function RouteReviewing({ id, review, refetch, before, children }: Omit<RouteHos
     beforeShown: before,
     deployment: undefined,
     creates,
+    search,
+    selected,
     removed,
     drawnAs: known ? "after" : before === undefined ? "nothing" : "before",
-    exit,
     proposals: proposalsAddress(destination),
   };
   return <LayerContext value={layer}>{children(after ?? before, route ?? before?.route)}</LayerContext>;
 }
 
 /** The route page's layer: the proposal at its address over the route as it stands, or the one it would create. */
-export function RouteLayerHost({ id, proposal: pid, children }: RouteHostProps) {
+export function RouteLayerHost({ id, selected, proposal: pid, children }: RouteHostProps) {
   const destination: Domain = { route: id };
   const { search } = useLocation();
   const { host } = useSession();
@@ -280,7 +287,7 @@ export function RouteLayerHost({ id, proposal: pid, children }: RouteHostProps) 
   const beforeRead = useKeyedRead(ROUTE_GRAPH, routeGraphKey(host, id, undefined, [read.review?.proposal.status])).view;
   const found = valueOf(beforeRead);
   const before = found !== undefined && "shown" in found ? found.shown : undefined;
-  const base = { destination, kind: "route" as const, id: pid, exit: routeLayerExit(id, search), proposals: proposalsAddress(destination) };
+  const base = { destination, kind: "route" as const, id: pid, proposals: proposalsAddress(destination), search, selected };
   if (read.review === undefined && read.status !== "gone") {
     return <Reading status={read.status} error={read.error} what="The proposal" />;
   }
@@ -296,7 +303,7 @@ export function RouteLayerHost({ id, proposal: pid, children }: RouteHostProps) 
   if (review === undefined || review.proposal.status !== "open") {
     return <LayerContext value={plain(base, review, { before: undefined, beforeShown: before, deployment: undefined })}>{children(before, before?.route)}</LayerContext>;
   }
-  return <RouteReviewing id={id} review={review} refetch={read.refresh} before={before}>{children}</RouteReviewing>;
+  return <RouteReviewing id={id} selected={selected} review={review} refetch={read.refresh} before={before}>{children}</RouteReviewing>;
 }
 
 interface DeploymentHostProps {
@@ -335,9 +342,10 @@ function DeploymentReviewing({ review, refetch, before, children }: Omit<Deploym
     beforeShown: undefined,
     deployment: { before, after },
     creates: false,
+    search: "",
+    selected: undefined,
     removed: NONE,
     drawnAs: after === undefined ? "before" : "after",
-    exit: IDENTITIES_PATH,
     proposals: proposalsAddress("deployment"),
   };
   return <LayerContext value={layer}>{children(before, after)}</LayerContext>;
@@ -355,7 +363,7 @@ export function DeploymentLayerHost({ proposal: pid, children }: DeploymentHostP
     return <p className="muted small">Reading the deployment...</p>;
   }
   if (review === undefined || review.proposal.status !== "open") {
-    const base = { destination: "deployment" as const, kind: "deployment" as const, id: pid, exit: IDENTITIES_PATH, proposals: proposalsAddress("deployment") };
+    const base = { destination: "deployment" as const, kind: "deployment" as const, id: pid, proposals: proposalsAddress("deployment"), search: "", selected: undefined };
     return <LayerContext value={plain(base, review, { before: undefined, beforeShown: undefined, deployment: { before: deployment, after: undefined } })}>{children(deployment, undefined)}</LayerContext>;
   }
   return <DeploymentReviewing review={review} refetch={read.refresh} before={deployment}>{children}</DeploymentReviewing>;

@@ -10874,6 +10874,17 @@
         "additionalProperties": false,
         "description": "A proposal as stored.",
         "properties": {
+          "closed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalClosing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who applied or discarded it, and when; absent while it is open."
+          },
           "created_at": {
             "description": "When it was created.",
             "format": "date-time",
@@ -11020,6 +11031,26 @@
         "required": [
           "patch_id",
           "reviewed_revision"
+        ],
+        "type": "object"
+      },
+      "ProposalClosing": {
+        "additionalProperties": false,
+        "description": "Who closed a proposal and when: the user who confirmed its apply, or discarded it.",
+        "properties": {
+          "at": {
+            "description": "When it was committed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/UserId",
+            "description": "The user."
+          }
+        },
+        "required": [
+          "by",
+          "at"
         ],
         "type": "object"
       },

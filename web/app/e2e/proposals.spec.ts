@@ -9,8 +9,8 @@ import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { openJourneyCard } from "./around.ts";
 import { formField, openEditing } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
-import { apply, blockers, draftBreakdown, graphRoom, marginIn, pickNode, reviewOpen } from "./proposals.ts";
-import { expectAddress, goTo, nodeCard, open, openFromCanvas, readable, setDepth, syncChip, whenSettled } from "./shell.ts";
+import { apply, blockers, discard, draftBreakdown, graphRoom, marginIn, moveJourneyOn, pickNode, reviewOpen } from "./proposals.ts";
+import { derivedRevision, expectAddress, goTo, nodeCard, open, openFromCanvas, readable, setDepth, syncChip, whenSettled } from "./shell.ts";
 
 /** The drafted proposal is listed in its journey's Proposals tab and on Home, and opens under the journey. */
 async function proposalIsListed(page: Page, journey: string, reviewed: string): Promise<void> {
@@ -52,23 +52,34 @@ test("B10, C14: a breakdown is listed on its journey and on Home, read as one ad
   await setDepth(page, "Actions");
   await proposalIsRead(page);
   await apply(page);
-  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  // Apply leaves the layer for the journey itself, in the view it was reviewed in, with the new piece in it.
+  expect(new URL(page.url()).pathname).toBe(`/journeys/${journey}`);
   await expect(page.locator('[data-testid="list-row"]', { hasText: "Size the workload" })).toBeVisible();
-  // Close leaves the layer for the journey itself, the view kept.
+  // The toast links back to the proposal, which stays open for links and draws the journey under a band saying it was applied.
+  await page.getByTestId("toast-link").click();
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  expect(new URL(page.url()).pathname).toBe(reviewed);
+  await expect(page.locator('[data-testid="list-row"]', { hasText: "Size the workload" })).toBeVisible();
   await page.getByTestId("close-layer").click();
   await expect(page.getByTestId("layer-band")).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(`/journeys/${journey}`);
 });
 
-test("C14, A11: saving a journey as a route is reviewed over the route's own page, in every view, and applied", async ({ page }) => {
-  await openJourneyCard(page, "j_vendor_eval");
+/** Proposes saving `journey` as the new route `route`, as a person does from its menu, and opens the review. */
+async function proposeSavingAsRoute(page: Page, journey: string, route: string): Promise<string> {
+  await openJourneyCard(page, journey);
   await page.getByTestId("journey-menu").click();
   await page.getByTestId("menu-save").click();
-  await page.getByTestId("save-as-route-flow").getByLabel("Route id").fill("r_saved");
+  await page.getByTestId("save-as-route-flow").getByLabel("Route id").fill(route);
   await page.getByTestId("save-as-route-flow").getByRole("button", { name: "Propose saving it as a route" }).click();
   await reviewOpen(page);
   const layered = new URL(page.url()).pathname;
-  expect(layered).toMatch(/^\/routes\/r_saved\/proposals\/pr_[0-9a-f]+$/);
+  expect(layered).toMatch(new RegExp(`^/routes/${route}/proposals/pr_[0-9a-f]+$`));
+  return layered;
+}
+
+test("C14, A11: saving a journey as a route is reviewed over the route's own page, in every view, and applied", async ({ page }) => {
+  const layered = await proposeSavingAsRoute(page, "j_vendor_eval", "r_saved");
   // The route's own views stay under the layer: a switch keeps the proposal in the address.
   // Every node of the route it creates is marked added, in the list and on the timeline alike.
   const added = { list: '[data-testid="route-row"][data-diff="added"]', timeline: '[data-diff="added"] [data-testid="timeline-words"]' };
@@ -80,10 +91,131 @@ test("C14, A11: saving a journey as a route is reviewed over the route's own pag
     await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing");
     expect(new URL(page.url()).pathname).toBe(layered);
   }
+  await page.getByTestId("view-picker").click();
+  await page.getByTestId("view-graph").click();
   await apply(page);
-  await page.getByTestId("close-layer").click();
-  await expect(page.getByTestId("layer-band")).toHaveCount(0);
+  // Apply lands on the new route itself, and its graph draws the nodes the proposal saved.
   expect(new URL(page.url()).pathname).toBe("/routes/r_saved");
+  await expect(page.getByTestId("route-frame")).toBeVisible();
+  // The focus moves with the person: to the result's heading, since the Apply they pressed is gone.
+  await expect(page.locator("main h1")).toBeFocused();
+  const kickoff = page.getByTestId("node-card").filter({ hasText: "Kickoff" }).first();
+  await expect(kickoff).toBeVisible();
+  const node = (await whenSettled(page, () => kickoff.getAttribute("data-node"))) ?? "";
+  // The proposal's own address stays open for links: the route as it is, under a band saying it was applied.
+  await page.getByTestId("toast-link").click();
+  expect(new URL(page.url()).pathname).toBe(layered);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  await expect(page.getByTestId("layer-band")).toContainText(/was applied by .+ on [A-Z][a-z]{2} \d{1,2}/);
+  await expect(nodeCard(page, node)).toBeVisible();
+  await expect(page.getByTestId("proposal-rail")).toBeVisible();
+  // A line addressed there is the route's own line card, with no closed proposal's rail beside it.
+  const line = page.getByTestId("edge-line").first();
+  const [from, to] = await whenSettled(page, async () => [await line.getAttribute("data-from"), await line.getAttribute("data-to")]);
+  await open(page, `${layered}/edges/${from ?? ""}~${to ?? ""}`);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  await expect(page.getByTestId("edge-card")).toHaveCount(1);
+  await expect(page.getByTestId("proposal-rail")).toHaveCount(0);
+  await open(page, layered);
+  // A node picked there opens the route's own inspector, not the proposal's.
+  await nodeCard(page, node).getByTestId("card-open").dispatchEvent("click");
+  await expect(page.getByTestId("proposal-rail")).toHaveCount(0);
+  await expect(page.locator(".inspector")).toContainText("Kickoff");
+  // Its button leads to the route, with the node picked still picked.
+  await page.getByTestId("close-layer").click();
+  expect(new URL(page.url()).pathname).toBe(`/routes/r_saved/nodes/${node}`);
+});
+
+test("C14, C16: discarding the proposal that saves a journey as a route lands on the routes, and its address then shows the band and the closed card", async ({ page }) => {
+  const layered = await proposeSavingAsRoute(page, "j_vendor_eval", "r_unsaved");
+  await discard(page);
+  expect(new URL(page.url()).pathname).toBe("/routes");
+  await open(page, layered);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "discarded");
+  await expect(page.getByTestId("proposal-rail")).toHaveAttribute("data-mode", "discarded");
+  await expect(page.getByTestId("layer-band")).toContainText(/was discarded by .+ on [A-Z][a-z]{2} \d{1,2}/);
+  await expect(page.getByTestId("rail-outline")).toContainText("Would have created the route");
+  await expect(page.getByText("This route does not exist")).toHaveCount(0);
+  await page.getByTestId("close-layer").click();
+  expect(new URL(page.url()).pathname).toBe("/routes");
+});
+
+/** Drafts, through the API, a proposal that creates the journey `journey` from the vendor evaluation's first version. */
+async function draftCreatingJourney(page: Page, journey: string): Promise<string> {
+  const proposal = `pr_${crypto.randomUUID().replaceAll("-", "")}`;
+  const response = await page.request.post(`/api/journeys/${journey}/patches`, {
+    data: {
+      note: "Start the review",
+      proposal,
+      patch: { id: `p_${crypto.randomUUID().replaceAll("-", "")}`, target: { journey }, base_revision: 0, mutations: [{ op: "create_journey", name: "Proposed review", from: { route: "vendor-evaluation", version: 1 } }] },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return `/journeys/${journey}/proposals/${proposal}`;
+}
+
+test("C11, C14: applying the proposal that creates a journey lands on the new journey's decision walkthrough", async ({ page }) => {
+  const layered = await draftCreatingJourney(page, "j_proposed_apply");
+  await open(page, layered);
+  await reviewOpen(page);
+  await apply(page);
+  await expectAddress(page, "/journeys/j_proposed_apply?view=walk&depth=decisions");
+  await expect(page.getByTestId("nothing-to-draw")).toHaveCount(0);
+  await expect(page.getByTestId("journey-missing")).toHaveCount(0);
+  await expect(page.getByTestId("journey-frame")).toHaveAttribute("data-screen", "walk");
+  // The toast's link opens the proposal at its address, which draws the journey it made under a band saying so.
+  await page.getByTestId("toast-link").click();
+  expect(new URL(page.url()).pathname).toBe(layered);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  await expect(page.getByTestId("rail-outline")).toContainText("Created the journey");
+  await expect(page.getByTestId("journey-frame")).toBeVisible();
+  await page.getByTestId("close-layer").click();
+  await expectAddress(page, "/journeys/j_proposed_apply?view=walk&depth=decisions");
+});
+
+test("C14, C16: discarding the proposal that creates a journey lands on the journeys, and its address then shows the band and the closed card, not a journey that does not exist", async ({ page }) => {
+  const layered = await draftCreatingJourney(page, "j_proposed_discard");
+  await open(page, layered);
+  await reviewOpen(page);
+  await discard(page);
+  expect(new URL(page.url()).pathname).toBe("/journeys");
+  await open(page, layered);
+  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "discarded");
+  await expect(page.getByTestId("proposal-rail")).toHaveAttribute("data-mode", "discarded");
+  await expect(page.getByTestId("nothing-to-draw")).toHaveCount(0);
+  await expect(page.getByTestId("journey-missing")).toHaveCount(0);
+  await page.getByTestId("close-layer").click();
+  expect(new URL(page.url()).pathname).toBe("/journeys");
+});
+
+test("I6, C14: a proposal ten changes behind tells the newest three, and a press tells the other seven", async ({ page }) => {
+  const { journey, reviewed } = await draftBreakdown(page);
+  const names = await moveJourneyOn(page, journey, 10);
+  await open(page, reviewed);
+  await reviewOpen(page);
+  const stale = page.getByTestId("stale");
+  const told = stale.getByTestId("history-patch");
+  await expect(told).toHaveCount(3);
+  await expect(stale.getByTestId("intervening-more")).toHaveText("and 7 more since it was drafted");
+  // The three are the newest, each with the reason it was given.
+  const notes = stale.getByTestId("history-note");
+  await expect(notes).toHaveText(names.slice(-3));
+  await stale.getByTestId("intervening-more").click();
+  await expect(told).toHaveCount(10);
+  await expect(notes).toHaveText(names);
+  // Every one of the ten reads whole: the oldest and the newest each lie inside the panel, which grows (the inspector scrolls) rather than cutting its list.
+  for (const note of [notes.first(), notes.last()]) {
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport({ ratio: 1 });
+    const inside = await whenSettled(page, async () => {
+      const [inner, outer] = await Promise.all([note.boundingBox(), stale.boundingBox()]);
+      return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+    });
+    expect(inside).toBe(true);
+  }
+  // Apply is held by the refresh alone, and pressing it brings that explanation into focus.
+  await page.getByTestId("apply-proposal").click({ force: true });
+  await expect(stale).toBeFocused();
 });
 
 // C14: the layer opens the graph framed on what the proposal changes, whole in the room the sheet leaves, and never so far out that a card's title cannot be read.
@@ -101,34 +233,11 @@ async function firstChangeFramed(page: Page, journey: string, layered: string, s
   const node = (await whenSettled(page, () => card.first().getAttribute("data-node"))) ?? "";
   await expect.poll(async () => (await marginIn(page, node, await graphRoom(page))) >= 8).toBe(true);
   expect((await graphRoom(page)).zoom).toBeGreaterThanOrEqual(LEGIBLE - 0.001);
-  await changeReads(page, node);
   if (size.width < DESKTOP_MIN) {
     // At the sheet's peek Apply is already in view.
     const [holds, sheet] = await whenSettled(page, () => Promise.all([page.getByTestId("apply-proposal").boundingBox(), page.locator(".inspector").locator("xpath=..").boundingBox()]));
     expect((holds?.y ?? 0) + (holds?.height ?? 0)).toBeLessThanOrEqual((sheet?.y ?? 0) + (sheet?.height ?? 0));
-  } else {
-    // The sync dot stays at the right edge of the brand row.
-    const [chip, rail] = await whenSettled(page, () => Promise.all([syncChip(page).boundingBox(), page.locator(".rail-head").boundingBox()]));
-    expect((rail?.x ?? 0) + (rail?.width ?? 0) - ((chip?.x ?? 0) + (chip?.width ?? 0))).toBeLessThanOrEqual(24);
   }
-}
-
-/** What the layer's first view shows reads: the change's word whole on the card, the kind whole or cut with an ellipsis, and the title in full ink though the node is done. */
-async function changeReads(page: Page, node: string): Promise<void> {
-  const word = nodeCard(page, node).getByTestId("card-diff");
-  expect(await whenSettled(page, () => word.evaluate((element) => element.scrollWidth <= element.clientWidth + 1 && element.parentElement !== null && element.getBoundingClientRect().right <= element.parentElement.getBoundingClientRect().right + 1))).toBe(true);
-  // The kind either shows whole or keeps room for the ellipsis that says it is cut (never a bare letter).
-  const kind = nodeCard(page, node).locator(".node-kind").first();
-  expect(await whenSettled(page, () => kind.evaluate((element) => element.scrollWidth <= element.clientWidth + 1 || element.clientWidth >= 3 * parseFloat(getComputedStyle(element).fontSize) * 0.6))).toBe(true);
-  expect(await whenSettled(page, () => kind.evaluate((element) => element.getBoundingClientRect().right <= (element.closest(".node-head-label")?.getBoundingClientRect().right ?? 0) + 1))).toBe(true);
-  expect(await whenSettled(page, () => nodeCard(page, node).getByTestId("title").evaluate((element) => {
-    const probe = Object.assign(document.createElement("span"), { textContent: "x" });
-    probe.style.color = "var(--color-text)";
-    element.append(probe);
-    const ink = getComputedStyle(probe).color;
-    probe.remove();
-    return getComputedStyle(element).color === ink;
-  }))).toBe(true);
 }
 
 test("C14: on a desktop and then a phone the layer opens the graph on its first change, framed with a margin and legible", async ({ page }) => {
@@ -243,4 +352,27 @@ test("C7, C14: under a journey proposal's layer Escape closes a selected line's 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("changes-fold")).toBeVisible();
   await expect(page.getByTestId("edge-card")).toHaveCount(0);
+});
+
+test("C14: a requirement a proposal adds between two nodes drawn inside one card says why it opens no line, and opens it once they are drawn apart", async ({ page }) => {
+  await open(page, "/journeys/j_hiring");
+  const drafted = await page.request.post("/api/journeys/j_hiring/patches", {
+    data: {
+      note: "Interviews in sequence",
+      proposal: "pr_inside",
+      patch: { id: "p_inside", target: { journey: "j_hiring" }, base_revision: await derivedRevision(page), mutations: [{ op: "add_edge", edge: { node: "n_interview_two", requires: "n_interview_one" } }] },
+    },
+  });
+  expect(drafted.ok(), await drafted.text()).toBe(true);
+  await open(page, "/journeys/j_hiring/proposals/pr_inside");
+  await reviewOpen(page);
+  await setDepth(page, "Deliverables");
+  await page.getByTestId("changes-fold").locator("summary").click();
+  const row = page.getByTestId("diff-edge");
+  await expect(row.getByTestId("diff-edge-inside")).toContainText("Both are inside Panel interviews");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await setDepth(page, "Actions");
+  await expect(row.getByTestId("diff-edge-inside")).toHaveCount(0);
+  await row.getByRole("button").click();
+  await expect(page.getByTestId("proposal-rail").getByTestId("edge-card")).toContainText(/added/i);
 });

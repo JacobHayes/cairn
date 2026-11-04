@@ -236,13 +236,21 @@ export interface Sent {
   check?: Check | undefined;
 }
 
+/** Whether `command` applies or discards a proposal: the person is moved to the result once it is committed, so its caller waits through a Retry. */
+function closesProposal(command: Command): boolean {
+  return command.kind === "proposal" && (command.call.op === "apply" || command.call.op === "discard");
+}
+
 /**
  * Sends `sent` to the manager and waits for it to land: its answer, or none once the write
  * needs the person (rejected, stopped, gone, or out of automatic resends), was discarded, was
  * refused for another write of the edit still out, or the session closed. The write is the
  * manager's, not the caller's: aborting `signal` stops the waiting and never the write, and a
  * write that lands after the caller stopped waiting is still recorded as a save. A repeat of
- * a write already out waits on that write.
+ * a write already out waits on that write. A write whose follow-up must happen once it is
+ * committed (`closesProposal`) keeps waiting through a write that needs the person only to Retry
+ * (resends exhausted, or not sent), so a retry that lands answers too; it stops at a refusal, a
+ * gone subject, a discard, or the session closing.
  */
 export async function submitWrite(edits: EditsRef, sent: Sent, signal?: AbortSignal): Promise<Answer | undefined> {
   edits.send({ type: "submit", id: sent.id, command: sent.command, about: sent.about, ...(sent.check === undefined ? {} : { check: sent.check }) });
@@ -252,7 +260,7 @@ export async function submitWrite(edits: EditsRef, sent: Sent, signal?: AbortSig
     return undefined;
   }
   try {
-    const snapshot = await waitFor(ref, (each) => each.status === "done" || each.hasTag("needsYou"), { timeout: Infinity, ...(signal === undefined ? {} : { signal }) });
+    const snapshot = await waitFor(ref, (each) => each.status === "done" || (closesProposal(sent.command) ? each.hasTag("settled") && !each.matches("stopped") : each.hasTag("needsYou")), { timeout: Infinity, ...(signal === undefined ? {} : { signal }) });
     const view = writeView(snapshot);
     return view.state === "landed" ? view.answer : undefined;
   } catch {

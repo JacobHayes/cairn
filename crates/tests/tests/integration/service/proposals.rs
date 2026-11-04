@@ -232,6 +232,11 @@ async fn a_proposal_is_previewed_and_applied_with_its_confirming_user(store: Arc
         (held.status, held.revision),
         (ProposalStatus::Applied, revision(3))
     );
+    assert_eq!(
+        held.closed.map(|closing| closing.by),
+        Some(reviewer.actor.user.clone()),
+        "H2: the proposal names who confirmed its apply, not its author"
+    );
     assert_confirmed_by(&service, "p_apply", &agent, &reviewer).await;
     assert_eq!(
         codes(&rejected(apply("p_apply_twice", 3).await)),
@@ -492,6 +497,11 @@ async fn a_discarded_proposal_is_never_applied(store: Arc<dyn Store>) {
             .unwrap(),
     );
     assert_eq!(discarded.status, ProposalStatus::Discarded);
+    assert_eq!(
+        discarded.closed.map(|closing| closing.by),
+        Some(lead.actor.user.clone()),
+        "H2: a discard names who discarded it"
+    );
     let refused = rejected(
         service
             .apply_proposal(
@@ -683,9 +693,8 @@ async fn writes_under(
     ]
 }
 
-/// The proposal operations' futures are `Send` over either store.
-#[test]
-fn every_proposal_operation_can_be_awaited_on_another_thread() {
+/// The proposal operations' futures are `Send`: a compile-time check, nothing runs.
+const _: fn(&Service) = {
     fn send<T: Send>(_: &T) {}
     fn operations(service: &Service) {
         let lead = call("u_lead", AT);
@@ -704,6 +713,5 @@ fn every_proposal_operation_can_be_awaited_on_another_thread() {
         send(&service.apply_proposal(&lead, patch_id("p_four"), &target, &id, revision(1), None));
         send(&service.proposal(&id));
     }
-    operations(&support::memory().0);
-    support::run(async { operations(&support::sqlite(TMP.as_ref()).0) });
-}
+    operations
+};

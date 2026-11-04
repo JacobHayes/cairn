@@ -36,6 +36,14 @@
   font-size: var(--type-text-size);
 }
 
+/* What happened and who did it, said in full: the title may be long, so the sentence wraps rather than hiding the closer. */
+.layer-band-text.layer-band-wrap {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .layer-band > button,
 .layer-band > a {
   flex: none;
@@ -47,6 +55,32 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-text);
+}
+
+/* The change rows in the rail's narrow column share one column for the word, as wide as the widest word in the list; the sentence takes the rest and a note goes under it. A row with no word spans both, and a row caused by another indents its sentence. */
+.diff-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-3);
+}
+
+.diff-list .route-list-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--space-1);
+}
+
+.diff-list .route-list-row > :not(.layer-word) {
+  grid-column: 2;
+}
+
+.diff-list .route-list-row > :only-child {
+  grid-column: 1 / -1;
+}
+
+.diff-list .route-list-row[data-caused] > :not(.layer-word) {
+  padding-inline-start: var(--space-6);
 }
 
 /* The key beside a fold's head wraps inside the room left of the chevron, so the head never breaks and the chevron stays on the head's line. */
@@ -207,5 +241,18 @@
   margin: 0;
   font-size: var(--type-text-size);
   line-height: 1.5;
+}
+
+
+/* The count of changes the out-of-date panel does not tell: plain muted text, underlined, still a button for focus. */
+button.intervening-more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--type-text-size);
+  color: var(--color-secondary);
+  text-decoration: underline;
+  cursor: pointer;
 }
 

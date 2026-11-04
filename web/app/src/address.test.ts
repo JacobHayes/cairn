@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADDRESSES, pathTo, proposalAddress, sectionOf, type AddressName } from "./address.ts";
+import { ADDRESSES, pathTo, proposalAddress, proposalPageAt, sectionOf, type AddressName } from "./address.ts";
 
 const SAMPLE = { journey: "j_a", route: "r_a", proposal: "pr_a", key: "n_x", edge: "n_x~n_y" };
 
@@ -28,5 +28,19 @@ describe("the address table", () => {
     expect(proposalAddress("deployment", "pr_a")).toBe("/identities/proposals/pr_a");
     expect(sectionOf("/routes/r_a/proposals/pr_a")).toBe("routes");
     expect(sectionOf("/identities/proposals/pr_a")).toBe("identities");
+  });
+
+  it("names the proposal a page shows by its whole id, under its destination, with the node picked", () => {
+    expect(proposalPageAt("/journeys/j_a/proposals/pr_a")).toEqual({ destination: { journey: "j_a" }, proposal: "pr_a" });
+    expect(proposalPageAt("/routes/r_a/proposals/pr_a/nodes/n_x")).toEqual({ destination: { route: "r_a" }, proposal: "pr_a", node: "n_x" });
+    expect(proposalPageAt("/identities/proposals/pr_a")).toEqual({ destination: "deployment", proposal: "pr_a" });
+    expect(proposalPageAt("/journeys/j_a/proposals/pr_a/edges/n_x~n_y")?.proposal).toBe("pr_a");
+  });
+
+  it("names no proposal for a page that only has one's id as a destination's, or lists proposals", () => {
+    expect(proposalPageAt("/routes/pr_a")).toBeUndefined();
+    expect(proposalPageAt("/journeys/pr_a/nodes/n_x")).toBeUndefined();
+    expect(proposalPageAt("/journeys/j_a/proposals")).toBeUndefined();
+    expect(proposalPageAt("/journeys/j_a")).toBeUndefined();
   });
 });

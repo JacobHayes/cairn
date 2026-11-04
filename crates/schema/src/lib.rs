@@ -109,8 +109,8 @@ pub use projection::{
     StatusSummary, Timeline, TimelineEntry, Trace, UndatedEntry, UnderlyingEdge, UpcomingMilestone,
 };
 pub use proposal::{
-    DestinationAfter, OutlineFact, ParticipationMapping, Proposal, ProposalDraft, ProposalOutline,
-    ProposalPreview, ProposalStatus, ReviewItem, UnresolvedItem, UnresolvedReason,
+    DestinationAfter, OutlineFact, ParticipationMapping, Proposal, ProposalClosing, ProposalDraft,
+    ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, UnresolvedItem, UnresolvedReason,
 };
 pub use record::{GraphKey, GraphRecord, Record, RecordKey, RetiredKey, Write};
 pub use refs::{FileRefs, KeyRefs, KeySlot, MapReferences, Reference, References};

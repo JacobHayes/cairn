@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use cairn_schema::{
     Deployment, Domain, GraphId, Identity, IdentityKey, IdentitySet, Journey, JourneyHeader,
-    JourneyId, Lineage, PatchId, PatchReceipt, Proposal, ProposalDraft, ProposalId, Revision,
-    RevisionOf, Route, RouteDraft, RouteHeader, RouteId, RouteVersion, VersionNumber,
+    JourneyId, Lineage, PatchId, PatchReceipt, Proposal, ProposalClosing, ProposalDraft,
+    ProposalId, Revision, RevisionOf, Route, RouteDraft, RouteHeader, RouteId, RouteVersion,
+    VersionNumber,
 };
 use cairn_store::backend::StoredReceipt;
 use cairn_store::{Document, LoadTarget, Revisions, StoreError};
@@ -210,8 +211,8 @@ pub(crate) fn proposal(
     id: &ProposalId,
 ) -> Result<Option<Proposal>, StoreError> {
     let select = "SELECT destination_kind, destination_id, revision, status, title, description, \
-                  destination_revision, mutations, items, proposing_agent, created_by, created_at \
-                  FROM proposals WHERE id = ?1";
+                  destination_revision, mutations, items, proposing_agent, created_by, created_at, \
+                  closed_by, closed_at FROM proposals WHERE id = ?1";
     let Some(row) = first(connection, select, vec![text(id)])? else {
         return Ok(None);
     };
@@ -230,6 +231,10 @@ pub(crate) fn proposal(
         proposing_agent: row.opt_parse(9)?,
         created_by: row.parse(10)?,
         created_at: row.timestamp(11)?,
+        closed: match (row.opt_parse(12)?, row.opt_timestamp(13)?) {
+            (Some(by), Some(at)) => Some(ProposalClosing { by, at }),
+            _ => None,
+        },
     }))
 }
 

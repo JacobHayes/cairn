@@ -346,12 +346,7 @@ export function useEdit(edit: string): Edit {
     submit: (command, about, check) => {
       const address = currentAddress();
       const label = about?.label;
-      return submitWrite(edits, {
-        id: idOf(command),
-        command,
-        about: aboutOf(edit, label, address),
-        check,
-      });
+      return submitWrite(edits, { id: idOf(command), command, about: aboutOf(edit, label, address), check });
     },
     dismiss: () => {
       if (write?.state === "rejected" || write?.state === "stopped" || write?.state === "gone") {

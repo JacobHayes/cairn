@@ -43,6 +43,23 @@ describe("withRemoved (C14)", () => {
     expect([...composed.removedLines]).toEqual(["n_b->n_c"]);
   });
 
+  it("keeps a requirement that survives as it was when the group that stood for its end is removed", () => {
+    const group = lineOf("n_g->n_c", "n_g", "n_c", [{ requirement: "n_x", dependent: "n_c", kind: "requires", holds: false, sentence: "" }]);
+    const composed = withRemoved({ cards: [card("n_c")], lines: [] }, { cards: [card("n_g", undefined, ["n_x"]), card("n_c")], lines: [group] }, new Set(["n_g"]), []);
+    const [restored] = composed.model.lines;
+    expect(restored?.edges.map((edge) => edge.removed)).toEqual([undefined]);
+  });
+
+  it("keeps a condition as it was when only the requirement between the same nodes is removed", () => {
+    const group = lineOf("n_g->n_c", "n_g", "n_c", [
+      { requirement: "n_x", dependent: "n_c", kind: "requires", holds: false, sentence: "" },
+      { requirement: "n_x", dependent: "n_c", kind: "condition", holds: false, sentence: "" },
+    ]);
+    const composed = withRemoved({ cards: [card("n_c")], lines: [] }, { cards: [card("n_g", undefined, ["n_x"]), card("n_c")], lines: [group] }, new Set(["n_g"]), [{ node: "n_c", requires: "n_x" }]);
+    const restored = composed.model.lines.find((each) => each.id === "n_g->n_c");
+    expect(restored?.edges.map((edge) => [edge.kind, edge.removed])).toEqual([["requires", true], ["condition", undefined]]);
+  });
+
   it("draws a removed requirement between two kept cards as a removed line", () => {
     const composed = withRemoved({ cards: [card("n_a"), card("n_c")], lines: [] }, { cards: [card("n_a"), card("n_c")], lines: [] }, new Set(), [{ node: "n_c", requires: "n_a" }]);
     expect(composed.model.lines.map((each) => each.id)).toEqual(["n_a->n_c"]);

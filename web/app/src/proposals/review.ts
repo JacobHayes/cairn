@@ -15,6 +15,7 @@ import { isPatchAnswer } from "../data/writes.ts";
 import type { Ready } from "../detail/model.ts";
 import { addedRoles, insertionMembers } from "../insert/model.ts";
 import { useRouteNames } from "../insert/read.ts";
+import type { Outcome } from "./landing.ts";
 import { applyRevision, layerMarks, type Kept, type LayerModel, type ProposalOutline, type Reviewing } from "./layer.ts";
 import { ADD_NODE_EDITOR, applyBlockers, type DiffMark, type Proposal, type ProposalDraft, type ProposalPreview, type UnresolvedReason } from "./model.ts";
 import { useNodeTyped } from "./typed.ts";
@@ -64,15 +65,22 @@ export type Edits = ReturnType<typeof useEdits>;
 
 /**
  * I6: the review's actions over the edits. Apply sends the revision the layer has drawn, when
- * that is the latest (`applyRevision`). Once a write landed the page is re-read and shows the proposal as
- * applied or discarded, under the same address, with the band to Close it.
+ * that is the latest (`applyRevision`). Once an apply or a discard is committed, the review is over:
+ * the band and the rail's `landed` takes the person to the result, which it does also for a write
+ * that needed a Retry from the sync chip first (an apply or a discard waits through the Retry). A refused or stale
+ * answer keeps them on the review with its reason. `landed` does not move a person who is no
+ * longer on the proposal's address.
  */
 export function reviewing(edits: Edits, review: ProposalReview, preview: ProposalPreview | undefined, drawn: number | undefined): Reviewing {
   const { write, kept, invalid, setKept, editing, setInvalid, reread } = edits;
   const proposal = review.proposal;
   const id = proposal.id;
-  const done = () => {
+  const done = (outcome: Outcome, landed: (outcome: Outcome) => void) => (answer: Awaited<ReturnType<typeof write.run>>) => {
+    if (answer === undefined) {
+      return;
+    }
     reread();
+    landed(outcome);
   };
   return {
     write,
@@ -113,14 +121,14 @@ export function reviewing(edits: Edits, review: ProposalReview, preview: Proposa
         }
       });
     },
-    apply: () => {
+    apply: (landed) => {
       const revision = applyRevision(proposal.revision, drawn);
       if (revision !== undefined) {
-        void write.run({ op: "apply", destination: proposal.destination, proposal: id, request: { reviewed_revision: revision } }).then(done);
+        void write.run({ op: "apply", destination: proposal.destination, proposal: id, request: { reviewed_revision: revision } }).then(done("applied", landed));
       }
     },
-    discard: () => {
-      void write.run({ op: "discard", destination: proposal.destination, proposal: id, request: { base_revision: proposal.revision } }).then(done);
+    discard: (landed) => {
+      void write.run({ op: "discard", destination: proposal.destination, proposal: id, request: { base_revision: proposal.revision } }).then(done("discarded", landed));
     },
   };
 }

@@ -228,31 +228,60 @@ export function itemHeading(item: ReviewItem, names: Names): string {
 type Outline = Schema<"ProposalOutline">;
 type OutlineFact = Schema<"OutlineFact">;
 
+/** When an outline is told: what the proposal does (`now`), what it did once applied (`done`), or what it would have done had it not been discarded (`undone`). */
+export type Tense = "now" | "done" | "undone";
+
+/** The verbs an outline uses, each with its present and past form (a sentence of a discarded proposal says "would have" once, before them all). */
+const VERBS = {
+  add: ["adds", "added"],
+  change: ["changes", "changed"],
+  remove: ["removes", "removed"],
+  create: ["creates", "created"],
+  edit: ["edits", "edited"],
+  set: ["sets", "set"],
+  retire: ["retires", "retired"],
+  restore: ["restores", "restored"],
+  open: ["opens", "opened"],
+  discard: ["discards", "discarded"],
+  publish: ["publishes", "published"],
+  insert: ["inserts", "inserted"],
+  merge: ["merges", "merged"],
+  delete: ["deletes", "deleted"],
+  adjust: ["adjusts", "adjusted"],
+} as const;
+
+type Verb = keyof typeof VERBS;
+type Say = (verb: Verb) => string;
+
+function sayIn(tense: Tense): Say {
+  return (verb) => VERBS[verb][tense === "now" ? 0 : 1];
+}
+
 /** One header or lifecycle fact of a proposal's outline, as a phrase that follows "It". */
-function factWords(fact: OutlineFact): string {
+function factWords(fact: OutlineFact, say: Say): string {
   switch (fact.fact) {
     case "creates_journey":
-      return "creates the journey";
+      return `${say("create")} the journey`;
     case "edits_journey":
-      return "edits the journey";
+      return `${say("edit")} the journey`;
     case "sets_journey_status":
-      return `sets the journey to ${fact.status}`;
+      return `${say("set")} the journey to ${fact.status}`;
     case "creates_route":
-      return "creates the route";
+      return `${say("create")} the route`;
     case "edits_route":
-      return "edits the route";
+      return `${say("edit")} the route`;
     case "retires_route":
-      return "retires the route";
+      return `${say("retire")} the route`;
     case "restores_route":
-      return "restores the route";
+      return `${say("restore")} the route`;
     case "opens_draft":
-      return "opens a draft";
+      return `${say("open")} a draft`;
     case "discards_draft":
-      return "discards the draft";
+      return `${say("discard")} the draft`;
     case "publishes_draft":
-      return "publishes the draft";
+      return `${say("publish")} the draft`;
     case "inserts_route":
-      return "inserts a route";
+      return `${say("insert")} a route`;
   }
 }
 
@@ -262,27 +291,28 @@ const counted = (count: number, one: string, many: string) => `${String(count)} 
  * C14: what a proposal changes, in one sentence, from the outline the engine worked out of its
  * mutations (the listing's and the preview's are the same value): its header and lifecycle facts
  * first, then the nodes, requirements and identities it names. "Creates the route and adds 1 node."
+ * Once the proposal is over it says what was done ("Created the route and added 1 node.") or what
+ * a discarded one would have done ("Would have created the route and added 1 node.").
  */
-export function outlineWords(outline: Outline): string {
+export function outlineWords(outline: Outline, tense: Tense = "now"): string {
+  const say = sayIn(tense);
   const phrases = [
-    ...(outline.facts ?? []).map(factWords),
-    ...(outline.nodes_added ? [`adds ${counted(outline.nodes_added, "node", "nodes")}`] : []),
-    ...(outline.nodes_changed ? [`changes ${counted(outline.nodes_changed, "node", "nodes")}`] : []),
-    ...(outline.nodes_removed ? [`removes ${counted(outline.nodes_removed, "node", "nodes")}`] : []),
-    ...(outline.requirements_added ? [`adds ${counted(outline.requirements_added, "requirement", "requirements")}`] : []),
-    ...(outline.requirements_removed ? [`removes ${counted(outline.requirements_removed, "requirement", "requirements")}`] : []),
-    ...(outline.identities_created ? [`creates ${counted(outline.identities_created, "identity", "identities")}`] : []),
-    ...(outline.identities_edited ? [`edits ${counted(outline.identities_edited, "identity", "identities")}`] : []),
-    ...(outline.identities_merged ? [`merges ${counted(outline.identities_merged, "identity", "identities")}`] : []),
-    ...(outline.identities_deleted ? [`deletes ${counted(outline.identities_deleted, "identity", "identities")}`] : []),
-    ...(outline.journeys_deleted ? [`deletes ${counted(outline.journeys_deleted, "journey", "journeys")}`] : []),
-    ...(outline.routes_deleted ? [`deletes ${counted(outline.routes_deleted, "route", "routes")}`] : []),
-    ...(outline.other ? ["adjusts roles, kinds or defaults"] : []),
+    ...(outline.facts ?? []).map((fact) => factWords(fact, say)),
+    ...(outline.nodes_added ? [`${say("add")} ${counted(outline.nodes_added, "node", "nodes")}`] : []),
+    ...(outline.nodes_changed ? [`${say("change")} ${counted(outline.nodes_changed, "node", "nodes")}`] : []),
+    ...(outline.nodes_removed ? [`${say("remove")} ${counted(outline.nodes_removed, "node", "nodes")}`] : []),
+    ...(outline.requirements_added ? [`${say("add")} ${counted(outline.requirements_added, "requirement", "requirements")}`] : []),
+    ...(outline.requirements_removed ? [`${say("remove")} ${counted(outline.requirements_removed, "requirement", "requirements")}`] : []),
+    ...(outline.identities_created ? [`${say("create")} ${counted(outline.identities_created, "identity", "identities")}`] : []),
+    ...(outline.identities_edited ? [`${say("edit")} ${counted(outline.identities_edited, "identity", "identities")}`] : []),
+    ...(outline.identities_merged ? [`${say("merge")} ${counted(outline.identities_merged, "identity", "identities")}`] : []),
+    ...(outline.identities_deleted ? [`${say("delete")} ${counted(outline.identities_deleted, "identity", "identities")}`] : []),
+    ...(outline.journeys_deleted ? [`${say("delete")} ${counted(outline.journeys_deleted, "journey", "journeys")}`] : []),
+    ...(outline.routes_deleted ? [`${say("delete")} ${counted(outline.routes_deleted, "route", "routes")}`] : []),
+    ...(outline.other ? [`${say("adjust")} roles, kinds or defaults`] : []),
   ];
-  if (phrases.length === 0) {
-    return "Changes nothing.";
-  }
-  const [last, ...rest] = [...phrases].reverse();
-  const joined = rest.length === 0 ? (last ?? "") : `${rest.reverse().join(", ")} and ${last ?? ""}`;
+  const would = tense === "undone" ? "would have " : "";
+  const [last, ...rest] = [...(phrases.length === 0 ? [`${say("change")} nothing`] : phrases)].reverse();
+  const joined = `${would}${rest.length === 0 ? (last ?? "") : `${rest.reverse().join(", ")} and ${last ?? ""}`}`;
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
 }

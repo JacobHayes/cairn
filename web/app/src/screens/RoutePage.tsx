@@ -35,7 +35,7 @@ import type { Held } from "../canvas/hooks.ts";
 import { useDeployment, useKeyedRead, useSession, useToday } from "../data/react.ts";
 import { useNodeAddresses, type Screen } from "../journeys/address.ts";
 import { ROUTE_OFFERS, useViewState, ViewStateContext, viewStateFrom } from "../journeys/view.ts";
-import { Band } from "../proposals/Band.tsx";
+import { Band, ProposalHeading } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { RouteLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer } from "../proposals/layer.ts";
@@ -303,17 +303,26 @@ function LayerFrame({ shown, route, selected, edge, imports, write }: { shown: S
       <Band />
     </>
   );
-  const exit = layer?.exit ?? routePath(id);
   useEscapeTo(selected === undefined && edge === undefined ? undefined : routePath(id, { screen, proposal: layer?.id }, search));
   const fills = screen === "graph";
   const derived = useRouteDerived(shown);
   const schedule = useRouteSchedule(valueOf(derived));
   const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={selected === undefined ? edge : undefined} onPick={undefined} />;
+  const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
+  const close = useNodeAddresses().close();
   return (
-    <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode} data-exit={exit}>
-      <div className="ws-head stack journey-head">{head}</div>
-      <div className={fills ? "ws-canvas journey-body" : "journey-body journey-scroll stack"}>{body}</div>
-    </div>
+    <>
+      <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode}>
+        <div className="ws-head stack journey-head">{head}</div>
+        <div className={fills ? "ws-canvas journey-body" : "journey-body journey-scroll stack"}>{body}</div>
+      </div>
+      {/* A proposal that is over leaves the node's ordinary inspector: the rail's closed card is for no node. */}
+      {layer?.mode !== "reviewing" && selected !== undefined ? (
+        <Inspector focus={`${id}:${selected}`}>
+          <RouteNodePanel tree={tree} held={valueOf(derived)} authored={undefined} nodeKey={selected} close={close} onRemoved={() => undefined} />
+        </Inspector>
+      ) : null}
+    </>
   );
 }
 
@@ -328,7 +337,7 @@ function LayerPage({ id, proposal, selected, edge, write, imports }: { id: strin
   const bindings = useMemo(() => keyBindingsFor(ROUTE_OFFERS, { screen, acts: false }), [screen]);
   usePageKeys(bindings, setSheetOpen);
   return (
-    <RouteLayerHost id={id} proposal={proposal}>
+    <RouteLayerHost id={id} proposal={proposal} selected={selected}>
       {(shown, route) => (
         <ViewStateContext value={value}>
           <LayerViewKeys id={id} proposal={proposal} shown={shown} screen={screen} state={viewState} onState={value.onState} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} />
@@ -355,10 +364,11 @@ function LayerBody({ shown, route, selected, edge, write, imports }: { shown: Sh
       <>
         <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen="layer" data-layer={layer?.mode}>
           <div className="ws-head stack journey-head">
+            <ProposalHeading />
             <Band />
           </div>
           <div className="journey-body journey-scroll stack">
-            {layer?.mode === "reviewing" ? <p className="callout" data-testid="nothing-to-draw">Nothing to draw until the proposal is valid.</p> : null}
+            {layer?.mode === "reviewing" ? <p className="callout" data-testid="nothing-to-draw">Nothing to draw until the proposal no longer breaks a rule: see the rail.</p> : null}
           </div>
         </div>
         {layer?.review === undefined ? null : <Rail selected={selected} />}
@@ -368,7 +378,7 @@ function LayerBody({ shown, route, selected, edge, write, imports }: { shown: Sh
   return (
     <LineSlotHost>
       <LayerFrame shown={shown} route={route} selected={selected} edge={edge} write={write} imports={imports} />
-      {layer?.review === undefined ? null : <Rail selected={selected} edge={edge} />}
+      {layer?.review === undefined || (layer.mode !== "reviewing" && (selected !== undefined || edge !== undefined)) ? null : <Rail selected={selected} edge={edge} />}
     </LineSlotHost>
   );
 }

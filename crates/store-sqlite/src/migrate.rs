@@ -26,6 +26,7 @@ pub(crate) enum Step {
     Pointer,
     OneRoute,
     PlainStages,
+    ProposalClosing,
 }
 
 /// The first migration this store applies.
@@ -34,7 +35,7 @@ const FIRST: u32 = 13;
 /// Every migration, numbered from [`FIRST`], in order. A migration is never edited once
 /// released; a change is a new one. It is a list of steps run in one transaction with its
 /// number.
-pub(crate) const MIGRATIONS: [(u32, &[Step]); 20] = [
+pub(crate) const MIGRATIONS: [(u32, &[Step]); 21] = [
     (
         FIRST,
         &[Step::Sql(include_str!("migrations/0013_schema.sql"))],
@@ -145,6 +146,13 @@ pub(crate) const MIGRATIONS: [(u32, &[Step]); 20] = [
             "migrations/0032_login_emails_email.sql"
         ))],
     ),
+    (
+        33,
+        &[
+            Step::Sql(include_str!("migrations/0033_proposal_closing.sql")),
+            Step::ProposalClosing,
+        ],
+    ),
 ];
 
 /// Puts the database in WAL mode and applies the migrations it lacks.
@@ -199,6 +207,7 @@ pub(crate) fn run(connection: &Connection) -> Result<(), StoreError> {
                 Step::Pointer => crate::to_pointer::run(connection),
                 Step::OneRoute => crate::to_one_route::run(connection),
                 Step::PlainStages => crate::to_plain_stages::run(connection),
+                Step::ProposalClosing => crate::to_proposal_closing::run(connection),
             })
             .and_then(|()| {
                 execute(

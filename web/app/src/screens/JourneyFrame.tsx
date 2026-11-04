@@ -26,7 +26,7 @@ import { JourneyCard } from "../journeys/JourneyCard.tsx";
 import { SummaryPage } from "../summary/SummaryPage.tsx";
 import { useJourneyTarget } from "../journeys/useJourneyTarget.ts";
 import { isStock, JOURNEY_OFFERS, useViewState, ViewStateContext } from "../journeys/view.ts";
-import { Band } from "../proposals/Band.tsx";
+import { Band, ProposalHeading } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { JourneyLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer, useReviewing } from "../proposals/layer.ts";
@@ -248,16 +248,22 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
   );
 }
 
-/** C14: a proposal that creates the journey and breaks a rule leaves nothing to draw: the band and the rail lead with what is wrong. */
+/**
+ * C14: a journey with nothing to draw: the band and the rail, no frame. A proposal under review that
+ * creates the journey and breaks a rule leads with what is wrong; one that is over and never made
+ * the journey (discarded) shows its band and its closed card.
+ */
 function NothingToDraw({ selected }: { selected: string | undefined }) {
+  const layer = useLayer();
   return (
     <>
-      <div className="ws-fill journey-frame" data-testid="journey-frame" data-layer="reviewing">
+      <div className="ws-fill journey-frame" data-testid="journey-frame" data-layer={layer?.mode}>
         <div className="ws-head stack journey-head">
+          <ProposalHeading />
           <Band />
         </div>
         <div className="journey-body journey-scroll stack">
-          <p className="callout" data-testid="nothing-to-draw">Nothing to draw until the proposal is valid.</p>
+          {layer?.mode === "reviewing" ? <p className="callout" data-testid="nothing-to-draw">Nothing to draw until the proposal no longer breaks a rule: see the rail.</p> : null}
         </div>
       </div>
       <Rail selected={selected} />
@@ -277,7 +283,7 @@ export function JourneyFrame({ id, screen, selected, edge, proposal }: FrameProp
       {proposal === undefined ? (
         <JourneyGate id={id}>{(ready) => <ReadyFrame ready={ready} screen={screen} selected={selected} edge={edge} />}</JourneyGate>
       ) : (
-        <JourneyLayerHost id={id} proposal={proposal}>
+        <JourneyLayerHost id={id} proposal={proposal} selected={selected}>
           {(ready) => (ready === undefined ? <NothingToDraw selected={selected} /> : <ReadyFrame ready={ready} screen={screen} selected={selected} edge={edge} />)}
         </JourneyLayerHost>
       )}

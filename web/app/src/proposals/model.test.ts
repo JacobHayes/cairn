@@ -4,10 +4,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Graph, Mutation } from "../authoring/graph.ts";
+import type { LineLink } from "../canvas/model.ts";
 import {
   applyBlockers,
   DIFF_NOTES,
   diffMarks,
+  edgeChanges,
+  lineChange,
   reviewEntries,
   graphDiff,
   intervening,
@@ -92,9 +95,17 @@ describe("applyBlockers (C14, I6)", () => {
 });
 
 describe("intervening (I6)", () => {
+  const patch = (id: string, ...types: string[]) => ({ id, events: types.map((event_type) => ({ event_type })) });
+
   it("is the last patches of the history, one per revision the destination moved", () => {
-    expect(intervening(["p1", "p2", "p3", "p4"], 5, 7)).toEqual(["p3", "p4"]);
-    expect(intervening(["p1"], 5, 5)).toEqual([]);
+    const history = [patch("p1", "node_added"), patch("p2", "node_added"), patch("p3", "node_added"), patch("p4", "node_added")];
+    expect(intervening(history, 5, 7).map((each) => each.id)).toEqual(["p3", "p4"]);
+    expect(intervening(history.slice(0, 1), 5, 5)).toEqual([]);
+  });
+
+  it("leaves out the writes to proposals, which sit in the history without moving the destination", () => {
+    const history = [patch("p1", "node_added"), patch("p2", "node_added"), patch("p3", "proposal_edited"), patch("p4", "proposal_created"), patch("p5", "proposal_applied", "node_added")];
+    expect(intervening(history, 5, 7).map((each) => each.id)).toEqual(["p2", "p5"]);
   });
 });
 
@@ -197,5 +208,27 @@ describe("withFieldValue", () => {
   it("leaves a cleared field out rather than writing null", () => {
     const node = withFieldValue({ key: "n_a", id: "a", kind: "action", title: "A", estimate: 2 }, { estimate: null });
     expect("estimate" in node).toBe(false);
+  });
+});
+
+describe("what a proposal does to an edge, and to a line standing for several", () => {
+  const link = (index: number, extra: Partial<LineLink> = {}): LineLink => ({ requirement: `a${String(index)}`, dependent: `b${String(index)}`, kind: "requires", holds: false, sentence: "", ...extra });
+  const diff = { edgesAdded: [{ node: "b1", requires: "a1" }], edgesRemoved: [{ node: "b2", requires: "a2" }] };
+
+  it("words a requirement it adds or removes, and nothing it leaves alone", () => {
+    const change = edgeChanges(diff);
+    expect([change(link(1)), change(link(2)), change(link(3))]).toEqual(["added", "removed", undefined]);
+  });
+
+  it("leaves a condition between the same two nodes unchanged", () => {
+    expect(edgeChanges(diff)(link(1, { kind: "condition" }))).toBeUndefined();
+  });
+
+  it("leads with an addition where a line stands for an added and a removed requirement, whichever is listed first", () => {
+    const change = edgeChanges(diff);
+    expect(lineChange(change, [link(2), link(1)])).toBe("added");
+    expect(lineChange(change, [link(1), link(2)])).toBe("added");
+    expect(lineChange(change, [link(2), link(3)])).toBe("removed");
+    expect(lineChange(change, [link(3)])).toBeUndefined();
   });
 });

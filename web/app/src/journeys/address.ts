@@ -379,11 +379,6 @@ export function layerEntry(target: JourneyTarget, search: string, proposal: stri
   return journeyPath({ journey: target.journey, proposal }, screen, search);
 }
 
-/** C14: the page under the layer at `target` + `search` without it: the view on screen stays, written off the bare journey's own default. */
-export function layerExit(target: JourneyTarget, search: string): string {
-  return journeyPath({ journey: target.journey, node: target.node }, screenOf(target, new URLSearchParams(search)), search);
-}
-
 /** `search` with `?` in front when it holds anything, whichever way it was given. */
 function withQuestion(search: string): string {
   return search === "" || search === "?" ? "" : search.startsWith("?") ? search : `?${search}`;

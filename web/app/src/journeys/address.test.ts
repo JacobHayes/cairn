@@ -15,7 +15,6 @@ import {
   indexPath,
   journeyPath,
   layerEntry,
-  layerExit,
   newJourneyPath,
   nextProjection,
   nodeAddress,
@@ -242,13 +241,11 @@ describe("the proposal layer's addresses (C14)", () => {
     expect(screenOf(J, new URLSearchParams("view=summary"))).toBe("summary");
   });
 
-  it("enters the layer with the view on screen kept, and leaves it with the same view", () => {
+  it("enters the layer with the view on screen kept", () => {
     expect(layerEntry(J, "?view=list&depth=actions", "p_1")).toBe("/journeys/j_a/proposals/p_1?view=list&depth=actions");
-    expect(layerExit(J, "?view=list&depth=actions")).toBe("/journeys/j_a?view=list&depth=actions");
   });
 
-  it("enters from the Summary on the layer's Graph, and leaves to the journey's own front page", () => {
+  it("enters from the Summary on the layer's Graph", () => {
     expect(layerEntry(J, "", "p_1")).toBe("/journeys/j_a/proposals/p_1");
-    expect(layerExit(J, "")).toBe("/journeys/j_a");
   });
 });

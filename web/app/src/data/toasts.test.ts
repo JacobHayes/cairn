@@ -21,6 +21,12 @@ function toasts() {
     leave: () => {
       actor.send({ type: "leave" });
     },
+    focus: () => {
+      actor.send({ type: "focus" });
+    },
+    blur: () => {
+      actor.send({ type: "blur" });
+    },
     advance: (ms: number) => {
       clock.increment(ms);
     },
@@ -92,5 +98,43 @@ describe("the toast", () => {
     advance(TOAST_MS.confirm);
     show("Again");
     expect(text()).toBe("Again");
+  });
+});
+
+describe("a toast held by focus", () => {
+  it("stays while focus is in it after the pointer leaves, and goes a full time after focus leaves", () => {
+    const { show, hover, leave, focus, blur, advance, text } = toasts();
+    show("Applied");
+    focus();
+    hover();
+    leave();
+    advance(60_000);
+    expect(text()).toBe("Applied");
+    blur();
+    advance(TOAST_MS.confirm - 1);
+    expect(text()).toBe("Applied");
+    advance(1);
+    expect(text()).toBeUndefined();
+  });
+
+  it("is not held by focus that was in the toast it replaced", () => {
+    const { show, focus, advance, text } = toasts();
+    show("First");
+    focus();
+    show("Second");
+    advance(TOAST_MS.confirm);
+    expect(text()).toBeUndefined();
+  });
+});
+
+describe("a toast with a link", () => {
+  it("stays longer when it offers a link, which has to be reached", () => {
+    const clock = new CountingClock();
+    const actor = createActor(toastMachine, { clock }).start();
+    actor.send({ type: "show", text: "Applied", tone: "confirm", link: { label: "Open it", to: "/x" } });
+    clock.increment(TOAST_MS.confirm);
+    expect(toastOf(actor.getSnapshot())?.link).toEqual({ label: "Open it", to: "/x" });
+    clock.increment(TOAST_MS.linked - TOAST_MS.confirm);
+    expect(toastOf(actor.getSnapshot())).toBeUndefined();
   });
 });

@@ -17,7 +17,7 @@ use rusqlite::types::Value;
 use crate::graph::{self, NODE_COLUMNS};
 use crate::sql::{
     date, domain_columns, execute, first, flag, graph_id, int, json, json_enum, opt_int, opt_text,
-    text, time,
+    opt_time, text, time,
 };
 
 /// The tables holding one graph's records, children before parents.
@@ -277,6 +277,7 @@ impl<'connection> Writer<'connection> {
             proposing_agent,
             created_by,
             created_at,
+            closed,
         } = proposal;
         let ProposalDraft {
             title,
@@ -289,8 +290,8 @@ impl<'connection> Writer<'connection> {
         self.run(
             "INSERT OR REPLACE INTO proposals (id, destination_kind, destination_id, revision, \
              status, title, description, destination_revision, mutations, items, \
-             proposing_agent, created_by, created_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             proposing_agent, created_by, created_at, closed_by, closed_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             vec![
                 text(proposal_id),
                 text(kind),
@@ -305,6 +306,8 @@ impl<'connection> Writer<'connection> {
                 opt_text(proposing_agent.as_ref()),
                 text(created_by),
                 time(*created_at)?,
+                opt_text(closed.as_ref().map(|closing| &closing.by)),
+                opt_time(closed.as_ref().map(|closing| closing.at))?,
             ],
         )?;
         Ok(())

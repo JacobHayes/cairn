@@ -19,7 +19,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { AddressName } from "../src/address.ts";
 import { JOURNEY_OFFERS, ROUTE_OFFERS } from "../src/journeys/view.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
-import { reviewOpen } from "./proposals.ts";
+import { CLOSED, makeClosedProposals, reviewOpen } from "./proposals.ts";
 import { openEditing, openForm, saveForm, section as authoringSection } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
 import { section } from "./detail.ts";
@@ -336,7 +336,10 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
   journeyProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/edges/${PROPOSED_LINE.journey}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card") }],
   journeyProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
-  journeyProposal: [{ name: "review", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band") }],
+  journeyProposal: [
+    { name: "review", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band") },
+    { name: "applied", reach: async (page) => { await indexAt(page, `/journeys/${CLOSED.journey.journey}/proposals/${CLOSED.journey.applied}`); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="applied"]')) },
+  ],
   journeyProposalNode: [
     { name: "item", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/nodes/${on.proposals.journey.node}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("item-editor") },
   ],
@@ -352,7 +355,11 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   routeEdge: [{ name: "edge-card", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph", `/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
   routeProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/edges/${PROPOSED_LINE.route}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card") }],
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
-  routeProposal: [{ name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") }],
+  routeProposal: [
+    { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") },
+    { name: "applied", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.made.route}/proposals/${CLOSED.made.proposal}`); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="applied"]')) },
+    { name: "discarded-creating", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.dropped.route}/proposals/${CLOSED.dropped.proposal}`); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="discarded"]')) },
+  ],
   routeProposalNode: [{ name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("item-editor") }],
   identities: [{ name: "index", reach: (page) => indexAt(page, "/identities"), ready: (page) => page.getByTestId("identity-list") }],
   newIdentity: [{ name: "form", reach: (page) => indexAt(page, "/identities/new"), ready: (page) => page.getByTestId("create-identity") }],
@@ -377,7 +384,7 @@ export const WALK_VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { 
  * three seconds a visit, and every state or width added multiplies; this holds them to about what
  * the step spends on them now, so growth fails a check instead of slowing every one.
  */
-export const MAX_STATE_VISITS = 286;
+export const MAX_STATE_VISITS = 304;
 
 /** The states of `address` a walk visits at a phone's width or a desktop's. */
 export function statesFor(address: AddressName, phone: boolean): State[] {
@@ -405,6 +412,7 @@ export async function walkStates(
   const on = FIXTURE_SUBJECT;
   await holdToday(page, WALK_TODAY);
   await open(page, "/");
+  await makeClosedProposals(page);
   const failed: string[] = [];
   for (const address of Object.keys(SCREENS) as AddressName[]) {
     for (const state of statesFor(address, phone)) {

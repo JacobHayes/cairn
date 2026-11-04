@@ -3,8 +3,8 @@
 //! mutations run in order exactly as if the patch held them and every check applies.
 
 use cairn_schema::{
-    BoundedVec, Domain, Limit, Mutation, PatchTarget, Proposal, ProposalDraft, ProposalStatus,
-    Record, RevisionConflict, RevisionOf, Subject, ViolationCode, Write,
+    BoundedVec, Domain, Limit, Mutation, PatchTarget, Proposal, ProposalClosing, ProposalDraft,
+    ProposalStatus, Record, RevisionConflict, RevisionOf, Subject, ViolationCode, Write,
 };
 
 use super::{ARCHIVED_REFUSAL, Session};
@@ -33,6 +33,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
             proposing_agent: inputs.actor.agent.clone(),
             created_by: inputs.actor.user.clone(),
             created_at: inputs.at,
+            closed: None,
         },
         (Mutation::CreateProposal { .. }, Some(_)) => {
             reject(session, ViolationCode::TargetExists, "the proposal exists");
@@ -66,6 +67,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
         (Mutation::DiscardProposal {}, Some(found)) => Proposal {
             revision,
             status: ProposalStatus::Discarded,
+            closed: Some(closing(inputs)),
             ..found
         },
         (other, _) => unreachable!("{other:?} does not edit a proposal"),
@@ -79,6 +81,15 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
     );
     assert_eq!(next.id, *id);
     vec![Write::Put(Record::Proposal(next))]
+}
+
+// PRD: H2, C14.
+/// Who closes a proposal and when: the user applying it, who confirms it, or discarding it.
+fn closing(inputs: &crate::pipeline::ApplyInputs) -> ProposalClosing {
+    ProposalClosing {
+        by: inputs.actor.user.clone(),
+        at: inputs.at,
+    }
 }
 
 // PRD: I7.
@@ -276,6 +287,7 @@ pub(super) fn apply_to_destination(
     let applied = Proposal {
         revision: found.revision.next(),
         status: ProposalStatus::Applied,
+        closed: Some(closing(session.inputs)),
         ..found
     };
     vec![Write::Put(Record::Proposal(applied))]

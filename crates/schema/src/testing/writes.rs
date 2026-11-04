@@ -392,6 +392,7 @@ pub fn arb_proposal() -> BoxedStrategy<Proposal> {
         prop::option::of(arb_agent_id()),
         arb_user_id(),
         arb_timestamp(),
+        prop::option::of((arb_user_id(), arb_timestamp())),
     )
         .prop_map(
             |(
@@ -403,6 +404,7 @@ pub fn arb_proposal() -> BoxedStrategy<Proposal> {
                 proposing_agent,
                 created_by,
                 created_at,
+                closed,
             )| Proposal {
                 id,
                 destination,
@@ -412,6 +414,7 @@ pub fn arb_proposal() -> BoxedStrategy<Proposal> {
                 proposing_agent,
                 created_by,
                 created_at,
+                closed: closed.map(|(by, at)| crate::ProposalClosing { by, at }),
             },
         )
         .boxed()

@@ -4377,6 +4377,8 @@ export interface components {
         };
         /** @description A proposal as stored. */
         Proposal: {
+            /** @description Who applied or discarded it, and when; absent while it is open. */
+            closed?: components["schemas"]["ProposalClosing"] | null;
             /**
              * Format: date-time
              * @description When it was created.
@@ -4427,6 +4429,16 @@ export interface components {
             patch_id: components["schemas"]["PatchId"];
             /** @description The proposal's editing revision the reviewer previewed. */
             reviewed_revision: components["schemas"]["Revision"];
+        };
+        /** @description Who closed a proposal and when: the user who confirmed its apply, or discarded it. */
+        ProposalClosing: {
+            /**
+             * Format: date-time
+             * @description When it was committed.
+             */
+            at: string;
+            /** @description The user. */
+            by: components["schemas"]["UserId"];
         };
         /** @description Where a proposal listing resumes: pass its two fields as `after_at` and `after`. */
         ProposalCursor: {

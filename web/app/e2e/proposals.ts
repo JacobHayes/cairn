@@ -54,12 +54,35 @@ export async function blockers(page: Page): Promise<string[]> {
   return text.split(" ").filter(Boolean);
 }
 
-/** Applies in one click, waiting for the page to say so: the destination as the proposal left it, its band saying the proposal was applied, and the page settled. */
+/** Applies in one click, waiting for the page to move to the result: the toast saying what was applied, and no layer left on the page. */
 export async function apply(page: Page): Promise<void> {
   await expect.poll(() => blockers(page)).toEqual([]);
   await page.getByTestId("apply-proposal").click();
-  await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "applied");
+  await expect(page.getByTestId("toast")).toContainText("Applied");
+  await expect(page.getByTestId("layer-band")).toHaveCount(0);
   await settled(page);
+}
+
+/** Discards from the rail's foot, waiting for the page to move to where discarding leaves the person. */
+export async function discard(page: Page): Promise<void> {
+  await page.getByTestId("discard-proposal").click();
+  await expect(page.getByTestId("toast")).toContainText("Discarded");
+  await expect(page.getByTestId("layer-band")).toHaveCount(0);
+  await settled(page);
+}
+
+/** A fresh patch id. */
+const patchName = () => `p_${crypto.randomUUID().replaceAll("-", "")}`;
+
+/** Moves `journey` on by `count` changes of its name, each its own patch given a reason of its own, and answers the reasons in order. */
+export async function moveJourneyOn(page: Page, journey: string, count: number): Promise<string[]> {
+  const { revision } = (await (await page.request.get(`/api/journeys/${journey}/derived`)).json()) as { revision: number };
+  const names = Array.from({ length: count }, (_, at) => `Rename ${String(at + 1)} of ${String(count)}`);
+  for (const [at, name] of names.entries()) {
+    const written = await page.request.post(`/api/journeys/${journey}/patches`, { data: { note: name, patch: { id: patchName(), target: { journey }, base_revision: revision + at, mutations: [{ op: "edit_journey", name }] } } });
+    expect(written.ok(), await written.text()).toBe(true);
+  }
+  return names;
 }
 
 /** The room the graph's view has on the page: the canvas, less what the inspector's sheet covers of its lower part (a column beside it covers none), and the zoom the view is at. */
@@ -87,4 +110,32 @@ export async function marginIn(page: Page, node: string, room: { left: number; t
     throw new Error(`${node} has no box`);
   }
   return Math.min(box.x - room.left, box.y - room.top, room.right - (box.x + box.width), room.bottom - (box.y + box.height));
+}
+
+/** The destinations and proposals the closed-proposal pictures open: made through the API, since applying or discarding the fixtures' own would change what the other states show. */
+export const CLOSED = {
+  journey: { journey: "j_shot_closed", applied: "pr_shot_applied" },
+  dropped: { route: "r_shot_dropped", proposal: "pr_shot_dropped" },
+} as const;
+
+/** Drafts `proposal` under `base` (`/api/journeys/<id>`, `/api/routes/<id>`) with `mutations` at `revision`, then applies or discards it at the revision it was left at. */
+async function closeThrough(page: Page, base: string, target: { journey: string } | { route: string }, proposal: string, revision: number, mutations: unknown[], how: "apply" | "discard"): Promise<void> {
+  const drafted = await page.request.post(`${base}/patches`, { data: { note: "Shown after it is over", proposal, patch: { id: patchName(), target, base_revision: revision, mutations } } });
+  expect(drafted.ok(), await drafted.text()).toBe(true);
+  const held = (await (await page.request.get(`${base}/proposals/${proposal}`)).json()) as { revision: number };
+  const request = how === "apply" ? { patch_id: patchName(), reviewed_revision: held.revision } : { patch_id: patchName(), base_revision: held.revision };
+  const closed = await page.request.post(`${base}/proposals/${proposal}/${how}`, { data: request });
+  expect(closed.ok(), await closed.text()).toBe(true);
+}
+
+/** Makes the closed proposals of `CLOSED`, once per walk (each state of the walk has a demo of its own): a journey with one proposal that added a node and was applied, and a route a discarded proposal never made. */
+export async function makeClosedProposals(page: Page): Promise<void> {
+  const { journey } = CLOSED.journey;
+  const created = await page.request.post(`/api/journeys/${journey}/patches`, {
+    data: { patch: { id: patchName(), target: { journey }, base_revision: 0, mutations: [{ op: "create_journey", name: "Vendor evaluation, one more", from: { route: "vendor-evaluation", version: 1 } }] } },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await closeThrough(page, `/api/journeys/${journey}`, { journey }, CLOSED.journey.applied, 1, [{ op: "add_node", node: { key: "n_shot_extra", id: "shot-extra", kind: "action", title: "A step the proposal added" } }], "apply");
+  const saving = (name: string) => [{ op: "create_route", name }, { op: "open_draft", source: { save_as_route: { journey } } }];
+  await closeThrough(page, `/api/routes/${CLOSED.dropped.route}`, { route: CLOSED.dropped.route }, CLOSED.dropped.proposal, 0, saving("Vendor evaluation, dropped"), "discard");
 }

@@ -14,9 +14,9 @@ use cairn_schema::{
     BoundedSet, Bypass, Checklist, Choices, Date, Days, Decision, Deliverable, Domain, Graph,
     GuardFailure, Identity, JourneyHeader, JourneyState, JourneyStatus, Keyed, Lineage, Milestone,
     Node, NodeKey, NodeKind, NodeState, Overrides, ParticipationKind, ParticipationSource,
-    Participations, Payload, Proposal, ProposalDraft, ProposalStatus, Reopened, Resource,
-    ResourceContent, RetiredKeys, Revision, Role, RouteHeader, SnoozeTarget, State, Weight, When,
-    refs::KeyRefs,
+    Participations, Payload, Proposal, ProposalClosing, ProposalDraft, ProposalStatus, Reopened,
+    Resource, ResourceContent, RetiredKeys, Revision, Role, RouteHeader, SnoozeTarget, State,
+    Weight, When, refs::KeyRefs,
 };
 use serde_json::json;
 
@@ -569,5 +569,9 @@ pub fn proposal(
         proposing_agent: fill.some(id("ag_assistant")),
         created_by: id("u_tester"),
         created_at: at(0),
+        closed: (fill.on() && status != ProposalStatus::Open).then(|| ProposalClosing {
+            by: id("u_closer"),
+            at: at(1),
+        }),
     }
 }

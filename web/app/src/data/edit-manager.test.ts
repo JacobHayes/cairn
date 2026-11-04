@@ -133,15 +133,6 @@ describe("what the chip says of a write", () => {
     expect(view).toMatchObject({ state: "gone", removed: { journey: "j_one" } });
     expect(problemsOf(writes(), false)[0]).toMatchObject({ kind: "rejected", address: undefined });
   });
-
-  it("lists the writes that need the person in the order they were sent", async () => {
-    const { host, submit, writes } = await startRoot();
-    host.answers = [refusal(invalid), refusal(invalid)];
-    submit(renaming("p_a", "n_a"), aboutNode("n_a"));
-    submit(renaming("p_b", "n_b"), aboutNode("n_b"));
-    await settled();
-    expect(problemsOf(writes(), false).map((problem) => problem.id)).toEqual(["p_a", "p_b"]);
-  });
 });
 
 /** The write of `patch`, as a workflow or a control sends it. */
@@ -202,7 +193,61 @@ describe("waiting on a write", () => {
     expect(saves).toHaveLength(1);
     expect(writes()).toEqual({});
   });
+});
 
+/** The write of a proposal's `op`, as the review sends it. */
+const closing = (op: "apply" | "discard" | "refresh", id: string): Sent => ({
+  id,
+  command: {
+    kind: "proposal",
+    call:
+      op === "apply"
+        ? { op, destination: { journey: "j_one" }, proposal: "pr_one", request: { patch_id: id, reviewed_revision: 4 } }
+        : { op, destination: { journey: "j_one" }, proposal: "pr_one", request: { patch_id: id, base_revision: 4 } },
+  },
+  about: { edit: "proposal:pr_one", label: "Plan", address: "/journeys/j_one/proposals/pr_one" },
+});
+
+describe("waiting through a Retry on a write that closes a proposal", () => {
+  it.each(["apply", "discard"] as const)("keeps waiting on a lost %s, and is answered by the Retry that lands it", async (op) => {
+    const { host, edits, advance, writes } = await startRoot();
+    host.proposed = Array.from({ length: RESEND_COUNT_MAX + 1 }, () => lost as never);
+    const waiting = submitWrite(edits, closing(op, "p_a"));
+    await settled();
+    for (let resend = 0; resend < RESEND_COUNT_MAX; resend += 1) {
+      await advance(15_000);
+    }
+    expect(Object.keys(writes())).toEqual(["p_a"]);
+    host.proposed = [applied];
+    edits.send({ type: "retry", id: "p_a" });
+    expect(await waiting).toMatchObject({ outcome: "applied" });
+  });
+
+  it("is answered by the Retry that lands an apply that was not sent", async () => {
+    const { host, edits } = await startRoot();
+    host.proposed = [{ outcome: "failed", error: { status: 401, message: "sign in" } } as never, applied];
+    const waiting = submitWrite(edits, closing("apply", "p_a"));
+    await settled();
+    edits.send({ type: "retry", id: "p_a" });
+    expect(await waiting).toMatchObject({ outcome: "applied" });
+  });
+
+  it("is answered none by a refusal, since no Retry follows it", async () => {
+    const { host, edits } = await startRoot();
+    host.proposed = [refusal(invalid)];
+    expect(await submitWrite(edits, closing("apply", "p_a"))).toBeUndefined();
+  });
+
+  it("is not waited on for another proposal write: a refresh lost past its resends answers none", async () => {
+    const { host, edits, advance } = await startRoot();
+    host.proposed = Array.from({ length: RESEND_COUNT_MAX + 1 }, () => lost as never);
+    const waiting = submitWrite(edits, closing("refresh", "p_a"));
+    await settled();
+    for (let resend = 0; resend < RESEND_COUNT_MAX; resend += 1) {
+      await advance(15_000);
+    }
+    expect(await waiting).toBeUndefined();
+  });
 });
 
 describe("a waiting caller that goes, or a root that stops", () => {

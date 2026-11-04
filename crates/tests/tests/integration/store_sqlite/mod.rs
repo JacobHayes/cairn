@@ -15,6 +15,7 @@ mod open;
 mod plain_stages_migration;
 mod pointer_migration;
 mod property_round_trip;
+mod proposal_closing_migration;
 mod reason_migration;
 mod receipts_migration;
 mod tour_migration;

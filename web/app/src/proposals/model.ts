@@ -6,6 +6,7 @@ import type { Schema } from "@cairn/client";
 
 import { violationNode } from "../data/writes.ts";
 import type { Edge, Graph, GraphNode, Mutation } from "../authoring/graph.ts";
+import type { LineLink } from "../canvas/model.ts";
 
 export type Proposal = Schema<"Proposal">;
 export type ProposalDraft = Schema<"ProposalDraft">;
@@ -132,6 +133,37 @@ export function graphDiff(before: Graph | null | undefined, after: Graph | null 
   };
 }
 
+/** The requirements a diff adds and removes: all a diff changes about an edge (a condition link between the same two nodes is untouched). */
+export interface EdgeDiff {
+  edgesAdded: readonly Edge[];
+  edgesRemoved: readonly Edge[];
+}
+
+/** What a diff does to each edge a line stands for: added or removed (an edge a restored line carries as removed is), none for one it leaves alone. Indexed once, so asking per edge costs the same however many requirements the diff changes. */
+export type EdgeChanges = (edge: LineLink) => DiffKind | undefined;
+
+/** The index of `diff`'s requirements, as the lookup of what it does to an edge. */
+export function edgeChanges(diff: EdgeDiff | undefined): EdgeChanges {
+  const pairs = (edges: readonly Edge[] | undefined) => new Set((edges ?? []).map((each) => `${each.node}\0${each.requires}`));
+  const [added, removed] = [pairs(diff?.edgesAdded), pairs(diff?.edgesRemoved)];
+  return (edge) => {
+    if (edge.removed === true) {
+      return "removed";
+    }
+    const pair = `${edge.dependent}\0${edge.requirement}`;
+    return edge.kind !== "requires" ? undefined : added.has(pair) ? "added" : removed.has(pair) ? "removed" : undefined;
+  };
+}
+
+/** Which change leads when one drawn line stands for edges the diff changes differently (a fold or a tile joins them): an addition, then a removal. */
+export const CHANGE_LEADS: readonly Exclude<DiffKind, "changed">[] = ["added", "removed"];
+
+/** What the diff does to a line, from the edges it stands for: the leading change among them. */
+export function lineChange(changes: EdgeChanges, edges: readonly LineLink[]): Exclude<DiffKind, "changed"> | undefined {
+  const kinds = new Set(edges.map(changes));
+  return CHANGE_LEADS.find((kind) => kinds.has(kind));
+}
+
 /** The editor of the node being typed in the additions: the one hold of an editor that is not a problem to fix. */
 export const ADD_NODE_EDITOR = "add-node";
 
@@ -184,10 +216,14 @@ export function applyBlockers(input: GateInput): Blocker[] {
   return blockers;
 }
 
-/** I6: the patches that moved the destination from `expected` to `current`: the last ones of its history. */
-export function intervening<P>(patches: readonly P[], expected: number, current: number): P[] {
+/** The events that record a write to a proposal: they sit in the destination's history but never move its revision. */
+const PROPOSAL_ONLY_EVENTS: ReadonlySet<string> = new Set(["proposal_created", "proposal_edited", "proposal_discarded"]);
+
+/** I6: the patches that moved the destination from `expected` to `current`: the last ones of its history that changed it (a patch made only of writes to proposals did not). */
+export function intervening<P extends { events: readonly { event_type: string }[] }>(patches: readonly P[], expected: number, current: number): P[] {
   const count = Math.max(0, current - expected);
-  return count === 0 ? [] : patches.slice(-count);
+  const moved = patches.filter((patch) => !patch.events.every((event) => PROPOSAL_ONLY_EVENTS.has(event.event_type)));
+  return count === 0 ? [] : moved.slice(-count);
 }
 
 /** The kinds of change a proposal makes to a node. */

@@ -532,6 +532,21 @@ pub struct Proposal {
     pub created_by: UserId,
     /// When it was created.
     pub created_at: Timestamp,
+    // PRD: H2, C14.
+    /// Who applied or discarded it, and when; absent while it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed: Option<ProposalClosing>,
+}
+
+// PRD: H2, C14.
+/// Who closed a proposal and when: the user who confirmed its apply, or discarded it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposalClosing {
+    /// The user.
+    pub by: UserId,
+    /// When it was committed.
+    pub at: Timestamp,
 }
 
 impl Proposal {

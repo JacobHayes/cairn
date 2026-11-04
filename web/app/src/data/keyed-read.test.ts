@@ -1,6 +1,6 @@
 // H6, A19: the keyed read's machine over a fake source whose reads the test answers by hand and a
 // stream it drives by hand, on a simulated clock that knows which timers are set.
-import { backoffDelayMs, type RevisionOf, type StreamEvent, type SubscriptionEvent, type Tick } from "@cairn/client";
+import { backoffDelayMs, watchName, type RevisionOf, type StreamEvent, type SubscriptionEvent, type Tick } from "@cairn/client";
 import { HostFailure } from "@cairn/wasm";
 import { createActor, type AnyActorRef } from "xstate";
 import { describe, expect, it } from "vitest";
@@ -380,6 +380,36 @@ describe("a retry that is no longer owed", () => {
     h.calls[1]?.resolve(answer("late", [journey, 2]));
     await h.flush();
     expect(h.view("K")).toEqual({ status: "gone" });
+  });
+});
+
+describe("a read of a subject that comes into existence", () => {
+  it("reads again from gone when a tick names the subject at a newer revision, and not for another subject's", async () => {
+    const h = harness({ ticks: { about: (of) => watchName(of) === watchName(journey) } });
+    h.want(h.keyed("K"));
+    h.calls[0]?.reject(new Missing("j_one"));
+    await h.flush();
+    expect(h.view("K")).toEqual({ status: "gone" });
+    h.tick(at(3, other));
+    expect(h.calls).toHaveLength(1);
+    expect(h.view("K")).toEqual({ status: "gone" });
+    h.tick(at(1));
+    expect(h.calls).toHaveLength(2);
+    h.calls[1]?.resolve(answer("made", [journey, 1]));
+    await h.flush();
+    expect(h.view("K")).toEqual({ status: "current", value: answer("made", [journey, 1]) });
+  });
+
+  it("reads again from gone when the same subject is wanted at new freshness", async () => {
+    const h = harness({ ticks: {} });
+    h.want(h.keyed("K", ["F1"]));
+    h.calls[0]?.reject(new Missing("j_one"));
+    await h.flush();
+    h.want(h.keyed("K", ["F2"]));
+    expect(h.calls).toHaveLength(2);
+    h.calls[1]?.resolve(answer("here"));
+    await h.flush();
+    expect(h.view("K", ["F2"])).toEqual({ status: "current", value: answer("here") });
   });
 });
 

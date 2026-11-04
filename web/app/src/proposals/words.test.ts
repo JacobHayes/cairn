@@ -80,6 +80,20 @@ describe("outlineWords (C14)", () => {
     expect(outlineWords({})).not.toBe(outlineWords({ nodes_added: 1 }));
   });
 
+  it("says what an applied proposal did, and what a discarded one would have done", () => {
+    const outline = { facts: [{ fact: "creates_route" as const }], nodes_added: 2, requirements_removed: 1 };
+    expect(outlineWords(outline)).toBe("Creates the route, adds 2 nodes and removes 1 requirement.");
+    expect(outlineWords(outline, "done")).toBe("Created the route, added 2 nodes and removed 1 requirement.");
+    expect(outlineWords(outline, "undone")).toBe("Would have created the route, added 2 nodes and removed 1 requirement.");
+    expect(outlineWords({}, "undone")).toBe("Would have changed nothing.");
+  });
+
+  it("says a publish in each tense", () => {
+    const outline = { facts: [{ fact: "publishes_draft" as const }] };
+    expect(outlineWords(outline)).toBe("Publishes the draft.");
+    expect(outlineWords(outline, "done")).toBe("Published the draft.");
+  });
+
   it("puts a lifecycle fact first, before the nodes", () => {
     const words = outlineWords({ facts: [{ fact: "opens_draft" }], nodes_added: 1 });
     expect(words.indexOf("opens")).toBeLessThan(words.indexOf("1"));

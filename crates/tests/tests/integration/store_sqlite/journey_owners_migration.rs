@@ -14,7 +14,7 @@ mod journey_owners {
 
     /// An open proposal as the code before owners stored it.
     const PROPOSAL: &str = r#"
-INSERT INTO "proposals" VALUES ('pr_old', 'journey', 'j_one', 1, 'open', 'Old', NULL, 1, '[{"op":"create_journey","name":"Made"},{"op":"edit_journey","name":"Renamed"}]', '[]', NULL, 'u_lead', 1791288000000000000);
+INSERT INTO "proposals" (id, destination_kind, destination_id, revision, status, title, description, destination_revision, mutations, items, proposing_agent, created_by, created_at) VALUES ('pr_old', 'journey', 'j_one', 1, 'open', 'Old', NULL, 1, '[{"op":"create_journey","name":"Made"},{"op":"edit_journey","name":"Renamed"}]', '[]', NULL, 'u_lead', 1791288000000000000);
 "#;
 
     fn run<F: std::future::Future>(future: F) -> F::Output {
