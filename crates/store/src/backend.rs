@@ -14,7 +14,7 @@ use cairn_schema::{
     Violations, Write, limits::GRAPH_BYTES_MAX,
 };
 
-use crate::commit::{Commit, CommitError, Committed, StoreError};
+use crate::commit::{Commit, CommitError, Committed, Precondition, StoreError};
 
 pub mod query;
 
@@ -416,6 +416,42 @@ pub fn outside_deleted(graphs: BTreeSet<GraphId>, deletes: &BTreeSet<DeletedId>)
         .into_iter()
         .filter(|graph| DeletedId::of(&graph.domain()).is_none_or(|id| !deletes.contains(&id)))
         .collect()
+}
+
+/// E6, E8: the identities a precondition holds unreferenced, when it is one that does: a merge's
+/// (only its named journeys may refer to them) or a delete's or a keep's (no graph may, except
+/// the journey a keep is for).
+#[must_use]
+pub fn guarded_identities(precondition: &Precondition) -> Option<&BTreeSet<IdentityKey>> {
+    match precondition {
+        Precondition::ReferencingJourneys { identities, .. }
+        | Precondition::Unreferenced { identities, .. } => Some(identities),
+        Precondition::Revision { .. } | Precondition::Unused { .. } => None,
+    }
+}
+
+/// E6, E8: whether `graph`, which refers to the identities a precondition guards, makes it
+/// stale: a journey outside the merge's named ones (or other than the one a keep is for), and
+/// a route draft or version for a delete or a keep, never for a merge.
+#[must_use]
+pub fn refers_outside(precondition: &Precondition, graph: &GraphId) -> bool {
+    match (precondition, graph) {
+        (Precondition::ReferencingJourneys { journeys, .. }, GraphId::Journey(journey)) => {
+            !journeys.contains(journey)
+        }
+        (Precondition::Unreferenced { except, .. }, GraphId::Journey(journey)) => {
+            except.as_ref() != Some(journey)
+        }
+        (
+            Precondition::Unreferenced { .. },
+            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. },
+        ) => true,
+        (
+            Precondition::ReferencingJourneys { .. },
+            GraphId::RouteDraft(_) | GraphId::RouteVersion { .. },
+        )
+        | (Precondition::Revision { .. } | Precondition::Unused { .. }, _) => false,
+    }
 }
 
 /// A19: the hard-deleted id a commit at base revision 0 would bring back: a journey's or

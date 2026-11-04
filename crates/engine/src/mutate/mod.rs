@@ -6,6 +6,7 @@
 
 mod annotations;
 mod deployment;
+pub(crate) use deployment::{removal_refusals, scope_refusals};
 mod graph_parts;
 pub(crate) mod insertion;
 mod journey;
@@ -30,6 +31,23 @@ use crate::validate::{missing_node_code, violation};
 
 /// B11: why a journey whose status accepts no changes refuses one.
 const ARCHIVED_REFUSAL: &str = "an archived journey accepts only a move to active or completed";
+
+/// One identity merge of a patch, for the scope check on its result (E8).
+pub(crate) struct ScopeMerge {
+    /// The identity that absorbed the others.
+    pub survivor: IdentityKey,
+    /// Each identity absorbed, with the journey it was kept to when merged.
+    pub absorbed: Vec<(IdentityKey, Option<JourneyId>)>,
+}
+
+/// A person removed with the journey they were kept to, for the reference check on the result
+/// of the patch (E8).
+pub(crate) struct KeptRemoval {
+    /// The person.
+    pub identity: IdentityKey,
+    /// The person's key and the aliases that resolved to them, which no graph may still name.
+    pub keys: BTreeSet<IdentityKey>,
+}
 
 /// One apply in progress: the candidate the mutations so far produced, and what later stages
 /// need to know about them.
@@ -71,6 +89,15 @@ pub(crate) struct Session<'a> {
     pub created_identities: BTreeSet<IdentityKey>,
     /// Route versions published in this patch.
     pub published: Vec<Lineage>,
+    /// Identities written in this patch with a journey they are kept to (E8).
+    pub kept_identities: BTreeSet<IdentityKey>,
+    /// Identities this patch edited to be kept to a journey they were not kept to (E8).
+    pub scope_edits: BTreeSet<IdentityKey>,
+    /// Each identity merge of the patch: the survivor, and each merged identity with the
+    /// journey it was kept to when merged (E8).
+    pub scope_merges: Vec<ScopeMerge>,
+    /// The people removed with the journeys the patch deletes (E8).
+    pub kept_removals: Vec<KeptRemoval>,
     /// Journeys the identity merges in this patch are checked against, every merge's (E6).
     pub merge_checked: BTreeSet<JourneyId>,
     /// The journeys and routes this patch deletes (A19).
@@ -231,6 +258,10 @@ impl<'a> Session<'a> {
             snoozed: BTreeMap::new(),
             unsnoozed_through: BTreeMap::new(),
             created_identities: BTreeSet::new(),
+            kept_identities: BTreeSet::new(),
+            scope_edits: BTreeSet::new(),
+            scope_merges: Vec::new(),
+            kept_removals: Vec::new(),
             published: Vec::new(),
             merge_checked: BTreeSet::new(),
             deleted: BTreeSet::new(),
@@ -345,6 +376,25 @@ impl Session<'_> {
         }
     }
 
+    /// Whether the patch, or a proposal it applies, holds a `create_journey`, so an identity
+    /// create before it rides in a patch to a journey that exists once the patch has applied
+    /// (the identity stage checks the result: E8).
+    fn creates_journey(&self) -> bool {
+        let creates = |mutation: &Mutation| matches!(mutation, Mutation::CreateJourney { .. });
+        self.patch
+            .mutations
+            .as_slice()
+            .iter()
+            .any(|mutation| match mutation {
+                Mutation::ApplyProposal { proposal, .. } => self
+                    .candidate
+                    .proposals
+                    .get(proposal)
+                    .is_some_and(|held| held.draft.mutations.as_slice().iter().any(creates)),
+                other => creates(other),
+            })
+    }
+
     /// A journey patch: the archived write ban holds for every mutation, identity creates
     /// included (B11, A19); a proposal apply is let through to have each of its own mutations
     /// held to it. Other mutations need the journey to exist, and a create needs it not to.
@@ -375,7 +425,9 @@ impl Session<'_> {
         }
         let create = matches!(mutation, Mutation::CreateJourney { .. });
         let Some(_) = self.candidate.journeys.get(id) else {
-            if !create {
+            let awaits_creation =
+                matches!(mutation, Mutation::CreateIdentity { .. }) && self.creates_journey();
+            if !create && !awaits_creation {
                 return Err((
                     ViolationCode::TargetMissing,
                     format!("journey {id} does not exist"),

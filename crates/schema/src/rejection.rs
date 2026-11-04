@@ -93,6 +93,7 @@ pub enum ViolationCode {
     AliasCycle,
     MergeBreaksJourney,
     IdentityInUse,
+    IdentityNotShared,
     // Proposals (I6, C14).
     ProposalNotOpen,
     UnresolvedReviewItem,

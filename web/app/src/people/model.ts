@@ -35,12 +35,14 @@ export function emailRules(session: Parameters<typeof askValues>[0]): ChipRules 
   };
 }
 
-/** E6, H3: an identity as it should be: its name trimmed (none when blank) and its emails (already normalized chips) as the list it holds. */
-export function identityOf(key: string, name: string, emails: readonly string[]): Identity {
+/** E6, E8, H3: `identity` with its name and emails replaced as they should be held: the name trimmed (none when blank) and the emails (already normalized chips) as the list it holds, none when empty. Everything else it holds, the journey it is kept to included, stays, since an edit replaces the identity. A new person is made from `{ key }`. */
+export function identityOf(identity: Identity, name: string, emails: readonly string[]): Identity {
+  const edited: Identity = { ...identity };
+  delete edited.name;
+  delete edited.emails;
   const trimmed = name.trim();
-  return { key, ...(trimmed === "" ? {} : { name: trimmed }), ...(emails.length === 0 ? {} : { emails: [...emails] }) };
+  return { ...edited, ...(trimmed === "" ? {} : { name: trimmed }), ...(emails.length === 0 ? {} : { emails: [...emails] }) };
 }
-
 
 /**
  * E6: the merge of `merged` into `survivor`, naming each journey that refers to any of them at the

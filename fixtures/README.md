@@ -13,10 +13,11 @@ offset (`-05:00`) and code that assumes UTC fails everywhere.
 `people.yaml` is one deployment patch creating the people the scenarios share: invented,
 generic, with opaque keys, emails on some. Every scenario runs in the deployment it leaves,
 at revision 1, and binds those people to its own roles, so one person plays different roles in
-different journeys: Ana Ruiz owns the vendor evaluation, sits on the hiring panel, judges the
-bake-off, and leads the product launch. No identity is named after a role. A scenario's actors
+different journeys: Ana Ruiz owns the vendor evaluation, sits on the hiring panel, and leads the
+product launch. No identity is named after a role. A scenario's actors
 are users for those people (`u_ana`, `u_ben`, `u_gus`), each signed in with that person's
-email. A patch that creates identities advances the deployment revision by one (the vendor
+email. Two people are kept to one journey: the findings reviewer the vendor evaluation creates is
+kept to it, and the bake-off's proposal creates a judge kept to the bake-off beside a shared one. A patch that creates identities advances the deployment revision by one (the vendor
 evaluation creates its findings reviewer this way); a patch that refers to existing identities
 names the revision it was written against (E6).
 
@@ -234,7 +235,8 @@ hidden, what rolls up, and the first three items of the next list.
 The PRD's ad-hoc sibling: a journey with no route. It is created empty; the assistant drafts a
 two-week bake-off between two options as a proposal (three decisions, four deliverables, one
 milestone, two identities, and a `judges` role declared on the journey); the owner applies it; the
-criteria and judges are decided and both trials start.
+criteria and judges are decided and both trials start. One of the two identities, Quinn Abara, is
+kept to the bake-off and the other, Rhea Patel, is shared; both judge.
 
 Projected at the end of the scenario, read at 2026-10-06: the level with actions
 hidden (the bake-off has no actions, so nothing rolls up), and the first three items of the

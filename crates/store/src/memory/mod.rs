@@ -212,35 +212,25 @@ impl State {
             }
         }
         for precondition in &commit.preconditions {
-            let (identities, allowed) = match precondition {
-                Precondition::ReferencingJourneys {
-                    identities,
-                    journeys,
-                } => (identities, Some(journeys)),
-                Precondition::Unreferenced { identities } => (identities, None),
-                Precondition::Unused { routes } => {
-                    for route in routes {
-                        let users = self.domains.graphs_using(route);
-                        for graph in backend::outside_deleted(users, &shape.deletes) {
-                            conflicts.push(RevisionConflict {
-                                of: RevisionOf::Domain(graph.domain()),
-                                expected: Revision::NONE,
-                                current: self.domains.graph_revision(&graph),
-                            });
-                        }
+            if let Precondition::Unused { routes } = precondition {
+                for route in routes {
+                    let users = self.domains.graphs_using(route);
+                    for graph in backend::outside_deleted(users, &shape.deletes) {
+                        conflicts.push(RevisionConflict {
+                            of: RevisionOf::Domain(graph.domain()),
+                            expected: Revision::NONE,
+                            current: self.domains.graph_revision(&graph),
+                        });
                     }
-                    continue;
                 }
-                Precondition::Revision { .. } => continue,
+                continue;
+            }
+            let Some(identities) = backend::guarded_identities(precondition) else {
+                continue;
             };
             let referencing = self.domains.graphs_referencing(identities);
             for graph in backend::outside_deleted(referencing, &shape.deletes) {
-                let outside = match (&graph, allowed) {
-                    (GraphId::Journey(journey), Some(named)) => !named.contains(journey),
-                    (_, Some(_)) => false,
-                    (_, None) => true,
-                };
-                if outside {
+                if backend::refers_outside(precondition, &graph) {
                     conflicts.push(RevisionConflict {
                         of: RevisionOf::Domain(graph.domain()),
                         expected: Revision::NONE,

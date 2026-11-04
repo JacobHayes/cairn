@@ -385,7 +385,7 @@ pub(crate) fn resolve_identity(
     };
     let Some(row) = first(
         connection,
-        "SELECT name FROM identities WHERE key = ?1",
+        "SELECT name, journey FROM identities WHERE key = ?1",
         vec![text(&key)],
     )?
     else {
@@ -400,6 +400,7 @@ pub(crate) fn resolve_identity(
         key,
         name: row.opt_parse(0)?,
         emails,
+        journey: row.opt_parse(1)?,
     }))
 }
 

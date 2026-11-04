@@ -103,6 +103,13 @@ describe("identityDiff (C14)", () => {
     ]);
   });
 
+  it("marks an identity changed when only the journey it is kept to differs", () => {
+    const kept = { ...identity("who_a", "Ana"), journey: "j_one" };
+    const rows = identityDiff(deployment([identity("who_a", "Ana")]), deployment([kept]));
+    expect(rows.map((each) => each.mark?.kind)).toEqual(["changed"]);
+    expect(identityDiff(deployment([kept]), deployment([kept])).map((each) => each.mark)).toEqual([undefined]);
+  });
+
   it("marks a deleted identity removed with no one to go into, and a group merge's every key into the survivor", () => {
     const rows = identityDiff(
       deployment([identity("who_a", "Ana"), identity("who_b", "Bo"), identity("who_c", "Cy"), identity("who_d", "Di")]),

@@ -334,7 +334,7 @@ prefixed! {
     /// An insertion's key (`i_`), minted by the client like any new key; every key the
     /// insertion creates derives from it (B13). Nothing stores it.
     InsertionKey, "i_";
-    /// An identity's key (`who_`): deployment-scoped, so one person is one identity everywhere.
+    /// An identity's key (`who_`): one key space for every identity, shared or kept, so one person is one identity everywhere.
     IdentityKey, "who_";
     /// An attachment's key (`a_`): a resource, note, or link.
     AttachmentKey, "a_";

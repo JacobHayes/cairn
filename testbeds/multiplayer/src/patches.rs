@@ -118,6 +118,7 @@ pub fn create_identities(pairs: u32, base: Revision) -> Patch {
                         key,
                         name: Some(parse(&format!("{name} {index}"))),
                         emails: BTreeSet::new(),
+                        journey: None,
                     },
                 }
             })

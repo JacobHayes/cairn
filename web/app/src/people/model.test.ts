@@ -17,8 +17,12 @@ describe("identities as sent (E6, H3)", () => {
   });
 
   it("holds the emails it is given, none when none", () => {
-    expect(identityOf("who_a", " Ann ", [])).toEqual({ key: "who_a", name: "Ann" });
-    expect(identityOf("who_a", "Ann", ["ann@example.org"])).toEqual({ key: "who_a", name: "Ann", emails: ["ann@example.org"] });
+    expect(identityOf({ key: "who_a" }, " Ann ", [])).toEqual({ key: "who_a", name: "Ann" });
+    expect(identityOf({ key: "who_a" }, "Ann", ["ann@example.org"])).toEqual({ key: "who_a", name: "Ann", emails: ["ann@example.org"] });
+  });
+
+  it("keeps the journey a person is kept to, since an edit replaces the identity", () => {
+    expect(identityOf({ key: "who_a", name: "Old", emails: ["old@example.org"], journey: "j_one" }, "Ann", [])).toEqual({ key: "who_a", name: "Ann", journey: "j_one" });
   });
 });
 
@@ -44,6 +48,6 @@ describe("a merge (E6)", () => {
   it("shows an identity by its name, else its first email, and sends a blank name as none (H3)", () => {
     expect(identityLabel({ name: "Ana", emails: ["ana@example.org"] })).toBe("Ana");
     expect(identityLabel({ emails: ["ana@example.org", "a@example.org"] })).toBe("ana@example.org");
-    expect(identityOf("who_a", "  ", ["ana@example.org"])).toEqual({ key: "who_a", emails: ["ana@example.org"] });
+    expect(identityOf({ key: "who_a", name: "Ana" }, "  ", ["ana@example.org"])).toEqual({ key: "who_a", emails: ["ana@example.org"] });
   });
 });

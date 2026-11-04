@@ -42,7 +42,7 @@ The glossary: one meaning per term, used in code and docs.
 | **Condition** | `relevant_when`, a predicate over answers deciding relevance. |
 | **Role** | A single- or multi-valued slot filled per journey with identities, possibly by one **filling decision**. |
 | **Participation** | A node's `{kind -> source}`, the source a role or explicit identities. `owner` is the one built-in kind and a decision's decider; other kinds are informational. |
-| **Identity** | A person or team, with a name, emails, or both. Not a login: most identities a journey names never sign in. |
+| **Identity** | A person or team, with a name, emails, or both; shared across the deployment, or kept to one journey. Not a login: most identities a journey names never sign in. |
 | **User** | An authenticated account, holding one or more **logins**; agents act for a user. |
 | **Pin** | An explicit date on a node, optionally with a time of day. |
 | **Date rule** | `due_by` or `not_before`, relative to a milestone, a date answer, or the journey's `created_at`. |
@@ -114,7 +114,7 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **A16** Completion is gated only by evidence a node asks for (an artifact, a note, a ticked checklist, a breakdown) and by its own children.
 - **A17** A patch targets one domain (a journey, a route with its draft, or the deployment), or a proposal in it, names its base revision, and commits all its mutations and events or none. Transitions are checked at each mutation's position; invariants and guards once, on the result, so a bulk change is accepted in any order. Creating a journey or route is its first patch. Creating an identity may ride in a patch to any domain, so one write can create a person and reference them; otherwise only hard deletion spans domains.
 - **A18** Removing a node removes its subtree and incident edges; any other reference to it must be rewritten or removed in the same patch. A removal names everything it removes and is refused if that set has grown, so a stale removal never widens.
-- **A19** A draft can be discarded, a route retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused.
+- **A19** A draft can be discarded, a route retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused. Deleting a journey deletes the identities kept to it.
 
 ### B. Starting and shaping a journey
 
@@ -185,6 +185,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **E4** "Mine": the nodes where the viewer's identity takes part, and the active journeys they own or work in.
 - **E5** Changing a role's identities re-derives inherited participations and keeps explicit ones.
 - **E6** People and teams are identities. Two can be merged, and the old one keeps working as an alias. One can be deleted only when nothing refers to it. A merge or delete that would break a journey is refused, naming what it would break.
+- **E8** An identity is shared or kept to one journey. A kept identity is named only by its journey and that journey's proposals, never by another journey or a route, and is deleted with its journey. Sharing one is always allowed; keeping a shared one to a journey is refused while anything else names it. A kept identity merges only into a shared one or one kept to the same journey.
 
 ### F. Dates and milestones
 
@@ -241,7 +242,7 @@ Enforced on every patch; a violating patch is rejected with every violation and 
 - Conditions never read a decision in the node's own subtree.
 - Estimates, offsets, and weights are non-negative.
 - Keys are unique within a graph and never reused: a graph remembers every retired key.
-- Answers match their decision's type; identity references resolve.
+- Answers match their decision's type; identity references resolve, to a shared identity or, in a journey, to one kept to it.
 - A journey's lineage names an existing route version.
 - A patch's base revision is its target's current revision.
 

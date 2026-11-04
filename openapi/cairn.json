@@ -4563,7 +4563,7 @@
       },
       "Identity": {
         "additionalProperties": false,
-        "description": "A person or team journeys refer to, deployment-scoped.",
+        "description": "A person or team journeys refer to: shared across the deployment, or kept to one journey.",
         "properties": {
           "emails": {
             "description": "Its emails, each held by at most one identity, at most\n`email_count_per_identity_max`. A merge joins two identities' emails, so the engine checks\nthe joined set too.",
@@ -4573,6 +4573,17 @@
             "maxItems": 16,
             "type": "array",
             "uniqueItems": true
+          },
+          "journey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JourneyId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The journey this person is kept to: only that journey names them, and they are deleted\nwith it. Leave it out to share them, so any journey or route may name them. Keep\nsomeone to the journey they belong to unless they sign in or are named across\njourneys."
           },
           "key": {
             "$ref": "#/components/schemas/IdentityKey",
@@ -14776,6 +14787,7 @@
           "alias_cycle",
           "merge_breaks_journey",
           "identity_in_use",
+          "identity_not_shared",
           "proposal_not_open",
           "unresolved_review_item"
         ],

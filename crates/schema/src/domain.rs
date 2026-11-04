@@ -292,7 +292,7 @@ pub struct RouteVersion {
 }
 
 // PRD: glossary, Identity.
-/// A person or team journeys refer to, deployment-scoped.
+/// A person or team journeys refer to: shared across the deployment, or kept to one journey.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Identity {
@@ -315,6 +315,13 @@ pub struct Identity {
     )]
     #[schemars(with = "BoundedSet<Email, EmailCountPerIdentity>")]
     pub emails: BTreeSet<Email>,
+    // PRD: E8.
+    /// The journey this person is kept to: only that journey names them, and they are deleted
+    /// with it. Leave it out to share them, so any journey or route may name them. Keep
+    /// someone to the journey they belong to unless they sign in or are named across
+    /// journeys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub journey: Option<JourneyId>,
 }
 
 /// An identity's emails as written: each once, at most `email_count_per_identity_max`.

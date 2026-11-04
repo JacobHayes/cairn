@@ -401,6 +401,7 @@ mod tests {
                 key: format!("who_dev_{id}").parse().unwrap(),
                 name: None,
                 emails: std::collections::BTreeSet::from([DEV_EMAIL.parse().unwrap()]),
+                journey: None,
             };
             let patch = Patch {
                 id: id.parse().unwrap(),

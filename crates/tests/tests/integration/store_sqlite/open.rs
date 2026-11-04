@@ -112,6 +112,43 @@ mod open {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// E8: a database at migration 27 holding identities opens, and every one of them loads
+    /// shared.
+    #[test]
+    fn identities_from_before_a_journey_could_hold_them_load_shared() {
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("identity-journey-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("store.db");
+        drop(SqliteStore::open(&path).unwrap());
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "ALTER TABLE identities DROP COLUMN journey; \
+                 DELETE FROM schema_migrations WHERE version >= 28; \
+                 INSERT INTO identities (key, name) VALUES ('who_a', 'Ana'), ('who_b', 'Ben'); \
+                 INSERT INTO identity_emails (identity, email) VALUES ('who_a', 'ana@example.org');",
+            )
+            .unwrap();
+        run(async {
+            let store = SqliteStore::open(&path).unwrap();
+            let Some(Document::Deployment(deployment)) =
+                store.load(&LoadTarget::Deployment).await.unwrap()
+            else {
+                panic!("the deployment loads")
+            };
+            assert_eq!(deployment.identities.len(), 2);
+            assert!(
+                deployment
+                    .identities
+                    .values()
+                    .all(|identity| identity.journey.is_none()),
+                "{deployment:#?}"
+            );
+        });
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A database the Turso store wrote and nobody converted is refused with what to do: its
     /// header marks a journal mode SQLite cannot read (the read and write versions, bytes 18
     /// and 19, are 255).
@@ -188,7 +225,10 @@ mod open {
             "Participation, Owner",
             &["participations", "participation_identities"],
         ),
-        ("Identity", &["identities", "identity_emails"]),
+        (
+            "Identity",
+            &["identities", "identities.journey", "identity_emails"],
+        ),
         ("User", &["users", "user_logins", "login_emails"]),
         ("Pin", &["pins"]),
         ("Date rule", &["nodes.due_by", "nodes.not_before"]),

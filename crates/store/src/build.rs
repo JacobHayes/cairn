@@ -116,6 +116,7 @@ pub fn identity(key: &str, name: &str, emails: &[&str]) -> Identity {
         key: id(key),
         name: Some(title(name)),
         emails: emails.iter().map(|email| id(email)).collect(),
+        journey: None,
     }
 }
 
@@ -126,6 +127,7 @@ pub fn unnamed_identity(key: &str, emails: &[&str]) -> Identity {
         key: id(key),
         name: None,
         emails: emails.iter().map(|email| id(email)).collect(),
+        journey: None,
     }
 }
 
@@ -315,6 +317,18 @@ impl PatchBuilder {
     pub fn unreferenced(mut self, identities: &[&str]) -> Self {
         self.preconditions.push(Precondition::Unreferenced {
             identities: identities.iter().map(|key| id(key)).collect(),
+            except: None,
+        });
+        self
+    }
+
+    /// Names identities being kept to `journey`, which no graph but that journey may refer
+    /// to (E8).
+    #[must_use]
+    pub fn unreferenced_but_by(mut self, identities: &[&str], journey: &str) -> Self {
+        self.preconditions.push(Precondition::Unreferenced {
+            identities: identities.iter().map(|key| id(key)).collect(),
+            except: Some(id(journey)),
         });
         self
     }

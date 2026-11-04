@@ -23,6 +23,8 @@ describe("mutationWords", () => {
     ["a pin as a date in words", { op: "set_pin", node: "n_test", date: "2026-11-25" }, ["Run the tests", "Nov 25"], ["2026-11-25"]],
     ["a rule by what it is", { op: "set_node_field", node: "n_test", value: { due_by: { offset: 3 } } }, ["Run the tests", "due"], ["due_by"]],
     ["a tick by its item's title", { op: "set_ticked", node: "n_test", item: "load", ticked: true }, ["Run the tests", "Load test"], ["load\""]],
+    ["an identity kept to a journey", { op: "edit_identity", identity: { key: "who_ann", name: "Ann", journey: "j_one" } }, ["Ann", "kept to one journey"], ["j_one", "shared"]],
+    ["an identity shared", { op: "edit_identity", identity: { key: "who_ann", name: "Ann" } }, ["Ann", "shared with every journey"], ["kept"]],
     ["a transition as a verb", { op: "transition", node: "n_test", transition: "complete" }, ["Complete", "Run the tests"], []],
   ];
   it.each(cases)("says %s", (_, mutation, shown, hidden) => {

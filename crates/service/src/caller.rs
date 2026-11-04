@@ -115,6 +115,7 @@ impl Service {
                     .iter()
                     .flat_map(|login| login.verified_emails.iter().cloned())
                     .collect(),
+                journey: None,
             };
             let created = creation(
                 mint::<PatchId>(keys),

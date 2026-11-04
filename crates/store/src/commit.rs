@@ -31,11 +31,15 @@ pub enum Precondition {
         /// The journeys it was checked against.
         journeys: BTreeSet<JourneyId>,
     },
-    /// E6: an identity delete's identities are referred to by no graph (a journey, a route
-    /// draft, or a published route version), directly or through an alias.
+    /// E6, E8: an identity delete's identities are referred to by no graph (a journey, a route
+    /// draft, or a published route version), directly or through an alias. An identity kept
+    /// to a journey is checked the same way, except that the journey it is kept to may
+    /// refer to it.
     Unreferenced {
-        /// The identities the delete removes.
+        /// The identities the delete removes, or the identities being kept.
         identities: BTreeSet<IdentityKey>,
+        /// The journey the identities are being kept to, which may still refer to them.
+        except: Option<JourneyId>,
     },
     /// A19: the routes a patch deletes are used by no graph outside the journeys and routes it
     /// deletes: no journey's lineage, and no insertion in a journey, a route draft, or a

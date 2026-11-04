@@ -208,3 +208,52 @@ fn saving_a_journey_behind_its_route_names_the_retired_keys() {
         violation.message
     );
 }
+
+/// E8, B8: the finished bake-off, whose judges are kept to it, saved as a route names no
+/// identity once its participations are dropped, and the draft publishes. A person kept to a
+/// journey can only be dropped or mapped to a role on the way, so the route never names one.
+#[test]
+fn a_kept_person_never_reaches_a_saved_route() {
+    let kept = "who_m4s8zc3vqx5hpa7e";
+    let records = support::accepted_on(
+        &support::finished("bake-off"),
+        "j_bakeoff",
+        &format!(
+            "- op: add_node\n  node: {{key: n_local, id: local, kind: action, title: Local, participations: {{k_judge: [{kept}]}}}}\n"
+        ),
+    );
+    let journey = "j_bakeoff".parse().unwrap();
+    let draft = save_as_route(
+        &records,
+        &journey,
+        &SAVED.parse().unwrap(),
+        Some(&"Bake-off, as run".parse().unwrap()),
+        &support::fixed_inputs(),
+    )
+    .unwrap();
+    let blocked = preview(
+        &records,
+        &Domain::Route(SAVED.parse().unwrap()),
+        &draft,
+        &support::fixed_inputs(),
+        &support::derive_inputs_of(&records),
+    );
+    assert_eq!(
+        blocked.unresolved.len(),
+        2,
+        "the kept judge and the shared owner each need a choice: {blocked:#?}"
+    );
+    let after = saved_and_created(
+        &records,
+        &mapped(&draft, &ParticipationMapping::Drop),
+        "j_again",
+    );
+    assert!(
+        after
+            .versions
+            .values()
+            .all(|version| version.graph.identity_references().is_empty()),
+        "the published route names no identity"
+    );
+    assert!(!after.versions.is_empty());
+}

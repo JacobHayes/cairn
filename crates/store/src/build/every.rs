@@ -527,6 +527,7 @@ pub fn identity(key: &str, fill: Fill) -> Identity {
         key: id(key),
         name: fill.some(title("Every field")),
         emails: emails.into_iter().flatten().map(id).collect(),
+        journey: fill.some(id("j_every")),
     }
 }
 

@@ -481,6 +481,7 @@ fn a_deployment_past_its_size_cap_is_rejected() {
                     .unwrap()
             })
             .collect(),
+        journey: None,
     };
     // Enough identities at their email limit to pass 16 MiB of emails alone.
     let per_identity = EMAIL_COUNT_PER_IDENTITY_MAX * EMAIL_BYTES_MAX;

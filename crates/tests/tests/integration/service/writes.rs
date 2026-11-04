@@ -55,6 +55,8 @@ on_both_stores!(
     a_merge_is_stale_once_a_journey_it_checked_moves_or_a_new_one_refers,
     an_identity_is_deleted_only_once_nothing_refers_to_it,
     an_unreferenced_identity_is_deleted_with_its_emails,
+    a_kept_person_goes_with_its_journey_and_keeping_checks_every_other_journey,
+    a_keep_merged_into_a_shared_person_in_one_patch_commits,
     a_group_merge_folds_several_identities_into_one_survivor,
     a_route_naming_an_identity_follows_its_merge_and_keeps_the_survivor_from_deletion,
     a_delete_rejection_lists_what_refers_up_to_its_limit_and_counts_the_rest,
@@ -608,6 +610,131 @@ async fn an_identity_is_deleted_only_once_nothing_refers_to_it(
             .contains(&"j_vendor_eval".to_owned()),
         "the survivor is referred to through the merged key's alias"
     );
+}
+
+/// E8: a person only a published route version names is refused too, and the refusal names the
+/// route.
+async fn refused_naming_a_published_route(service: &Service) {
+    let spare = "who_r5t3mq7wd2fz6ncx";
+    let create_spare =
+        format!("- op: create_identity\n  identity: {{key: {spare}, name: Spare}}\n");
+    applied(deployment_patch(service, "p_spare", &create_spare).await);
+    let draft = patch(
+        "p_route_draft",
+        "{route: vendor-evaluation}",
+        1,
+        &format!(
+            "- op: open_draft\n  source: edit\n- op: set_participation\n  node: n_purpose\n  kind: k_informed\n  source: [{spare}]\n- op: publish_draft\n"
+        ),
+    );
+    applied(service.patch(&call("u_author", AT), &domain(draft)).await);
+    let keep_spare = format!(
+        "- op: edit_identity\n  identity: {{key: {spare}, name: Spare, journey: j_other}}\n"
+    );
+    let refused = rejected(deployment_patch(service, "p_keep_spare", &keep_spare).await);
+    let Rejection::Invalid { violations } = &refused else {
+        panic!("{refused:#?}")
+    };
+    assert!(
+        violations.as_slice()[0]
+            .message
+            .contains("\"Vendor evaluation\""),
+        "{}",
+        violations.as_slice()[0].message
+    );
+}
+
+/// E8, A19: through the store, keeping a person named by another journey is refused and names
+/// that journey; another journey cannot name a person kept to this one; deleting the journey
+/// removes the person and leaves the shared people it named.
+async fn a_kept_person_goes_with_its_journey_and_keeping_checks_every_other_journey(
+    service: &Service,
+    _: &InProcessNotifier,
+) {
+    vendor_after(service, 2).await;
+    create(service, "j_other", &[]).await;
+    let ana = "who_k3d7qm2xw5tn6pfa";
+    let keep_ana = format!(
+        "- op: edit_identity\n  identity: {{key: {ana}, name: Ana Ruiz, emails: [ana@example.org], journey: j_other}}\n"
+    );
+    let revision = service.deployment().await.unwrap().revision.get();
+    let refused = rejected(
+        service
+            .patch(
+                &call("u_lead", AT),
+                &domain(patch("p_keep_ana", "deployment", revision, &keep_ana)),
+            )
+            .await,
+    );
+    let Rejection::Invalid { violations } = &refused else {
+        panic!("{refused:#?}")
+    };
+    assert_eq!(
+        violations.as_slice()[0].code,
+        ViolationCode::IdentityNotShared
+    );
+    assert!(
+        violations.as_slice()[0]
+            .related
+            .contains(&Subject::Journey(journey_id("j_vendor_eval"))),
+        "the rejection names the journey that names them"
+    );
+
+    refused_naming_a_published_route(service).await;
+
+    let kept = "who_u5k3mq7wd2fz6ncx";
+    let create_kept = format!(
+        "- op: create_identity\n  identity: {{key: {kept}, name: Kept, journey: j_other}}\n"
+    );
+    applied(deployment_patch(service, "p_kept", &create_kept).await);
+    let naming = format!("- op: edit_journey\n  name: Vendor evaluation\n  owners: [{kept}]\n");
+    let refused = rejected(
+        service
+            .patch(
+                &call("u_lead", AT),
+                &domain(patch("p_name_kept", "{journey: j_vendor_eval}", 2, &naming)),
+            )
+            .await,
+    );
+    assert_eq!(codes(&refused), [ViolationCode::IdentityNotShared]);
+
+    let delete = "- op: delete_journey\n  journey: j_other\n  revision: 1\n";
+    applied(deployment_patch(service, "p_delete_other", delete).await);
+    let deployment = service.deployment().await.unwrap();
+    assert!(deployment.identities.get(&kept.parse().unwrap()).is_none());
+    assert!(deployment.identities.get(&ana.parse().unwrap()).is_some());
+}
+
+/// E8: a patch that keeps a person to a journey and then merges them into a shared person
+/// ends with nobody kept, so the journey that already names them does not make the commit
+/// stale.
+async fn a_keep_merged_into_a_shared_person_in_one_patch_commits(
+    service: &Service,
+    _: &InProcessNotifier,
+) {
+    vendor_after(service, 2).await;
+    create(service, "j_other", &[]).await;
+    let ana = "who_k3d7qm2xw5tn6pfa";
+    let survivor = "who_u5k3mq7wd2fz6ncx";
+    let create_survivor =
+        format!("- op: create_identity\n  identity: {{key: {survivor}, name: Survivor}}\n");
+    applied(deployment_patch(service, "p_survivor", &create_survivor).await);
+    let both = format!(
+        "- op: edit_identity\n  identity: {{key: {ana}, name: Ana Ruiz, emails: [ana@example.org], journey: j_other}}\n\
+         - op: merge_identities\n  survivor: {survivor}\n  merged: [{ana}]\n  journeys: {{j_vendor_eval: 2}}\n"
+    );
+    applied(deployment_patch(service, "p_keep_then_merge", &both).await);
+    let deployment = service.deployment().await.unwrap();
+    assert!(deployment.identities.get(&ana.parse().unwrap()).is_none());
+    assert_eq!(
+        deployment.aliases.get(&ana.parse().unwrap()),
+        Some(&survivor.parse().unwrap())
+    );
+    let survivor = deployment
+        .identities
+        .get(&survivor.parse().unwrap())
+        .unwrap();
+    assert_eq!(survivor.journey, None);
 }
 
 /// A19, E6: deleting an identity nothing refers to removes it with its emails, logs the delete,

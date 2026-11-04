@@ -239,11 +239,20 @@ impl<'connection> Writer<'connection> {
     }
 
     fn put_identity(&mut self, identity: &Identity) -> Result<(), CommitError> {
-        let Identity { key, name, emails } = identity;
+        let Identity {
+            key,
+            name,
+            emails,
+            journey,
+        } = identity;
         self.run(
-            "INSERT INTO identities (key, name) VALUES (?1, ?2) \
-             ON CONFLICT (key) DO UPDATE SET name = excluded.name",
-            vec![text(key), opt_text(name.as_ref())],
+            "INSERT INTO identities (key, name, journey) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (key) DO UPDATE SET name = excluded.name, journey = excluded.journey",
+            vec![
+                text(key),
+                opt_text(name.as_ref()),
+                opt_text(journey.as_ref()),
+            ],
         )?;
         self.run(
             "DELETE FROM identity_emails WHERE identity = ?1",

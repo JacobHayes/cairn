@@ -199,6 +199,7 @@ steps:
       identity:
         key: who_j5v2nx6cwr4tdkq7
         name: Farid Haddad
+        journey: j_vendor_eval
     - op: answer
       decision: n_findings_reviewer
       value:

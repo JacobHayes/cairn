@@ -41,6 +41,15 @@ steps:
         title: Structure a two-week bake-off between two options
         destination_revision: 1
         mutations:
+        - op: create_identity
+          identity:
+            key: who_m4s8zc3vqx5hpa7e
+            name: Quinn Abara
+            journey: j_bakeoff
+        - op: create_identity
+          identity:
+            key: who_t9n3ew6ykb2djrf5
+            name: Rhea Patel
         - op: add_role
           role:
             key: r_judges
@@ -161,7 +170,7 @@ steps:
     target:
       journey: j_bakeoff
     base_revision: 2
-    deployment_revision: 1
+    deployment_revision: 2
     mutations:
     - op: answer
       decision: n_criteria
@@ -171,8 +180,8 @@ steps:
       decision: n_judges
       value:
         identity_list:
-        - who_g6t4ycm2pe7vsjan
-        - who_k3d7qm2xw5tn6pfa
+        - who_m4s8zc3vqx5hpa7e
+        - who_t9n3ew6ykb2djrf5
     - op: transition
       node: n_trial_a
       transition: start

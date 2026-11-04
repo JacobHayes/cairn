@@ -378,13 +378,19 @@ pub fn arb_identity() -> impl Strategy<Value = Identity> {
         prop::option::of(arb_title()),
         prop::collection::btree_set(arb_email(), 0..2),
         arb_email(),
+        prop::option::of(arb_journey_id()),
     )
-        .prop_map(|(key, name, mut emails, spare)| {
+        .prop_map(|(key, name, mut emails, spare, journey)| {
             // H3: an identity has a name, an email, or both.
             if name.is_none() && emails.is_empty() {
                 emails.insert(spare);
             }
-            Identity { key, name, emails }
+            Identity {
+                key,
+                name,
+                emails,
+                journey,
+            }
         })
 }
 

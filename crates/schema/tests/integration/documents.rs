@@ -419,3 +419,17 @@ fn an_answer_without_a_rationale_still_parses_and_a_blank_one_does_not() {
     let blank = r#"{"op":"answer","decision":"n_a","value":{"boolean":true},"rationale":""}"#;
     assert!(from_json::<Mutation>(blank).is_err(), "{blank}");
 }
+
+/// E8, J3: an identity stored before an identity could be kept to a journey, with no `journey`
+/// field, still reads back as a shared identity, and a shared identity writes none.
+#[test]
+fn a_stored_identity_without_a_journey_is_shared() {
+    use cairn_schema::{Record, Write};
+
+    let old = r#"{"put":{"identity":{"key":"who_a","name":"Ana"}}}"#;
+    let Write::Put(Record::Identity(shared)) = from_json::<Write>(old).unwrap() else {
+        panic!("an identity put")
+    };
+    assert_eq!(shared.journey, None);
+    assert_eq!(to_json(&Write::Put(Record::Identity(shared))).unwrap(), old);
+}

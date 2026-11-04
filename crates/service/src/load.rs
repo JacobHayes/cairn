@@ -7,18 +7,21 @@
 //!
 //! Cost: one load for the deployment, one for the target, one per proposal the patch edits or
 //! applies, one per route version the patch reads, for each identity merge one index query
-//! plus one load per journey referencing any of its identities, for each identity delete one
-//! index query plus at most `chain_count_per_rejection_max` loads of the graphs referring to it
-//! (E6), and for each hard delete one load of the journey or route, plus for a route one index
-//! query and at most `chain_count_per_rejection_max` loads of the graphs using it (A19); every
-//! load is one graph within `graph_bytes_max`.
+//! plus one load per journey referencing any of its identities, for each identity delete (or
+//! edit that keeps an identity to a journey) one index query plus at most
+//! `chain_count_per_rejection_max` loads of the graphs referring to it (E6, E8; a route
+//! version also loads its route's header), for each journey an identity written with a
+//! journey names one load, and for each hard delete one load of the journey or route, plus for
+//! a route one index query and at most `chain_count_per_rejection_max` loads of the graphs
+//! using it (A19); every load is one graph within `graph_bytes_max`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_engine::Records;
 use cairn_schema::{
-    DeletedId, Domain, GraphId, IdentityKey, JourneyId, Lineage, Mutation, Patch, PatchTarget,
-    ProposalId, Revision, RevisionOf, RouteId, Subject, limits::CHAIN_COUNT_PER_REJECTION_MAX,
+    DeletedId, Deployment, Domain, GraphId, IdentityKey, JourneyId, Lineage, Mutation, Patch,
+    PatchTarget, ProposalId, Revision, RevisionOf, RouteId, Subject,
+    limits::CHAIN_COUNT_PER_REJECTION_MAX,
 };
 use cairn_store::{Document, LoadTarget, Precondition, Store, StoreError};
 
@@ -35,11 +38,14 @@ pub(crate) struct Loaded {
     hard_deletes: Vec<(DeletedId, Revision)>,
 }
 
-/// E6: one identity delete: the identity, and the keys that stand for it in the patch.
+/// E6, E8: one identity delete, or one edit that keeps an identity to a journey: the identity,
+/// and the keys that stand for it in the patch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Deletion {
     identity: IdentityKey,
     keys: BTreeSet<IdentityKey>,
+    /// The journey an edit keeps the identity to, which may still refer to it (E8).
+    except: Option<JourneyId>,
 }
 
 impl Loaded {
@@ -105,13 +111,58 @@ impl Loaded {
                 expected: reviewed,
             });
         }
-        self.deployment_preconditions(&mut found);
+        self.kept_preconditions(patch, after, &mut found);
+        self.deployment_preconditions(after, &mut found);
         found
+    }
+
+    /// E8: each person the patch leaves newly kept to a journey (as `after` has them) is still
+    /// named by no graph beyond that journey at commit, and the journey is still at the
+    /// revision it was loaded at, so a hard delete committed in between cannot leave the
+    /// person kept to nothing.
+    fn kept_preconditions(&self, patch: &Patch, after: &Records, found: &mut Vec<Precondition>) {
+        let held = &self.records.deployment.identities;
+        let kept = after.deployment.identities.values().filter(|identity| {
+            identity.journey.is_some()
+                && held
+                    .get(&identity.key)
+                    .is_none_or(|before| before.journey != identity.journey)
+        });
+        let mut journeys = BTreeSet::new();
+        for identity in kept {
+            let Some(journey) = &identity.journey else {
+                continue;
+            };
+            let mut keys = BTreeSet::from([identity.key.clone()]);
+            keys.extend(
+                after
+                    .deployment
+                    .aliases
+                    .iter()
+                    .filter(|(_, target)| **target == identity.key)
+                    .map(|(alias, _)| alias.clone()),
+            );
+            found.push(Precondition::Unreferenced {
+                identities: keys,
+                except: Some(journey.clone()),
+            });
+            journeys.insert(journey);
+        }
+        for journey in journeys {
+            if patch.target != PatchTarget::Journey(journey.clone())
+                && let Some(loaded) = self.records.journeys.get(journey)
+            {
+                found.push(Precondition::Revision {
+                    of: RevisionOf::Domain(Domain::Journey(journey.clone())),
+                    expected: loaded.revision,
+                });
+            }
+        }
     }
 
     /// The preconditions of a deployment patch's merges, identity deletes and hard deletes:
     /// what each was checked against is still so at commit.
-    fn deployment_preconditions(&self, found: &mut Vec<Precondition>) {
+    fn deployment_preconditions(&self, after: &Records, found: &mut Vec<Precondition>) {
         for (identities, named) in &self.merges {
             for (journey, expected) in named {
                 found.push(Precondition::Revision {
@@ -127,6 +178,7 @@ impl Loaded {
         for deletion in &self.deletes {
             found.push(Precondition::Unreferenced {
                 identities: deletion.keys.clone(),
+                except: deletion.except.clone(),
             });
         }
         // A19: each deleted journey and route is still at the revision the deletion named, and
@@ -139,6 +191,31 @@ impl Loaded {
             });
             if let DeletedId::Route(route) = deleted {
                 routes.insert(route.clone());
+            }
+        }
+        // E8: the identities kept to a deleted journey that the patch removes with it (as
+        // `after` has them), and nothing else refers to them.
+        for (deleted, _) in &self.hard_deletes {
+            let DeletedId::Journey(journey) = deleted else {
+                continue;
+            };
+            let kept: BTreeSet<IdentityKey> = self
+                .records
+                .deployment
+                .identities
+                .values()
+                .filter(|identity| identity.journey.as_ref() == Some(journey))
+                .map(|identity| identity.key.clone())
+                .filter(|key| {
+                    after.deployment.identities.get(key).is_none()
+                        && !after.deployment.aliases.contains_key(key)
+                })
+                .collect();
+            if !kept.is_empty() {
+                found.push(Precondition::Unreferenced {
+                    identities: kept,
+                    except: None,
+                });
             }
         }
         if !routes.is_empty() {
@@ -187,7 +264,8 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
     let mutations = effective_mutations(&records, patch);
     let read = versions_read(&records, patch, &mutations);
     let merges = merges(&mutations);
-    let deletes = deletes(&mutations);
+    let deletes = deletes(&records.deployment, &mutations);
+    let kept_journeys = kept_journeys(&mutations);
     let hard_deletes = hard_deletes(&mutations);
     for id in headers_read(&mutations) {
         if !records.routes.contains_key(&id)
@@ -205,12 +283,22 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
             records.versions.insert(lineage, version);
         }
     }
+    for id in &kept_journeys {
+        if !records.journeys.contains_key(id)
+            && let Some(found) = journey(store, id).await?
+        {
+            records.journeys.insert(id.clone(), found);
+        }
+    }
     load_referencing(store, &mut records, &merges, &deletes).await?;
     load_deleted(store, &mut records, &hard_deletes).await?;
     Ok(Loaded {
         records,
         merges,
-        deletes,
+        deletes: deletes
+            .into_iter()
+            .filter(|deletion| deletion.except.is_none())
+            .collect(),
         hard_deletes,
     })
 }
@@ -316,7 +404,14 @@ async fn load_referencing(
     for deletion in deletes {
         // A rejection names at most the limit of journeys and routes; those past it are
         // counted below, once everything is loaded.
-        let referring = store.graphs_referencing(&deletion.keys).await?;
+        let referring = store
+            .graphs_referencing(&deletion.keys)
+            .await?
+            .into_iter()
+            .filter(|graph| match (graph, &deletion.except) {
+                (GraphId::Journey(id), Some(except)) => id != except,
+                _ => true,
+            });
         let (named, left_out) = load_some(store, records, referring).await?;
         omitted.push((&deletion.identity, named, left_out));
     }
@@ -528,11 +623,26 @@ fn hard_deletes(mutations: &[&Mutation]) -> Vec<(DeletedId, Revision)> {
         .collect()
 }
 
-/// E6: the identities each identity delete removes: the identity, and the keys an earlier merge
-/// in the same patch folded into it, which graphs may still name though no alias says so yet.
-fn deletes(mutations: &[&Mutation]) -> Vec<Deletion> {
+/// E8: the journeys the identities the mutations write are kept to. Loaded whatever the patch
+/// does after: the engine decides where each person ends.
+fn kept_journeys(mutations: &[&Mutation]) -> BTreeSet<JourneyId> {
+    mutations
+        .iter()
+        .filter_map(|mutation| match mutation {
+            Mutation::CreateIdentity { identity } | Mutation::EditIdentity { identity } => {
+                identity.journey.clone()
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// E6, E8: the identities each identity delete removes, and each edit that keeps an identity
+/// to a journey checks: the identity, and the keys an earlier merge in the same patch folded
+/// into it, which graphs may still name though no alias says so yet.
+fn deletes(deployment: &Deployment, mutations: &[&Mutation]) -> Vec<Deletion> {
     let mut folded: BTreeMap<IdentityKey, BTreeSet<IdentityKey>> = BTreeMap::new();
-    let mut found = Vec::new();
+    let mut found: Vec<Deletion> = Vec::new();
     for mutation in mutations {
         match mutation {
             Mutation::MergeIdentities {
@@ -550,6 +660,22 @@ fn deletes(mutations: &[&Mutation]) -> Vec<Deletion> {
                 found.push(Deletion {
                     identity: identity.clone(),
                     keys,
+                    except: None,
+                });
+            }
+            Mutation::EditIdentity { identity }
+                if identity.journey.is_some()
+                    && deployment
+                        .identities
+                        .get(&identity.key)
+                        .is_none_or(|held| held.journey != identity.journey) =>
+            {
+                let mut keys = BTreeSet::from([identity.key.clone()]);
+                keys.extend(folded.get(&identity.key).cloned().unwrap_or_default());
+                found.push(Deletion {
+                    identity: identity.key.clone(),
+                    keys,
+                    except: identity.journey.clone(),
                 });
             }
             _ => {}
@@ -615,6 +741,13 @@ async fn load_graph(
                     e.insert(found);
                 }
             }
+            // A refusal names the route (E8), so its header is read beside its version.
+            if !records.routes.contains_key(route)
+                && let Some(Document::Route(found)) =
+                    store.load(&LoadTarget::Route(route.clone())).await?
+            {
+                records.routes.insert(route.clone(), found);
+            }
         }
     }
     Ok(())
@@ -637,7 +770,11 @@ mod tests {
     use cairn_schema::{Graph, from_yaml};
 
     fn journey_with(nodes: &str) -> Records {
-        let graph: Graph = from_yaml(&format!("nodes:\n{nodes}")).unwrap();
+        let graph: Graph = if nodes.is_empty() {
+            Graph::default()
+        } else {
+            from_yaml(&format!("nodes:\n{nodes}")).unwrap()
+        };
         let mut records = Records::default();
         records.deployment.revision = Revision::NONE.next();
         let journey = cairn_schema::Journey {
@@ -773,11 +910,143 @@ mod tests {
             names.iter().map(|name| name.parse().unwrap()).collect()
         };
         assert_eq!(
-            deletes(&mutations),
+            deletes(&Deployment::default(), &mutations),
             vec![Deletion {
                 identity: "who_b".parse().unwrap(),
                 keys: keys(&["who_a", "who_b"]),
+                except: None,
             }]
         );
+    }
+
+    /// The patch's effect on the guards: what `preconditions` asks of the result `after`, whose
+    /// identities are given as YAML.
+    fn kept_guards(mutations: &str, before: &str, after: &str) -> Vec<Precondition> {
+        let patch: Patch = from_yaml(&format!(
+            "id: p_keep\ntarget: deployment\nbase_revision: 1\nmutations:\n{mutations}"
+        ))
+        .unwrap();
+        let deployment = |identities: &str| -> Deployment {
+            from_yaml(&format!("revision: 1\nidentities: {identities}\n")).unwrap()
+        };
+        let mut records = journey_with("");
+        records.deployment = deployment(before);
+        let mut result = records.clone();
+        result.deployment = deployment(after);
+        let loaded = Loaded {
+            records,
+            merges: Vec::new(),
+            deletes: Vec::new(),
+            hard_deletes: Vec::new(),
+        };
+        loaded.preconditions(&patch, &result)
+    }
+
+    /// E8: an edit that keeps an identity to a journey is searched like a delete, except that
+    /// the journey may still refer to the person; the commit guards the person on the result
+    /// and holds the journey's revision as loaded. Sharing, or an edit that leaves the
+    /// journey as it is, needs neither.
+    #[test]
+    fn a_keep_is_guarded_like_a_delete_but_for_its_own_journey() {
+        let keep = "- op: edit_identity\n  identity: {key: who_a, name: A, journey: j_one}\n";
+        let patch: Patch = from_yaml(&format!(
+            "id: p_keep\ntarget: deployment\nbase_revision: 1\nmutations:\n{keep}- op: edit_identity\n  identity: {{key: who_b, name: B}}\n"
+        ))
+        .unwrap();
+        let mutations: Vec<&Mutation> = patch.mutations.as_slice().iter().collect();
+        assert_eq!(
+            deletes(&Deployment::default(), &mutations),
+            vec![Deletion {
+                identity: "who_a".parse().unwrap(),
+                keys: BTreeSet::from(["who_a".parse().unwrap()]),
+                except: Some("j_one".parse().unwrap()),
+            }],
+            "sharing needs no search"
+        );
+        let held: Deployment =
+            from_yaml("revision: 1\nidentities: [{key: who_a, name: A, journey: j_one}]\n")
+                .unwrap();
+        assert_eq!(deletes(&held, &mutations), Vec::new());
+        assert_eq!(
+            kept_journeys(&mutations),
+            BTreeSet::from(["j_one".parse().unwrap()])
+        );
+        let held = kept_guards(
+            keep,
+            "[{key: who_a, name: A}]",
+            "[{key: who_a, name: A, journey: j_one}]",
+        );
+        assert!(held.contains(&Precondition::Unreferenced {
+            identities: BTreeSet::from(["who_a".parse().unwrap()]),
+            except: Some("j_one".parse().unwrap()),
+        }));
+        assert!(held.contains(&Precondition::Revision {
+            of: RevisionOf::Domain(Domain::Journey("j_one".parse().unwrap())),
+            expected: Revision::NONE.next(),
+        }));
+        let left = "[{key: who_a, name: A, journey: j_one}]";
+        assert_eq!(kept_guards(keep, left, left), Vec::new());
+    }
+
+    /// E8: a keep that ends shared, merged into a shared person, or removed by a delete
+    /// guards nothing as a keep: the guards follow where the result leaves each person.
+    #[test]
+    fn a_keep_that_the_patch_undoes_needs_no_keep_guard() {
+        let keep = "- op: edit_identity\n  identity: {key: who_a, name: A, journey: j_one}\n";
+        let before = "[{key: who_a, name: A}, {key: who_b, name: B}]";
+        for (after_mutations, after) in [
+            (
+                "- op: edit_identity\n  identity: {key: who_a, name: A}\n",
+                before,
+            ),
+            (
+                "- op: merge_identities\n  survivor: who_b\n  merged: [who_a]\n  journeys: {}\n",
+                "[{key: who_b, name: B}]",
+            ),
+            (
+                "- op: delete_identity\n  identity: who_a\n",
+                "[{key: who_b, name: B}]",
+            ),
+        ] {
+            let held = kept_guards(&format!("{keep}{after_mutations}"), before, after);
+            assert_eq!(held, Vec::new(), "{after_mutations}");
+        }
+    }
+
+    /// E8: a journey deleted after the person kept to it was shared stays out of the deleted
+    /// journey's guard: the person is still there.
+    #[test]
+    fn a_person_shared_before_their_journey_is_deleted_is_not_guarded_as_removed() {
+        let mutations = "- op: edit_identity\n  identity: {key: who_a, name: A}\n- op: delete_journey\n  journey: j_one\n  revision: 1\n";
+        let before = "[{key: who_a, name: A, journey: j_one}]";
+        let patch: Patch = from_yaml(&format!(
+            "id: p_share\ntarget: deployment\nbase_revision: 1\nmutations:\n{mutations}"
+        ))
+        .unwrap();
+        let records = journey_with("");
+        let deployment = |identities: &str| -> Deployment {
+            from_yaml(&format!("revision: 1\nidentities: {identities}\n")).unwrap()
+        };
+        let guards = |after: &str| {
+            let mut loaded = records.clone();
+            loaded.deployment = deployment(before);
+            let mut result = records.clone();
+            result.deployment = deployment(after);
+            Loaded {
+                records: loaded,
+                merges: Vec::new(),
+                deletes: Vec::new(),
+                hard_deletes: vec![(
+                    DeletedId::Journey("j_one".parse().unwrap()),
+                    Revision::NONE.next(),
+                )],
+            }
+            .preconditions(&patch, &result)
+            .into_iter()
+            .filter(|found| matches!(found, Precondition::Unreferenced { .. }))
+            .count()
+        };
+        assert_eq!(guards("[{key: who_a, name: A}]"), 0, "shared first");
+        assert_eq!(guards("[]"), 1, "removed with the journey");
     }
 }

@@ -39,6 +39,7 @@ mod cost {
                 key: parse(key),
                 name: Some(parse(key)),
                 emails: std::collections::BTreeSet::new(),
+                journey: None,
             };
             records.deployment.identities.put(identity).unwrap();
         }

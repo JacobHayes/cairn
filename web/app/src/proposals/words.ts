@@ -202,6 +202,8 @@ export function mutationWords(mutation: Mutation, names: Names): string {
       const left = (mutation.omit ?? []).length;
       return `Insert the route ${mutation.route.route} version ${String(mutation.route.version)}${parent == null ? " at the top level" : ` under ${node(parent)}`}${left === 0 ? "" : `, leaving ${plural(left, "step")} out`}`;
     }
+    case "edit_identity":
+      return `Edit ${quoted(names.identity(mutation.identity.key))}, ${mutation.identity.journey == null ? "shared with every journey" : "kept to one journey"}`;
     default:
       return `${mutation.op.replaceAll("_", " ")}${"node" in mutation && typeof mutation.node === "string" ? ` on ${node(mutation.node)}` : ""}`;
   }

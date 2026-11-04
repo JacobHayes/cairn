@@ -1582,6 +1582,54 @@ pub async fn a_decision_retyped_to_identities_makes_its_conditions_references<B:
     assert_eq!(journey(&store, "j_one").await, None);
 }
 
+/// E8: keeping an identity to a journey commits while only that journey names it, and is stale
+/// on every other journey that does.
+pub async fn keeping_is_stale_while_another_journey_names_the_person<B: Backend>(backend: &B) {
+    let store = open(backend).await;
+    two_identities(&store).await;
+    for (patch, name) in [("p_one", "j_one"), ("p_two", "j_two")] {
+        let [decision, _] = deciding_who("identity");
+        applied(&store, create_journey(patch, name, vec![decision]).commit()).await;
+    }
+    let answer = |patch: &str, name: &str, who: &str| {
+        journey_patch(patch, name, 1)
+            .event(
+                EventType::AnswerSet,
+                Subject::Node(node_key("n_who")),
+                vec![put_in(
+                    &journey_graph(name),
+                    GraphRecord::Answer {
+                        decision: node_key("n_who"),
+                        value: cairn_schema::AnswerValue::Identity(id(who)),
+                        rationale: None,
+                    },
+                )],
+            )
+            .commit()
+    };
+    applied(&store, answer("p_ans_one", "j_one", "who_b")).await;
+    applied(&store, answer("p_ans_two", "j_two", "who_a")).await;
+    let keep = |patch: &str, base: u32, who: &str| {
+        let mut kept = identity(who, "Kept", &[]);
+        kept.journey = Some(id("j_one"));
+        deployment_patch(patch, base)
+            .unreferenced_but_by(&[who], "j_one")
+            .event(
+                EventType::IdentityEdited,
+                Subject::Identity(id(who)),
+                vec![Write::Put(Record::Identity(kept))],
+            )
+            .commit()
+    };
+    let (conflicts, _) = stale_parts(failed(&store, keep("p_keep_a", 1, "who_a")).await);
+    let of: Vec<_> = conflicts
+        .iter()
+        .map(|conflict| conflict.of.clone())
+        .collect();
+    assert_eq!(of, vec![journey_of("j_two")]);
+    applied(&store, keep("p_keep_b", 1, "who_b")).await;
+}
+
 /// E6: a journey created from a route version whose conditions name an identity refers to
 /// it, though its writes copy the graph and name no key: a merge of that identity drafted
 /// before the journey existed is then stale on it.

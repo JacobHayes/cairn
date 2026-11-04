@@ -5,35 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
     DeletedId, Domain, GraphId, Identity, IdentityKey, IdentitySet, JourneyId, Limit, Mutation,
-    Record, RecordKey, Revision, RevisionConflict, RevisionOf, Subject, ViolationCode, Write,
-    limits::CHAIN_COUNT_PER_REJECTION_MAX,
+    Record, RecordKey, Revision, RevisionConflict, RevisionOf, Subject, Violation, ViolationCode,
+    Write, limits::CHAIN_COUNT_PER_REJECTION_MAX,
 };
 
-use super::Session;
+use super::{KeptRemoval, Session};
 use crate::identity;
+use crate::validate::violation;
 
 /// Applies an identity mutation.
 pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write> {
     match mutation {
         Mutation::CreateIdentity { identity } => create(session, identity),
-        Mutation::EditIdentity { identity } => {
-            if session
-                .candidate
-                .deployment
-                .identities
-                .get(&identity.key)
-                .is_none()
-            {
-                reject_identity(
-                    session,
-                    ViolationCode::IdentityUnresolved,
-                    &identity.key,
-                    "no such identity to edit",
-                );
-                return Vec::new();
-            }
-            vec![Write::Put(Record::Identity(identity.clone()))]
-        }
+        Mutation::EditIdentity { identity } => edit(session, identity),
         Mutation::MergeIdentities {
             survivor,
             merged,
@@ -95,7 +79,148 @@ fn create(session: &mut Session<'_>, identity: &Identity) -> Vec<Write> {
     }
     session.created_identities.insert(identity.key.clone());
     assert!(session.created_identities.contains(&identity.key));
+    if identity.journey.is_some() {
+        session.kept_identities.insert(identity.key.clone());
+    }
     vec![Write::Put(Record::Identity(identity.clone()))]
+}
+
+// PRD: E8.
+/// An edit replaces the identity. Sharing one (no journey) is always allowed. Keeping one to a
+/// journey, from shared or from another journey, is recorded for the identity stage, which
+/// checks it on the result of the patch (`scope_refusals`), as it checks that the journey
+/// exists.
+fn edit(session: &mut Session<'_>, identity: &Identity) -> Vec<Write> {
+    let Some(existing) = session.candidate.deployment.identities.get(&identity.key) else {
+        reject_identity(
+            session,
+            ViolationCode::IdentityUnresolved,
+            &identity.key,
+            "no such identity to edit",
+        );
+        return Vec::new();
+    };
+    if identity.journey.is_some() {
+        if existing.journey != identity.journey {
+            session.scope_edits.insert(identity.key.clone());
+        }
+        session.kept_identities.insert(identity.key.clone());
+    }
+    vec![Write::Put(Record::Identity(identity.clone()))]
+}
+
+// PRD: E8.
+/// The refusals of the identities the patch kept to a journey, on its result: each is still
+/// kept to the journey it was edited to, and no journey or route other than that one names the
+/// person or one of their aliases, among the graphs loaded for the patch. The refusal lists
+/// them by name, up to the rejection limit, and says the person stays shared.
+pub(crate) fn scope_refusals(session: &Session<'_>) -> Vec<Violation> {
+    let deployment = &session.candidate.deployment;
+    let mut refusals = Vec::new();
+    // A merge's survivor may since have been merged into another: what it absorbed counts
+    // for the person it became.
+    let survivors: BTreeSet<&IdentityKey> = session.scope_edits.iter().collect();
+    for merge in &session.scope_merges {
+        let survivor = deployment
+            .aliases
+            .get(&merge.survivor)
+            .unwrap_or(&merge.survivor);
+        let Some(journey) = deployment
+            .identities
+            .get(survivor)
+            .and_then(|found| found.journey.as_ref())
+        else {
+            continue;
+        };
+        for (key, kept_to) in &merge.absorbed {
+            if kept_to.as_ref() == Some(journey) {
+                continue;
+            }
+            let mut refusal = violation(
+                ViolationCode::IdentityNotShared,
+                "a person kept to a journey absorbs only people kept to the same journey; merge into a shared person instead".to_owned(),
+            );
+            refusal.at.subject = Some(Subject::Identity(key.clone()));
+            refusals.push(refusal);
+        }
+    }
+    for key in survivors {
+        let Some(identity) = deployment.identities.get(key) else {
+            continue;
+        };
+        let Some(journey) = &identity.journey else {
+            continue;
+        };
+        let aliases = aliases_of(deployment, key);
+        let named: BTreeSet<&IdentityKey> = std::iter::once(key).chain(&aliases).collect();
+        let referring = referring_graphs(session, &named, Some(journey));
+        if referring.is_empty() {
+            continue;
+        }
+        let (listed, more) = listing(session, key, referring);
+        let mut refusal = violation(
+            ViolationCode::IdentityNotShared,
+            format!(
+                "{} is also named by {}{more}, so they must stay shared",
+                identity.display(),
+                named_list(session, &listed),
+            ),
+        );
+        refusal.at.subject = Some(Subject::Identity(key.clone()));
+        refusal.related.extend(listed);
+        refusals.push(refusal);
+    }
+    refusals
+}
+
+/// The aliases that resolve to `identity`.
+fn aliases_of(deployment: &cairn_schema::Deployment, identity: &IdentityKey) -> Vec<IdentityKey> {
+    deployment
+        .aliases
+        .iter()
+        .filter(|(_, target)| *target == identity)
+        .map(|(alias, _)| alias.clone())
+        .collect()
+}
+
+/// The first `chain_count_per_rejection_max` of `referring` for a rejection to list, and the
+/// words saying how many more there are (those beyond the loaded graphs are counted by the
+/// host).
+fn listing(
+    session: &Session<'_>,
+    identity: &IdentityKey,
+    mut referring: Vec<Subject>,
+) -> (Vec<Subject>, String) {
+    let listed = referring.len().min(CHAIN_COUNT_PER_REJECTION_MAX as usize);
+    let unlisted = u32::try_from(referring.len() - listed).unwrap_or(u32::MAX)
+        + session
+            .candidate
+            .unlisted_references
+            .get(&Subject::Identity(identity.clone()))
+            .copied()
+            .unwrap_or_default();
+    referring.truncate(listed);
+    let more = if unlisted == 0 {
+        String::new()
+    } else {
+        format!(", and {unlisted} more not listed")
+    };
+    (referring, more)
+}
+
+/// The names of the journeys and routes in `subjects`, quoted and joined.
+fn named_list(session: &Session<'_>, subjects: &[Subject]) -> String {
+    let candidate = &session.candidate;
+    let names: Vec<String> = subjects
+        .iter()
+        .filter_map(|subject| match subject {
+            Subject::Journey(id) => candidate.journeys.get(id).map(|j| j.header.name.as_str()),
+            Subject::Route(id) => candidate.routes.get(id).map(|r| r.header.name.as_str()),
+            _ => None,
+        })
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    names.join(", ")
 }
 
 /// E6, H3: each merged identity's key becomes an alias of the survivor, which takes its emails;
@@ -112,6 +237,22 @@ fn merge(
     if merge_refused(session, survivor, merged) {
         return Vec::new();
     }
+    let deployment = &session.candidate.deployment;
+    let absorbed = merged
+        .iter()
+        .map(|key| {
+            let journey = deployment
+                .identities
+                .get(key)
+                .and_then(|found| found.journey.clone());
+            (key.clone(), journey)
+        })
+        .collect();
+    session.scope_merges.push(super::ScopeMerge {
+        survivor: survivor.clone(),
+        absorbed,
+    });
+    session.scope_edits.insert(survivor.clone());
     let deployment = &session.candidate.deployment;
     let Some(kept) = deployment.identities.get(survivor) else {
         unreachable!("the survivor was found above")
@@ -166,8 +307,10 @@ fn merge(
     writes
 }
 
+// PRD: E8.
 /// E6: whether a merge's identities are unfit to merge, with the violations that say why: none
-/// to merge, the survivor among them, or one that does not exist.
+/// to merge, the survivor among them, or one that does not exist. Whether a kept survivor
+/// absorbs only people kept to its journey is checked on the result (`scope_refusals`).
 fn merge_refused(session: &mut Session<'_>, survivor: &IdentityKey, merged: &IdentitySet) -> bool {
     let deployment = &session.candidate.deployment;
     if merged.is_empty() {
@@ -222,30 +365,13 @@ fn delete(session: &mut Session<'_>, identity: &IdentityKey) -> Vec<Write> {
         );
         return Vec::new();
     }
-    let aliases: Vec<IdentityKey> = deployment
-        .aliases
-        .iter()
-        .filter(|(_, target)| *target == identity)
-        .map(|(alias, _)| alias.clone())
-        .collect();
+    let aliases = aliases_of(deployment, identity);
     let named: BTreeSet<&IdentityKey> = std::iter::once(identity).chain(&aliases).collect();
-    let referring = referring_graphs(session, &named);
+    let referring = referring_graphs(session, &named, None);
     if !referring.is_empty() {
         // The rejection lists what refers to the identity, up to the limit, and says how many
-        // more there are: those beyond the loaded graphs are counted by the host.
-        let listed = referring.len().min(CHAIN_COUNT_PER_REJECTION_MAX as usize);
-        let unlisted = u32::try_from(referring.len() - listed).unwrap_or(u32::MAX)
-            + session
-                .candidate
-                .unlisted_references
-                .get(&Subject::Identity(identity.clone()))
-                .copied()
-                .unwrap_or_default();
-        let more = if unlisted == 0 {
-            String::new()
-        } else {
-            format!(", and {unlisted} more not listed")
-        };
+        // more there are.
+        let (listed, more) = listing(session, identity, referring);
         reject_identity(
             session,
             ViolationCode::IdentityInUse,
@@ -255,7 +381,7 @@ fn delete(session: &mut Session<'_>, identity: &IdentityKey) -> Vec<Write> {
             ),
         );
         if let Some(found) = session.violations.last_mut() {
-            found.related.extend(referring.into_iter().take(listed));
+            found.related.extend(listed);
         }
         return Vec::new();
     }
@@ -268,8 +394,12 @@ fn delete(session: &mut Session<'_>, identity: &IdentityKey) -> Vec<Write> {
 }
 
 /// The journeys, and the routes with a draft or version, among the records loaded that name
-/// any of `identities`.
-fn referring_graphs(session: &Session<'_>, identities: &BTreeSet<&IdentityKey>) -> Vec<Subject> {
+/// any of `identities`, leaving out journey `except` when given.
+fn referring_graphs(
+    session: &Session<'_>,
+    identities: &BTreeSet<&IdentityKey>,
+    except: Option<&JourneyId>,
+) -> Vec<Subject> {
     let candidate = &session.candidate;
     let deployment = &candidate.deployment;
     let mut found = Vec::new();
@@ -294,6 +424,9 @@ fn referring_graphs(session: &Session<'_>, identities: &BTreeSet<&IdentityKey>) 
                 }),
         );
     for id in graphs {
+        if matches!(&id, GraphId::Journey(journey) if Some(journey) == except) {
+            continue;
+        }
         let references = match &id {
             GraphId::Journey(journey) => candidate
                 .journeys
@@ -367,13 +500,14 @@ fn check_journeys(
         .extend(referencing.into_iter().map(|(id, _)| id));
 }
 
-// PRD: A19.
+// PRD: A19, E8.
 /// A hard delete of a journey or a route: the domain goes whole, its id is recorded so it is
 /// never used again, and the deployment log keeps the event. The domain must be at the
 /// revision the deletion names, as the host loaded it; one that moved or is gone makes the
 /// patch stale, every such one listed, and the commit checks the revisions again. A route still
 /// in use is refused once the whole patch has applied (stages), so a patch can delete a route
-/// with the journeys on it in any order.
+/// with the journeys on it in any order. Deleting a journey removes the identities kept to it,
+/// and the aliases of those, in the same patch (E8).
 fn hard_delete(session: &mut Session<'_>, id: &DeletedId, named: Revision) -> Vec<Write> {
     let domain = id.domain();
     if !session.deleted.insert(id.clone()) {
@@ -407,13 +541,70 @@ fn hard_delete(session: &mut Session<'_>, id: &DeletedId, named: Revision) -> Ve
         });
         return Vec::new();
     }
-    vec![
+    let mut writes = vec![
         Write::Remove(RecordKey::Domain(domain)),
         Write::Put(Record::Deleted {
             id: id.clone(),
             deleted_at: session.inputs.at,
         }),
-    ]
+    ];
+    if let DeletedId::Journey(journey) = id {
+        let removed = kept_removals(&session.candidate.deployment, journey);
+        let aliases = removed.iter().flat_map(|removal| {
+            removal
+                .keys
+                .iter()
+                .filter(|key| **key != removal.identity)
+                .map(|alias| Write::Remove(RecordKey::IdentityAlias(alias.clone())))
+        });
+        let identities = removed
+            .iter()
+            .map(|removal| Write::Remove(RecordKey::Identity(removal.identity.clone())));
+        writes.extend(aliases.chain(identities).collect::<Vec<_>>());
+        session.kept_removals.extend(removed);
+    }
+    writes
+}
+
+/// E8: each person kept to `journey`, with their aliases: what the journey's deletion removes,
+/// and what [`removal_refusals`] checks afterwards.
+fn kept_removals(deployment: &cairn_schema::Deployment, journey: &JourneyId) -> Vec<KeptRemoval> {
+    deployment
+        .identities
+        .values()
+        .filter(|identity| identity.journey.as_ref() == Some(journey))
+        .map(|identity| KeptRemoval {
+            identity: identity.key.clone(),
+            keys: std::iter::once(identity.key.clone())
+                .chain(aliases_of(deployment, &identity.key))
+                .collect(),
+        })
+        .collect()
+}
+
+// PRD: E8.
+/// The refusals of the people removed with a deleted journey, on the result of the patch: a
+/// journey or route the patch leaves, among the graphs loaded, still names one of them or one
+/// of their aliases, and would be left naming nobody. A patch that deletes that journey too
+/// passes whatever the order.
+pub(crate) fn removal_refusals(session: &Session<'_>) -> Vec<Violation> {
+    let mut refusals = Vec::new();
+    for removed in &session.kept_removals {
+        let named: BTreeSet<&IdentityKey> = removed.keys.iter().collect();
+        let referring = referring_graphs(session, &named, None);
+        if referring.is_empty() {
+            continue;
+        }
+        let (listed, more) = listing(session, &removed.identity, referring);
+        let mut refusal = violation(
+            ViolationCode::IdentityInUse,
+            format!("journeys or routes other than the one deleted still name this person{more}"),
+        );
+        refusal.at.subject = Some(Subject::Identity(removed.identity.clone()));
+        refusal.related.extend(listed);
+        refusals.push(refusal);
+    }
+    refusals
 }
 
 /// The subject a deletion's violation is about.

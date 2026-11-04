@@ -111,7 +111,7 @@ export function NewIdentity({ deployment }: { deployment: Deployment }) {
   }, [made, arrived, navigate]);
   const add = async () => {
     const key = newIdentityKey();
-    if (await write.run({ target: "deployment", baseRevision: deployment.revision, mutations: [{ op: "create_identity", identity: identityOf(key, typed.name, typed.emails) }] })) {
+    if (await write.run({ target: "deployment", baseRevision: deployment.revision, mutations: [{ op: "create_identity", identity: identityOf({ key }, typed.name, typed.emails) }] })) {
       setDraft(undefined);
       setMade(key);
     }
@@ -139,7 +139,7 @@ export function NewIdentity({ deployment }: { deployment: Deployment }) {
 export function EditIdentity({ identity, deployment, draft, setDraft, write }: { identity: Identity; deployment: Deployment; draft: IdentityDraft; setDraft: (draft: IdentityDraft | undefined) => void; write: ScreenWrite }) {
   const checks = useNameChecks(draft);
   const save = async () => {
-    if (await write.run({ target: "deployment", baseRevision: draft.base, mutations: [{ op: "edit_identity", identity: identityOf(identity.key, draft.name, draft.emails) }] })) {
+    if (await write.run({ target: "deployment", baseRevision: draft.base, mutations: [{ op: "edit_identity", identity: identityOf(identity, draft.name, draft.emails) }] })) {
       setDraft(undefined);
     }
   };

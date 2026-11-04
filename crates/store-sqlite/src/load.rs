@@ -163,7 +163,11 @@ pub(crate) fn deployment(connection: &Connection) -> Result<Deployment, StoreErr
     .ok_or_else(|| corrupt("the deployment row is missing"))?;
     let revision = row.number(0)?;
     let mut identities: BTreeMap<String, Identity> = BTreeMap::new();
-    for row in rows(connection, "SELECT key, name FROM identities", Vec::new())? {
+    for row in rows(
+        connection,
+        "SELECT key, name, journey FROM identities",
+        Vec::new(),
+    )? {
         let key = row.text(0)?;
         identities.insert(
             key.clone(),
@@ -171,6 +175,7 @@ pub(crate) fn deployment(connection: &Connection) -> Result<Deployment, StoreErr
                 key: parse(&key)?,
                 name: row.opt_parse(1)?,
                 emails: std::collections::BTreeSet::new(),
+                journey: row.opt_parse(2)?,
             },
         );
     }

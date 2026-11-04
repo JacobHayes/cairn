@@ -261,7 +261,7 @@ export function identityDiff(before: Deployment, after: Deployment | undefined):
       const into = survivor(identity.key);
       return { identity, mark: { kind: "removed", ...(into === identity.key ? {} : { into }) } };
     }
-    const same = JSON.stringify([identity.name, identity.emails ?? []]) === JSON.stringify([next.name, next.emails ?? []]);
+    const same = JSON.stringify([identity.name, identity.emails ?? [], identity.journey]) === JSON.stringify([next.name, next.emails ?? [], next.journey]);
     return { identity: next, mark: same ? undefined : { kind: "changed" } };
   });
   const known = new Set(was.map((identity) => identity.key));

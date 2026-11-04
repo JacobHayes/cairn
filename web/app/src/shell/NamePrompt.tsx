@@ -49,7 +49,7 @@ export function NamePrompt({ ask }: { ask: NameAsk }) {
   }
   const problem = checks.problems.name;
   const save = async () => {
-    const mutation = { op: "edit_identity" as const, identity: identityOf(identity.key, name, identity.emails ?? []) };
+    const mutation = { op: "edit_identity" as const, identity: identityOf(identity, name, identity.emails ?? []) };
     await write.run({ target: "deployment", baseRevision: deployment.revision, mutations: [mutation] });
   };
   return (

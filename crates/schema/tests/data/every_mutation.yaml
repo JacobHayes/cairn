@@ -231,6 +231,7 @@ mutations:
     name: First person
     emails:
     - first@example.org
+    journey: j_sample
 - op: edit_identity
   identity:
     key: who_one

@@ -253,39 +253,27 @@ fn check_revisions(
         }
     }
     for precondition in &commit.preconditions {
-        let (identities, allowed) = match precondition {
-            Precondition::ReferencingJourneys {
-                identities,
-                journeys,
-            } => (identities, Some(journeys)),
-            Precondition::Unreferenced { identities } => (identities, None),
-            Precondition::Unused { routes } => {
-                for route in routes {
-                    let users = crate::queries::using(connection, route)?;
-                    for graph in backend::outside_deleted(users, &shape.deletes) {
-                        let of = RevisionOf::Domain(graph.domain());
-                        let now = load::revision_of(connection, &of)?;
-                        conflicts.push(RevisionConflict {
-                            of,
-                            expected: Revision::NONE,
-                            current: now,
-                        });
-                    }
+        if let Precondition::Unused { routes } = precondition {
+            for route in routes {
+                let users = crate::queries::using(connection, route)?;
+                for graph in backend::outside_deleted(users, &shape.deletes) {
+                    let of = RevisionOf::Domain(graph.domain());
+                    let now = load::revision_of(connection, &of)?;
+                    conflicts.push(RevisionConflict {
+                        of,
+                        expected: Revision::NONE,
+                        current: now,
+                    });
                 }
-                continue;
             }
-            Precondition::Revision { .. } => continue,
+            continue;
+        }
+        let Some(identities) = backend::guarded_identities(precondition) else {
+            continue;
         };
         let referencing = crate::queries::referencing(connection, identities)?;
         for graph in backend::outside_deleted(referencing, &shape.deletes) {
-            let outside = match (&graph, allowed) {
-                (GraphId::Journey(journey), Some(named)) => !named.contains(journey),
-                (GraphId::Journey(_), None) => true,
-                (GraphId::RouteDraft(_) | GraphId::RouteVersion { .. }, allowed) => {
-                    allowed.is_none()
-                }
-            };
-            if outside {
+            if backend::refers_outside(precondition, &graph) {
                 let of = RevisionOf::Domain(graph.domain());
                 let now = load::revision_of(connection, &of)?;
                 conflicts.push(RevisionConflict {
