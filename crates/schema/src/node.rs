@@ -309,6 +309,11 @@ pub struct ChecklistItem {
     pub id: Slug,
     /// What the item says.
     pub title: Title,
+    // PRD: G5, I7.
+    /// Only a person ticks it: an agent's tick, or an agent completing anyway past it, is
+    /// refused.
+    #[serde(default, skip_serializing_if = "crate::serde_util::is_false")]
+    pub by_person: bool,
 }
 
 // PRD: G5.
@@ -351,6 +356,14 @@ impl Checklist {
     #[must_use]
     pub fn contains(&self, id: &Slug) -> bool {
         self.ids().any(|item| item == id)
+    }
+
+    /// Whether the item with the id is kept for a person to tick (G5).
+    #[must_use]
+    pub fn by_person(&self, id: &Slug) -> bool {
+        self.items()
+            .iter()
+            .any(|item| &item.id == id && item.by_person)
     }
 
     /// The title of the item with the id.

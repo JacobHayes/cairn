@@ -525,13 +525,25 @@ pub struct Proposal {
     /// Its content.
     pub draft: ProposalDraft,
     // PRD: I6.
-    /// The agent that drafted it, if any.
+    /// The agent that drafted it or last wrote to it, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposing_agent: Option<AgentId>,
     /// The user it was created by or for.
     pub created_by: UserId,
     /// When it was created.
     pub created_at: Timestamp,
+}
+
+impl Proposal {
+    /// Who applying it acts as: its author and the agent that drafted it or last wrote to it,
+    /// not the person confirming (H2, I6, I7).
+    #[must_use]
+    pub fn actor(&self) -> crate::Actor {
+        crate::Actor {
+            user: self.created_by.clone(),
+            agent: self.proposing_agent.clone(),
+        }
+    }
 }
 
 impl crate::collections::HasKey for Proposal {

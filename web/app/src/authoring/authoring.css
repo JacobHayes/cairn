@@ -87,6 +87,11 @@
   grid-column: 4;
 }
 
+/* An item's own flag sits under its title, across the row. */
+.items-person {
+  grid-column: 1 / -1;
+}
+
 .items-move {
   padding-inline: 0;
   text-align: center;

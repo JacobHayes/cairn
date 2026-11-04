@@ -39,6 +39,10 @@ describe("a node's checklist (G5)", () => {
     expect(checklistOf(checklistView(), "n_report")).toEqual([]);
   });
 
+  it("carries which items only a person ticks", () => {
+    expect(checklistOf(checklistView(), "n_findings").map((item) => [item.id, item.byPerson])).toEqual([["a", false], ["b", false], ["c", true]]);
+  });
+
   it("names an item by its title, and one that is no longer listed in words", () => {
     expect(itemTitle(checklistView(), "n_findings", "b")).toBe("Support team briefed");
     expect(itemTitle(checklistView(), "n_findings", "removed")).toBe(ITEM_GONE);

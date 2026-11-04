@@ -29,7 +29,9 @@ pub(crate) const SPECS: &[Spec] = &[
             status. It never changes the graph: that is apply_patch.\n\n\
             Add `proposal` to have the patch reviewed instead of applied. \
             Order is never a guard: start, finish or answer a node whatever it waits on or its \
-            own date. Reopening what finished work relied on marks that work `stale`.",
+            own date. Reopening what finished work relied on marks that work `stale`.\n\n\
+            A checklist item marked `by_person` is ticked only by a person: tell them it is \
+            waiting for them, and never complete anyway past it.",
         writes: Writes::Patch,
         destructive: true,
         schema: || schema_with_mutation_sketch::<UpdateJourneyState>(&records_journey_state),

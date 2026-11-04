@@ -136,6 +136,8 @@ export function ChecklistEditor({ props, flag = true }: { props: FieldsProps; fl
     }
   };
   const pending = props.newItem;
+  // Marking a ticked item for a person clears its tick when saved: the one consequence the box does not show.
+  const ticks = new Map((props.ticked ?? []).map((item) => [item.id, item]));
   return (
     <FieldBox label="Checklist" place="checklist" notes={props.notes("checklist")}>
       {flag ? <Flag props={props} field="requires_checklist" label="Requires all items ticked before done" /> : null}
@@ -156,11 +158,26 @@ export function ChecklistEditor({ props, flag = true }: { props: FieldsProps; fl
           <Button className="items-move items-remove" aria-label={`Remove the item ${item.title}`} onClick={() => { set(items.filter((_, index) => index !== at)); }}>
             {"\u00d7"}
           </Button>
+          <label className="row items-person">
+            <input
+              type="checkbox"
+              aria-label={`Only a person ticks ${item.title}`}
+              checked={item.by_person === true}
+              onChange={(event) => { set(items.map((each, index) => (index === at ? withPerson(each, event.target.checked) : each))); }}
+            />
+            Only a person ticks it
+          </label>
+          {item.by_person === true && ticks.get(item.id)?.by_person !== true && ticks.has(item.id) ? <span className="muted small items-person">Saving clears this item's tick; a person ticks it again.</span> : null}
         </span>
       ))}
       <AddItem items={items} reserved={(props.ticked ?? []).map((item) => item.id)} pending={pending} onAdd={(item) => { pending.add({ checklist: [...items, item] }); }} />
     </FieldBox>
   );
+}
+
+/** G5: the item with the mark set or cleared; a cleared mark leaves the field out, as a stored item does. */
+function withPerson(item: Schema<"ChecklistItem">, byPerson: boolean): Schema<"ChecklistItem"> {
+  return byPerson ? { ...item, by_person: true } : { id: item.id, title: item.title };
 }
 
 /** The item that `title` typed in the new-item field becomes: titled as typed, with an id no item of the list or reserved has; none while the field is empty. */

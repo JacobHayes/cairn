@@ -32,6 +32,19 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
         let going_ahead = session.bypassed.contains_key(key);
         for failure in static_failures(document, &tree, node, &annotated) {
             if going_ahead {
+                if session.agent_bypassed.contains(key)
+                    && let GuardFailure::Unticked(item) = &failure
+                    && let Some(checklist) = node.payload.checklist()
+                    && checklist.by_person(item)
+                {
+                    // G5: an agent cannot go ahead past an item only a person ticks.
+                    let message = crate::edit::kept_for_a_person(checklist, item);
+                    let mut found = at_node(&tree, key, ViolationCode::KeptForAPerson, message);
+                    found.at.mutation = Some(*ordinal);
+                    found.failures.insert(failure);
+                    check.violations.push(found);
+                    continue;
+                }
                 check
                     .bypassed
                     .entry(key.clone())

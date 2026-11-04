@@ -10,31 +10,42 @@ use cairn_schema::{
 };
 
 // PRD: G5.
-/// The addresses of the ticks of `node` whose item is not in `checklist` (none: a node with
-/// no checklist): what a write that changes the node's checklist removes in the same event,
-/// so a tick never outlives its item. One pass over the node's ticks against a set of the
-/// list's ids.
+/// The addresses of the ticks of `node` that a change of its checklist from `old` to `new`
+/// (none: a node with no checklist) removes in the same event: a tick whose item is not in
+/// `new`, so a tick never outlives its item, and a tick of an item `new` keeps for a person
+/// that `old` did not, so every tick of such an item is a person's. One pass over the node's
+/// ticks.
 pub(crate) fn ticks_dropped(
     state: &JourneyState,
     node: &NodeKey,
-    checklist: Option<&Checklist>,
+    old: Option<&Checklist>,
+    new: Option<&Checklist>,
 ) -> Vec<GraphKey> {
-    let kept: BTreeSet<&Slug> = checklist
-        .map(Checklist::ids)
-        .into_iter()
-        .flatten()
-        .collect();
+    let kept: BTreeSet<&Slug> = new.map(Checklist::ids).into_iter().flatten().collect();
     state
         .ticks
         .get(node)
         .into_iter()
         .flatten()
-        .filter(|item| !kept.contains(item))
+        .filter(|item| {
+            !kept.contains(item)
+                || (new.is_some_and(|list| list.by_person(item))
+                    && !old.is_some_and(|list| list.by_person(item)))
+        })
         .map(|item| GraphKey::Tick {
             node: node.clone(),
             item: item.clone(),
         })
         .collect()
+}
+
+// PRD: G5, I7.
+/// The refusal of an agent's tick of an item kept for a person, naming the item by title.
+pub(crate) fn kept_for_a_person(checklist: &Checklist, item: &Slug) -> String {
+    let title = checklist
+        .title(item)
+        .map_or_else(|| item.to_string(), ToString::to_string);
+    format!("Only a person can tick \"{title}\"; ask them to tick it in Cairn.")
 }
 
 // PRD: G5.

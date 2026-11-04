@@ -259,6 +259,7 @@ fn move_node(session: &mut Session<'_>, node: &NodeKey, transition: &Transition)
         writes.extend(clear_bypass(session, node));
         // A later plain completion in the patch is not covered by an earlier one's bypass.
         session.bypassed.remove(node);
+        session.agent_bypassed.remove(node);
     }
     if let Transition::CompleteAnyway { reason } = transition {
         writes.push(bypass_guards(session, node, reason.clone()));
@@ -300,6 +301,11 @@ fn bypass_guards(
         failures: std::collections::BTreeSet::new(),
     });
     session.bypassed.insert(node.clone(), session.ordinal);
+    if session.acting_agent().is_some() {
+        session.agent_bypassed.insert(node.clone());
+    } else {
+        session.agent_bypassed.remove(node);
+    }
     session.put(GraphRecord::Overrides {
         node: node.clone(),
         overrides: next,
@@ -665,7 +671,8 @@ fn set_atomic(session: &mut Session<'_>, node: &NodeKey, atomic: bool) -> Vec<Wr
 
 // PRD: G5.
 /// Ticks or unticks one checklist item, in any state of the node. An item not on the node's
-/// checklist is refused; setting an item to the state it has writes nothing.
+/// checklist is refused, and so is an agent's tick of an item kept for a person (I7); setting
+/// an item to the state it has writes nothing.
 fn set_ticked(session: &mut Session<'_>, node: &NodeKey, item: &Slug, ticked: bool) -> Vec<Write> {
     if !session.require(node) {
         return Vec::new();
@@ -690,6 +697,18 @@ fn set_ticked(session: &mut Session<'_>, node: &NodeKey, item: &Slug, ticked: bo
             .get(node)
             .is_some_and(|ticks| ticks.contains(item))
     });
+    if ticked
+        && !present
+        && session.acting_agent().is_some()
+        && let Some(checklist) = session
+            .node(node)
+            .and_then(|found| found.payload.checklist())
+        && checklist.by_person(item)
+    {
+        let message = crate::edit::kept_for_a_person(checklist, item);
+        session.reject(ViolationCode::KeptForAPerson, Some(node), message);
+        return Vec::new();
+    }
     match (ticked, present) {
         (true, false) => vec![session.put(GraphRecord::Tick {
             node: node.clone(),

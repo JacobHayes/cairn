@@ -219,7 +219,7 @@ fn checklist(fill: Fill) -> Checklist {
     if fill.on() {
         serde_json::from_value(json!([
             {"id": "load", "title": "Load test"},
-            {"id": "rollback", "title": "Rollback plan"},
+            {"id": "rollback", "title": "Rollback plan", "by_person": true},
         ]))
         .unwrap()
     } else {

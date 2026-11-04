@@ -1,14 +1,16 @@
-//! A1a, A16, D3, D4, G5, J3: checklists, on the product launch with its hardening action given
+//! A1a, A16, D3, D4, G5, I6, I7, J3: checklists, on the product launch with its hardening action given
 //! three items. Completion is refused once per unticked item, accepted when the ticks ride in
 //! the same patch, stale when an item is unticked or added afterwards, and a tick goes with its
-//! item when an edit or an upgrade drops the item.
+//! item when an edit or an upgrade drops the item. An item kept for a person is ticked only by
+//! one: an agent's tick is refused, drafted into a proposal or not, and so is its completing
+//! anyway past the item.
 #![cfg(test)]
 
 use crate::engine::support;
 
 use std::collections::BTreeSet;
 
-use cairn_engine::{Applied, DerivedJourney, Records};
+use cairn_engine::{Applied, ApplyInputs, DerivedJourney, Records};
 use cairn_schema::{
     ChecklistCount, GraphKey, GuardFailure, Lineage, ListQuery, RecordKey, Rejection, RouteFile,
     SequentialKeys, StaleReason, Violation, ViolationCode, Write, from_yaml,
@@ -408,4 +410,211 @@ fn ticks_name_real_items_and_a_repeat_writes_nothing() {
     );
     let applied = support::apply(&records, &changed, &support::fixed_inputs()).unwrap();
     assert_eq!(history(applied.events()), 1);
+}
+
+const SIGNOFF: &str = "  - {id: signoff, title: Signed off, by_person: true}\n";
+
+fn with_signoff() -> String {
+    format!("{ITEMS}{SIGNOFF}")
+}
+
+/// `inputs` with the agent `ag_helper` acting for the same user.
+fn agent_inputs() -> ApplyInputs {
+    let mut inputs = support::fixed_inputs();
+    inputs.actor.agent = Some("ag_helper".parse().unwrap());
+    inputs
+}
+
+fn as_agent(records: &Records, mutations: &str) -> Result<Applied, Rejection> {
+    let patch = support::patch_to(records, &format!("{{journey: {LAUNCH}}}"), mutations);
+    support::apply(records, &patch, &agent_inputs())
+}
+
+fn agent_refusals(records: &Records, mutations: &str) -> Vec<Violation> {
+    match as_agent(records, mutations) {
+        Err(Rejection::Invalid { violations }) => violations.as_slice().to_vec(),
+        other => panic!("expected a refusal: {other:#?}"),
+    }
+}
+
+/// G5, I7: only a person ticks an item kept for a person. An agent's tick is refused, an
+/// agent's completing anyway past it while unticked is refused, a person's tick and anyone's
+/// untick are accepted, and once a person has ticked it an agent may complete.
+#[test]
+fn an_agent_cannot_tick_or_complete_anyway_past_an_item_kept_for_a_person() {
+    let records = ready(&with_signoff());
+
+    let found = agent_refusals(&records, &tick("signoff", true));
+    assert_eq!(violation_codes(&found), [ViolationCode::KeptForAPerson]);
+    assert_eq!(
+        found[0].message,
+        "Only a person can tick \"Signed off\"; ask them to tick it in Cairn."
+    );
+    assert_eq!(
+        found[0].at.subject,
+        Some(cairn_schema::Subject::Node(key(HARDENING)))
+    );
+    // The refusal covers the whole patch: the other tick sent with it is not written.
+    let both = format!("{}{}", tick("load", true), tick("signoff", true));
+    assert_eq!(
+        violation_codes(&agent_refusals(&records, &both)),
+        [ViolationCode::KeptForAPerson]
+    );
+    // An agent may tick an ordinary item.
+    as_agent(&records, &tick("load", true)).unwrap();
+
+    let by_person = accepted(&records, &tick("signoff", true));
+    assert_eq!(ticked(&by_person), items(&["signoff"]));
+    // Sending the tick again, as an agent, changes nothing and is accepted.
+    let repeat = as_agent(&by_person, &tick("signoff", true)).unwrap();
+    assert!(repeat.events().iter().all(|event| event.delta.is_empty()));
+    let unticked = as_agent(&by_person, &tick("signoff", false)).unwrap();
+    assert!(ticked(unticked.records()).is_empty());
+
+    // Completing anyway past the unticked item is refused, naming it.
+    let found = agent_refusals(&records, ANYWAY);
+    assert_eq!(violation_codes(&found), [ViolationCode::KeptForAPerson]);
+    assert_eq!(found[0].failures, BTreeSet::from([failure("signoff")]));
+    // A person may; the plain completion is refused as before.
+    accepted(&records, ANYWAY);
+    let plain = agent_refusals(&records, DONE);
+    assert_eq!(violation_codes(&plain), [ViolationCode::GuardFailed; 4]);
+
+    // With the person's tick in, completing anyway past the others is accepted and records
+    // them; so is a plain completion once every item is ticked.
+    let signed = accepted(&records, &ticks(&["rollback", "docs", "signoff"]));
+    let anyway = as_agent(&signed, ANYWAY).unwrap();
+    let recorded = anyway.records().journeys[&LAUNCH.parse().unwrap()]
+        .graph
+        .state
+        .overrides[&key(HARDENING)]
+        .bypass
+        .clone()
+        .unwrap();
+    assert_eq!(recorded.failures, BTreeSet::from([failure("load")]));
+    let everything = accepted(&records, &ticks(&["rollback", "load", "docs", "signoff"]));
+    as_agent(&everything, DONE).unwrap();
+}
+
+/// G5, I6, I7: an agent's drafted tick of an item kept for a person is refused when a person
+/// applies the proposal, because the apply acts as the proposal's agent; the review lists the
+/// refusal, and the proposal stays open.
+#[test]
+fn a_person_applying_an_agents_proposal_cannot_tick_an_item_kept_for_a_person() {
+    let records = ready(&with_signoff());
+    let draft = support::draft(&format!(
+        "title: Sign off\ndestination_revision: {}\nmutations:\n{}",
+        records
+            .revision(&cairn_schema::Domain::Journey(LAUNCH.parse().unwrap()))
+            .get(),
+        tick("signoff", true)
+    ));
+    let target = format!("{{proposal: {{id: pr_signoff, destination: {{journey: {LAUNCH}}}}}}}");
+    let mutation = cairn_schema::Mutation::CreateProposal { proposal: draft };
+    let created = support::patch_to(
+        &records,
+        &target,
+        &format!("- {}\n", cairn_schema::to_json(&mutation).unwrap()),
+    );
+    let records = support::apply(&records, &created, &agent_inputs())
+        .unwrap()
+        .records()
+        .clone();
+    let proposal = &records.proposals[&"pr_signoff".parse().unwrap()];
+    assert_eq!(proposal.proposing_agent, Some("ag_helper".parse().unwrap()));
+
+    let refused = support::apply_proposal(&records, "pr_signoff");
+    assert_eq!(support::codes(refused), [ViolationCode::KeptForAPerson]);
+
+    // The review runs the draft as the apply would: the proposal's agent, not the viewer.
+    let mut review = support::fixed_inputs();
+    review.actor = proposal.actor();
+    let candidate =
+        cairn_engine::candidate(&records, &proposal.destination, &proposal.draft, &review);
+    let violations = candidate.after.expect_err("the review lists the refusal");
+    assert_eq!(
+        violation_codes(&violations),
+        [ViolationCode::KeptForAPerson]
+    );
+
+    // A person's proposal that an agent adds the tick to is the agent's from then on: its
+    // user applying it is refused too.
+    let by_person = support::propose(
+        &ready(&with_signoff()),
+        "pr_extended",
+        &format!("{{journey: {LAUNCH}}}"),
+        &support::draft(&format!(
+            "title: Sign off\ndestination_revision: {}\nmutations:\n{}",
+            records
+                .revision(&cairn_schema::Domain::Journey(LAUNCH.parse().unwrap()))
+                .get(),
+            tick("load", true)
+        )),
+    );
+    assert_eq!(
+        by_person.proposals[&"pr_extended".parse().unwrap()].proposing_agent,
+        None
+    );
+    let made = &by_person.proposals[&"pr_extended".parse().unwrap()];
+    let extend = support::patch_to(
+        &by_person,
+        &format!("{{proposal: {{id: pr_extended, destination: {{journey: {LAUNCH}}}}}}}"),
+        &format!(
+            "- op: extend_proposal\n  destination_revision: {}\n  mutations:\n  - op: set_ticked\n    node: {HARDENING}\n    item: signoff\n    ticked: true\n",
+            made.draft.destination_revision.get()
+        ),
+    );
+    let extended = support::apply(&by_person, &extend, &agent_inputs()).unwrap();
+    assert_eq!(
+        support::codes(support::apply_proposal(extended.records(), "pr_extended")),
+        [ViolationCode::KeptForAPerson]
+    );
+
+    // The same draft by a person applies.
+    let by_person = support::propose(
+        &ready(&with_signoff()),
+        "pr_person",
+        &format!("{{journey: {LAUNCH}}}"),
+        &proposal.draft,
+    );
+    let applied = support::apply_proposal(&by_person, "pr_person").unwrap();
+    assert_eq!(ticked(applied.records()), items(&["signoff"]));
+}
+
+/// G5: marking an item for a person removes its tick in the same write, so a node it guarded
+/// is stale; editing it back, or re-sending the same mark, keeps the tick.
+#[test]
+fn marking_an_item_for_a_person_removes_its_tick() {
+    let list = |rollback: &str| {
+        format!(
+            "- op: set_node_field\n  node: n_hardening\n  value: {{checklist: [{{id: rollback, title: Rollback plan{rollback}}}, {{id: load, title: Load test}}, {{id: docs, title: Runbook updated}}]}}\n"
+        )
+    };
+    let done = accepted(
+        &ready(ITEMS),
+        &format!("{}{DONE}", ticks(&["rollback", "load", "docs"])),
+    );
+    assert!(stale(&done).is_empty());
+
+    let patch = support::patch_to(
+        &done,
+        &format!("{{journey: {LAUNCH}}}"),
+        &list(", by_person: true"),
+    );
+    let marked = support::apply(&done, &patch, &support::fixed_inputs()).unwrap();
+    assert_eq!(marked.events().len(), 1);
+    assert_eq!(removed_ticks(&marked), items(&["rollback"]));
+    assert_eq!(ticked(marked.records()), items(&["load", "docs"]));
+    assert_eq!(
+        stale(marked.records()),
+        BTreeSet::from([StaleReason::from(failure("rollback"))])
+    );
+
+    // A person ticks it again; re-sending the mark, then dropping it, keeps that tick.
+    let signed = accepted(marked.records(), &tick("rollback", true));
+    assert!(stale(&signed).is_empty());
+    let again = accepted(&signed, &list(", by_person: true"));
+    assert_eq!(ticked(&again), items(&["rollback", "load", "docs"]));
+    let unmarked = accepted(&again, &list(""));
+    assert_eq!(ticked(&unmarked), items(&["rollback", "load", "docs"]));
 }

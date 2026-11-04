@@ -20,8 +20,9 @@ import type { AddressName } from "../src/address.ts";
 import { JOURNEY_OFFERS, ROUTE_OFFERS } from "../src/journeys/view.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { reviewOpen } from "./proposals.ts";
+import { openEditing, openForm, saveForm } from "./authoring.ts";
 import { section } from "./detail.ts";
-import { holdToday, nodeCard, nodePanel, open, openAt, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
+import { holdToday, nodeCard, nodePanel, open, openAt, openFromCanvas, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
 
 /** What the walk reaches states of: the journey and the route it opens, a node and an edge both have, an identity, and two open proposals. */
 export interface Subject {
@@ -170,6 +171,40 @@ async function pinTime(page: Page, on: Subject): Promise<void> {
   await editor.getByLabel("Pin date, time of day").fill(TYPED_PIN.time);
 }
 
+/** The items the subject's checklist is given, each kept for a person: the second is ticked in the inspector's picture. */
+const KEPT_ITEMS = ["Signed off", "Reviewed"] as const;
+
+/** The subject node given a checklist of two items only a person ticks (once: a later state finds them there), the second ticked, with the node's form open on them when `editing`, else its inspector in the list. */
+async function keptForPerson(page: Page, on: Subject, how: { editing: boolean }): Promise<void> {
+  await inDraftingWindow(page, async () => {
+    await openEditing(page, on.journey);
+    await openFromCanvas(page, on.node);
+    const completion = await openForm(page, "completion");
+    if ((await whenSettled(page, () => completion.getByTestId("checklist-item-edit").count())) === 0) {
+      const add = completion.getByLabel("New item", { exact: true });
+      for (const title of KEPT_ITEMS) {
+        await add.fill(title);
+        await add.press("Enter");
+        await completion.getByLabel(`Only a person ticks ${title}`).check();
+      }
+      await saveForm(page);
+    }
+    if (how.editing) {
+      return;
+    }
+    const panel = await inspectorOf(page, on.journey, on.node);
+    const reviewed = panel.getByTestId("checklist").locator('[data-testid="checklist-item"]', { hasText: "Reviewed" });
+    if ((await whenSettled(page, () => reviewed.getAttribute("data-ticked"))) === null) {
+      await reviewed.click();
+    }
+  });
+  if (!how.editing) {
+    // A phone's sheet opens at its peek, which shows no pane.
+    await openSheet(page);
+    await nodePanel(page, on.node).getByTestId("checklist").scrollIntoViewIfNeeded();
+  }
+}
+
 /** The popover states of a journey's list: each opens one control and shows what it holds. */
 const POPOVERS: State[] = (
   [
@@ -231,6 +266,8 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   journeyNode: [
     { name: "list", reach: (page, on) => journeyAt(page, on.journey, "list", on.node), ready: (page) => inspector(page).getByTestId("detail-header") },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", on.node); await fitGraph(page); }, ready: (page, on) => nodePanel(page, on.node) },
+    { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on, { editing: false }), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
+    { name: "kept-item-editor", reach: (page, on) => keptForPerson(page, on, { editing: true }), ready: (page) => page.getByLabel(`Only a person ticks ${KEPT_ITEMS[0]}`), only: "desktop" },
     { name: "pin-time-form", reach: (page, on) => enterPin(page, on), ready: (page) => page.getByTestId("pin-form"), only: "desktop" },
     { name: "pinned-time", reach: async (page, on) => { await settledInspector(page, on.journey, TIMED.pin); await section(nodePanel(page, TIMED.pin), "dates"); }, ready: (page) => nodePanel(page, TIMED.pin).getByTestId("dates") },
     { name: "answered-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.answer), ready: (page) => nodePanel(page, TIMED.answer) },

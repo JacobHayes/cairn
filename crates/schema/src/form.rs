@@ -39,6 +39,9 @@ pub struct ChecklistValue {
     pub id: String,
     /// What the item says.
     pub title: String,
+    /// Whether only a person ticks it.
+    #[serde(default)]
+    pub by_person: bool,
 }
 
 /// The values of a node form as typed, for the fields the node has: a field the node does
@@ -378,7 +381,11 @@ fn checklist_problem(values: &[ChecklistValue]) -> Option<String> {
             Ok(title) => title,
             Err(error) => return Some(error.words(&format!("Item {number}'s title"))),
         };
-        items.push(ChecklistItem { id, title });
+        items.push(ChecklistItem {
+            id,
+            title,
+            by_person: value.by_person,
+        });
     }
     BoundedVec::<ChecklistItem, ChecklistItemCountPerNode>::new(items)
         .and_then(Checklist::try_from)

@@ -35,6 +35,11 @@ describe("mutationWords", () => {
     }
   });
 
+  it("says which checklist items only a person ticks, so a change of the mark is visible", () => {
+    const words = mutationWords({ op: "set_node_field", node: "n_test", value: { checklist: [{ id: "load", title: "Load test", by_person: true }, { id: "docs", title: "Runbook" }] } }, names);
+    expect(words).toContain('"Load test" (only a person ticks it), "Runbook"');
+  });
+
   it("names the journey's start as a rule's source, never as a removed item", () => {
     const words = mutationWords({ op: "set_node_field", node: "n_test", value: { due_by: { after: "journey.created_at", offset: 3 } } }, names);
     expect(words).toContain("journey's start");

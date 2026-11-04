@@ -339,6 +339,38 @@ dl.kv dd {
   cursor: default;
 }
 
+/* The row's label fills the row so a click anywhere on it ticks; the person mark stands after it, a borderless button in muted ink and a touch target on a touch screen. */
+.checklist-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.checklist-line > .checklist-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+button.person-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: var(--space-5);
+  min-height: var(--space-5);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+@media (pointer: coarse) {
+  button.person-mark {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+}
+
 .checklist-item[data-ticked] .checklist-title {
   color: var(--color-muted);
 }

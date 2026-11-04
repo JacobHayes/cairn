@@ -10,7 +10,7 @@ import { useDraft } from "../data/drafts.ts";
 import type { Deployment, Deriver, Host, RouteVersion } from "../data/host.ts";
 import { beforeWork, previewPolicy, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import type { ProposalReview } from "../data/proposals.ts";
-import { useKeyedRead, useSession, useToday, useCaller } from "../data/react.ts";
+import { useKeyedRead, useSession, useToday } from "../data/react.ts";
 import { isPatchAnswer } from "../data/writes.ts";
 import type { Ready } from "../detail/model.ts";
 import { addedRoles, insertionMembers } from "../insert/model.ts";
@@ -139,14 +139,13 @@ export interface JourneyAfter {
   free: () => void;
 }
 
-/** What the local preview is made from: the journey as derived, the proposal and its edits, and who previews. */
+/** What the local preview is made from: the journey as derived, the proposal and its edits, and when it is previewed. */
 interface AfterArgs {
   host: Host;
   deriver: Deriver;
   before: Ready;
   proposal: Proposal;
   draft: ProposalDraft;
-  user: string;
 }
 
 let previews = 0;
@@ -167,7 +166,7 @@ export const slotOf = (journey: string, proposal: string): string => {
  */
 const JOURNEY_AFTER: ReadSource<AfterArgs, JourneyAfter> = {
   policy: previewPolicy(PREVIEW_SETTLE_MS),
-  read: async ({ host, deriver, before, proposal, draft, user }, at) => {
+  read: async ({ host, deriver, before, proposal, draft }, at) => {
     const lineages = versionsRead(draft);
     const versions: RouteVersion[] = await Promise.all(lineages.map((lineage) => host.routeVersion(lineage.route, lineage.version)));
     // B13: the engine reads an inserted route's header for its retirement.
@@ -176,7 +175,7 @@ const JOURNEY_AFTER: ReadSource<AfterArgs, JourneyAfter> = {
     beforeWork(at);
     const journey = before.journey.header.id;
     const slot = slotOf(journey, proposal.id);
-    const answer = await deriver.preview(before.key, { proposal: { ...proposal, draft }, versions, routes, at: new Date().toISOString(), actor: { user } }, slot);
+    const answer = await deriver.preview(before.key, { proposal: { ...proposal, draft }, versions, routes, at: new Date().toISOString() }, slot);
     const handle = answer.loaded?.handle;
     let freed = false;
     const free = () => {
@@ -209,16 +208,14 @@ const JOURNEY_AFTER: ReadSource<AfterArgs, JourneyAfter> = {
 /** The read of a journey proposal's preview: what it holds, its failure, and whether it is of the edits now on screen. */
 export function useJourneyAfter(before: Ready | undefined, proposal: Proposal, draft: ProposalDraft) {
   const { deriver, host } = useSession();
-  const { caller } = useCaller();
-  const user = caller?.user ?? "u_local";
   // Only an open proposal is previewed here: one applied or discarded has nothing left to apply.
   const key =
     before === undefined || proposal.status !== "open"
       ? undefined
       : {
           of: [before.journey.header.id, proposal.id],
-          freshness: [JSON.stringify(before.key), proposal.revision, JSON.stringify(draft), user],
-          args: { host, deriver, before, proposal, draft, user },
+          freshness: [JSON.stringify(before.key), proposal.revision, JSON.stringify(draft)],
+          args: { host, deriver, before, proposal, draft },
         };
   const { view } = useKeyedRead(JOURNEY_AFTER, key);
   const value = valueOf(view);

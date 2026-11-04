@@ -105,9 +105,9 @@ export function titleOf(view: Ready, key: string): string {
 }
 
 /** G5: a node's checklist items in order, each with whether it is ticked; empty for a node with none. */
-export function checklistOf(view: Ready, key: string): { id: string; title: string; ticked: boolean }[] {
+export function checklistOf(view: Ready, key: string): { id: string; title: string; ticked: boolean; byPerson: boolean }[] {
   const ticked = new Set(view.journey.graph.state?.ticks?.[key] ?? []);
-  return (nodeOf(view, key)?.checklist ?? []).map((item) => ({ id: item.id, title: item.title, ticked: ticked.has(item.id) }));
+  return (nodeOf(view, key)?.checklist ?? []).map((item) => ({ id: item.id, title: item.title, ticked: ticked.has(item.id), byPerson: item.by_person === true }));
 }
 
 /** G5: an item's title on node `key`, or words for one no longer on its checklist. */

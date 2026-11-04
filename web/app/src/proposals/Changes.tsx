@@ -202,7 +202,7 @@ function FieldValueOf({ editor, mutation, onChange, context, node }: { editor: s
     }
   });
   // The items that carry a tick now, from the journey as it is, since the proposal's own graph may already have dropped them: a new item never takes their ids.
-  const ticked = context.ready === undefined ? [] : checklistOf(context.ready, node.key).filter((item) => item.ticked).map(({ id, title }) => ({ id, title }));
+  const ticked = context.ready === undefined ? [] : checklistOf(context.ready, node.key).filter((item) => item.ticked).map(({ id, title, byPerson }) => ({ id, title, ...(byPerson ? { by_person: true } : {}) }));
   const props = { kind: node.kind, nodeKey: node.key, draft, change, notes: () => ({ problem }), tree: context.tree, roles: context.roles, ticked, newItem: newItemOf(kept, change) };
   const targets = includes(MILESTONE_FIELDS, field) ? nodesFor(context.tree, field).map((each) => ({ value: each.key, label: each.title })) : [];
   return (

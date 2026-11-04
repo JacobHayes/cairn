@@ -88,7 +88,7 @@ export function fieldValueWords(field: string, value: unknown, names: Names): st
     case "choices":
       return Array.isArray(value) ? value.map((choice: Parameters<typeof choiceLabel>[0]) => quoted(choiceLabel(choice))).join(", ") : JSON.stringify(value);
     case "checklist":
-      return Array.isArray(value) ? (value.length === 0 ? "no items" : value.map((item: { title: string }) => quoted(item.title)).join(", ")) : JSON.stringify(value);
+      return Array.isArray(value) ? (value.length === 0 ? "no items" : value.map((item: { title: string; by_person?: boolean }) => `${quoted(item.title)}${item.by_person === true ? " (only a person ticks it)" : ""}`).join(", ")) : JSON.stringify(value);
     default:
       return typeof value === "boolean" ? (value ? "yes" : "no") : typeof value === "string" ? quoted(value) : typeof value === "number" ? String(value) : JSON.stringify(value);
   }

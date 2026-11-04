@@ -723,6 +723,10 @@
         "additionalProperties": false,
         "description": "One item of a checklist.",
         "properties": {
+          "by_person": {
+            "description": "Only a person ticks it: an agent's tick, or an agent completing anyway past it, is\nrefused.",
+            "type": "boolean"
+          },
           "id": {
             "$ref": "#/components/schemas/Slug",
             "description": "The id a tick names; unique within the checklist."
@@ -10706,7 +10710,7 @@
                 "type": "null"
               }
             ],
-            "description": "The agent that drafted it, if any."
+            "description": "The agent that drafted it or last wrote to it, if any."
           },
           "revision": {
             "$ref": "#/components/schemas/Revision",
@@ -14746,6 +14750,7 @@
           "illegal_transition",
           "reason_required",
           "guard_failed",
+          "kept_for_a_person",
           "not_relevant",
           "snooze_on_self",
           "snooze_cycle",

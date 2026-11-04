@@ -202,7 +202,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **G2** An artifact link satisfies only its own node's artifact guard.
 - **G3** Message drafts render with journey context and can be copied.
 - **G4** A required note is a note on the node itself.
-- **G5** A checklist is ordered tickable items on a deliverable or action. Ticks are journey state and survive reopening. A required checklist fails once per unticked item.
+- **G5** A checklist is ordered tickable items on a deliverable or action. Ticks are journey state and survive reopening. A required checklist fails once per unticked item. An item may be kept for a person: an agent's tick of it, sent directly or in a proposal it drafted, is refused, and so is an agent's `complete_anyway` past it while it is unticked.
 
 ### H. Multiplayer and identity
 
@@ -221,7 +221,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **I4** Agent instructions ship with the server, so any connected agent gets them.
 - **I5** The in-app assistant uses the same tools and instructions as an external agent. It writes what the user asks for directly, and proposes a change that is structural, large, or ambiguous. It never applies a proposal or imports a file. It is optional.
 - **I6** A proposal is where a patch lands: any write naming a proposal adds to it instead of applying, creating it if new. Anyone can review, edit, apply, or discard one. Apply checks the destination's base, validates, and commits atomically; a stale proposal is refreshed and reviewed again.
-- **I7** An agent has its user's capabilities; applying a proposal needs the same confirmation from anyone.
+- **I7** An agent has its user's capabilities, except ticking an item kept for a person (G5); applying a proposal needs the same confirmation from anyone.
 
 ### J. Audit log
 
@@ -255,7 +255,7 @@ Enforced on every patch; a violating patch is rejected with every violation and 
 
 ## Later
 
-Deferred: sign-off; recurring items; per-member fan-out; soft edges; a CLI; custom state machines; reminders; presence and co-editing; journey export and restore; access control; default answers (they hide that a decision is open); cross-journey priority; per-user assistant credentials; several instances on one database; patch revert; upgrading a journey or an inserted root to a newer route version.
+Deferred: recurring items; per-member fan-out; soft edges; a CLI; custom state machines; reminders; presence and co-editing; journey export and restore; access control (approvals by named people or roles fall under it); default answers (they hide that a decision is open); cross-journey priority; per-user assistant credentials; several instances on one database; patch revert; upgrading a journey or an inserted root to a newer route version.
 
 ## Success criteria
 

@@ -41,6 +41,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
         (Mutation::EditProposal { proposal }, Some(found)) => Proposal {
             revision,
             draft: proposal.clone(),
+            proposing_agent: inputs.actor.agent.clone(),
             ..found
         },
         (
@@ -58,6 +59,7 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
             Proposal {
                 revision,
                 draft,
+                proposing_agent: with_agent(&found, inputs),
                 ..found
             }
         }
@@ -77,6 +79,21 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
     );
     assert_eq!(next.id, *id);
     vec![Write::Put(Record::Proposal(next))]
+}
+
+// PRD: I7.
+/// The agent applying `found` acts as once `inputs`' actor has written to it: the agent that
+/// wrote, else the agent that drafted it, so an agent's mutations in a person's proposal are
+/// held to what an agent may do.
+fn with_agent(
+    found: &Proposal,
+    inputs: &crate::pipeline::ApplyInputs,
+) -> Option<cairn_schema::AgentId> {
+    inputs
+        .actor
+        .agent
+        .clone()
+        .or_else(|| found.proposing_agent.clone())
 }
 
 /// Why `found`, the proposal an edit, extension, or discard is for, cannot take it: it is
@@ -329,11 +346,13 @@ fn run_mutations(
         }
         return false;
     }
+    session.proposing_agent.clone_from(&found.proposing_agent);
     for (position, inner) in mutations.iter().enumerate() {
         session.inner = Some(u32::try_from(position).unwrap_or(u32::MAX));
         super::apply(session, inner, delta);
     }
     session.inner = None;
+    session.proposing_agent = None;
     // A proposal for a new destination must create it; one for an existing destination may
     // delete it (A19).
     let created = existed || exists(session, &session.domain());

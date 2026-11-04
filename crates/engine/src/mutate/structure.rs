@@ -153,7 +153,8 @@ fn set_field(
         value: value.clone(),
     };
     let mut writes = vec![session.put(record)];
-    // G5: an item the new list drops loses its tick in the same write.
+    // G5: an item the new list drops, or newly keeps for a person, loses its tick in the
+    // same write.
     if let NodeFieldValue::Checklist(checklist) = value {
         writes.extend(dropped_ticks(session, key, Some(checklist)));
     }
@@ -172,7 +173,10 @@ fn dropped_ticks(
         return Vec::new();
     };
     let state = &journey.graph.state;
-    let mut writes: Vec<Write> = crate::edit::ticks_dropped(state, node, checklist)
+    let old = session
+        .node(node)
+        .and_then(|found| found.payload.checklist());
+    let mut writes: Vec<Write> = crate::edit::ticks_dropped(state, node, old, checklist)
         .into_iter()
         .map(|key| session.remove(key))
         .collect();

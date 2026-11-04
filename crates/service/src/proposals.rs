@@ -312,7 +312,8 @@ impl Service {
         let inputs = ApplyInputs {
             today,
             at: call.now,
-            actor: call.actor.clone(),
+            // As the apply would: its author and agent, not the reviewer (I7).
+            actor: proposal.actor(),
             note: None,
         };
         let derive_inputs =

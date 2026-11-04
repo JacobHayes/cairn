@@ -19,7 +19,7 @@ use crate::number::Revision;
 use crate::state::GuardFailure;
 use crate::touched::TouchedSet;
 
-// PRD: Invariants; D1, D4, A11, A18, A19, B6, E3, E6, H3.
+// PRD: Invariants; D1, D4, G5, A11, A18, A19, B6, E3, E6, H3.
 /// What a violation breaks.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -64,6 +64,7 @@ pub enum ViolationCode {
     IllegalTransition,
     ReasonRequired,
     GuardFailed,
+    KeptForAPerson,
     NotRelevant,
     SnoozeOnSelf,
     SnoozeCycle,

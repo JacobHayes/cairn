@@ -104,7 +104,7 @@ function derivedNodes(): Ready["derived"]["nodes"] {
  */
 export function checklistView(ticked: string[] = ["b"]): Ready {
   return builtJourney("j_checklist", "Checklist journey", [
-    { op: "add_node", node: { key: "n_findings", id: "findings", kind: "deliverable", title: "Findings", requires_checklist: true, checklist: [{ id: "a", title: "Rollback plan written" }, { id: "b", title: "Support team briefed" }, { id: "c", title: "Security sign-off" }] } },
+    { op: "add_node", node: { key: "n_findings", id: "findings", kind: "deliverable", title: "Findings", requires_checklist: true, checklist: [{ id: "a", title: "Rollback plan written" }, { id: "b", title: "Support team briefed" }, { id: "c", title: "Security sign-off", by_person: true }] } },
     { op: "add_node", node: { key: "n_report", id: "report", kind: "action", title: "Report" } },
     ...ticked.map((item) => ({ op: "set_ticked", node: "n_findings", item, ticked: true })),
   ] as Mutation[]);

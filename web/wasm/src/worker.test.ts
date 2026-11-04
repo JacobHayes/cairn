@@ -128,7 +128,7 @@ it("a proposal's journey after is held under its slot beside the journey, and re
   const worker = await started.worker();
   const source = await worker.load(sample());
   const slot = `${JOURNEY}/proposals/pr_slot`;
-  const request = { proposal: adding("n_added_by_slot", source.key.revision), at: NOW, actor: { user: "u_local" } };
+  const request = { proposal: adding("n_added_by_slot", source.key.revision), at: NOW };
   const answered = await worker.preview(source.key, request, slot);
   expect(answered.after?.destination).toBe("journey");
   expect(answered.loaded?.key.journey).toBe(slot);
@@ -152,7 +152,7 @@ it("a preview of a journey that has moved on is refused as superseded", async ()
   const first = sample();
   const earlier = await worker.load(first);
   await worker.load(await after(started, first, "a_moves_on"));
-  const request = { proposal: adding("n_late", earlier.key.revision), at: NOW, actor: { user: "u_local" } };
+  const request = { proposal: adding("n_late", earlier.key.revision), at: NOW };
   expect(await reasonOf(started, () => worker.preview(earlier.key, request, `${JOURNEY}/proposals/pr_slot`))).toMatchObject({ error: "superseded", posted: { revision: earlier.key.revision } });
   worker.terminate();
 });
@@ -204,7 +204,7 @@ it("a route's slot refuses what only a journey's document answers, and a journey
   expect(await reasonOf(started, () => worker.derivedText("route:a#1"))).toMatchObject({ error: "missing" });
   expect(await reasonOf(started, () => worker.renderDraft("route:a#1", { key: "n_kickoff", resource: "a_x" }))).toMatchObject({ error: "missing" });
   expect(await reasonOf(started, () => worker.applyText("route:a#1", { patch, at: NOW, actor: { user: "u_local" } }))).toMatchObject({ error: "missing" });
-  expect(await reasonOf(started, () => worker.preview(loaded.key, { proposal: adding("n_x", 1), at: NOW, actor: { user: "u_local" } }, "slot"))).toMatchObject({ error: "missing" });
+  expect(await reasonOf(started, () => worker.preview(loaded.key, { proposal: adding("n_x", 1), at: NOW }, "slot"))).toMatchObject({ error: "missing" });
   expect(await reasonOf(started, () => worker.routeSchedule(JOURNEY))).toMatchObject({ error: "missing" });
   expect((await worker.derivedText(journey.key.journey)).length).toBeGreaterThan(0);
   worker.terminate();

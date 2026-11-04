@@ -59,6 +59,10 @@
       "additionalProperties": false,
       "description": "One item of a checklist.",
       "properties": {
+        "by_person": {
+          "description": "Only a person ticks it: an agent's tick, or an agent completing anyway past it, is\nrefused.",
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/Slug",
           "description": "The id a tick names; unique within the checklist."

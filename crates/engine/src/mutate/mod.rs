@@ -17,9 +17,9 @@ mod structure;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
-    DeletedId, Domain, GraphId, GraphKey, GraphRecord, IdentityKey, Journey, JourneyId, KeyRefs,
-    Lineage, Mutation, Node, NodeKey, Patch, PatchTarget, Record, RecordKey, RevisionConflict,
-    Subject, Violation, ViolationCode, Write,
+    AgentId, DeletedId, Domain, GraphId, GraphKey, GraphRecord, IdentityKey, Journey, JourneyId,
+    KeyRefs, Lineage, Mutation, Node, NodeKey, Patch, PatchTarget, Record, RecordKey,
+    RevisionConflict, Subject, Violation, ViolationCode, Write,
 };
 
 use crate::edit::RemovalIndex;
@@ -48,6 +48,8 @@ pub(crate) struct Session<'a> {
     pub ordinal: u32,
     /// Within an applied proposal, the position of the proposal's own mutation.
     pub inner: Option<u32>,
+    /// Within an applied proposal, the agent that drafted it: the agent its mutations act as.
+    pub proposing_agent: Option<AgentId>,
     /// Nodes a guarded transition moved (D4), with the mutation that moved them.
     pub guarded: BTreeMap<NodeKey, u32>,
     /// Nodes started in this patch, with the mutation that started them.
@@ -56,6 +58,9 @@ pub(crate) struct Session<'a> {
     pub completed: BTreeMap<NodeKey, u32>,
     /// Nodes given a guard bypass in this patch, with the event holding it.
     pub bypassed: BTreeMap<NodeKey, u32>,
+    /// Nodes whose bypass an agent gave in this patch (G5): the guards stage refuses it past
+    /// an unticked item kept for a person.
+    pub agent_bypassed: BTreeSet<NodeKey>,
     /// Nodes snoozed in this patch, with the mutation that snoozed them (B6).
     pub snoozed: BTreeMap<NodeKey, u32>,
     /// Nodes an unsnooze named that hold no snooze of their own but sit under a container
@@ -217,10 +222,12 @@ impl<'a> Session<'a> {
             conflicts: Vec::new(),
             ordinal: 0,
             inner: None,
+            proposing_agent: None,
             guarded: BTreeMap::new(),
             started: BTreeMap::new(),
             completed: BTreeMap::new(),
             bypassed: BTreeMap::new(),
+            agent_bypassed: BTreeSet::new(),
             snoozed: BTreeMap::new(),
             unsnoozed_through: BTreeMap::new(),
             created_identities: BTreeSet::new(),
@@ -234,6 +241,17 @@ impl<'a> Session<'a> {
 }
 
 impl Session<'_> {
+    /// The agent the mutation being applied acts as, if any: the event's actor (J1). Within
+    /// an applied proposal that is the agent that drafted it, not the person confirming
+    /// (G5, I6, I7).
+    pub(crate) fn acting_agent(&self) -> Option<&AgentId> {
+        if self.inner.is_some() {
+            self.proposing_agent.as_ref()
+        } else {
+            self.inputs.actor.agent.as_ref()
+        }
+    }
+
     /// Folds a write the candidate has just taken into the removal index (A18), or drops
     /// the index when the write replaced its graph wholesale.
     fn index_write(&mut self, write: &Write) {

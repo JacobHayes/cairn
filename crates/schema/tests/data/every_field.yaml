@@ -70,6 +70,7 @@ nodes:
     title: Outline written
   - id: review
     title: Reviewed
+    by_person: true
   requires_checklist: true
   requires:
   - kickoff

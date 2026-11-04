@@ -2,7 +2,8 @@
 //! every violation (A15), answered stale with what moved or from its receipt when
 //! resubmitted (H5), and recorded as the agent and the user it acts for (I7).
 //! `update_journey_state` takes what happened in one journey and refuses anything else by its
-//! path; `apply_patch` takes any patch, state and structure in one.
+//! path; `apply_patch` takes any patch, state and structure in one. An agent's tick of a checklist
+//! item kept for a person is refused (G5).
 #![cfg(test)]
 
 use crate::mcp::support;
@@ -214,6 +215,88 @@ async fn completing_work_with_a_checklist_needs_its_ticks_in_the_same_patch() {
         node["detail"]["derived"]["checklist_count"],
         json!({ "ticked": 2, "total": 2 })
     );
+}
+
+/// G5, I7: an agent's tick of an item kept for a person is refused through the tool with a
+/// message that names the item by its title and no key or document; the node reads back with
+/// the mark on the item; its user's tick applies; an agent's proposal holding the tick is
+/// listed as refused in the review.
+#[tokio::test]
+async fn an_agents_tick_of_an_item_kept_for_a_person_is_refused() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let helper = agent("ag_helper", "u_ann");
+    world.vendor_after(4).await;
+    let given = json!([{ "op": "set_node_field", "node": "n_access", "value": { "checklist": [
+        { "id": "granted", "title": "Access granted" },
+        { "id": "signoff", "title": "Signed off", "by_person": true } ] } }]);
+    world
+        .ok(&ann, "apply_patch", patch("p_items", 4, given))
+        .await;
+    let node = world
+        .ok(
+            &ann,
+            "get_node",
+            json!({ "journey": "j_vendor_eval", "node": "n_access" }),
+        )
+        .await;
+    assert_eq!(
+        node["detail"]["node"]["checklist"],
+        json!([
+            { "id": "granted", "title": "Access granted" },
+            { "id": "signoff", "title": "Signed off", "by_person": true }
+        ])
+    );
+
+    let tick =
+        json!([{ "op": "set_ticked", "node": "n_access", "item": "signoff", "ticked": true }]);
+    let refused = world
+        .call(
+            &helper,
+            "update_journey_state",
+            state("p_agent_tick", 5, tick.clone()),
+        )
+        .await
+        .expect_err("an agent's tick is refused");
+    let ToolError::Rejected {
+        rejection: Rejection::Invalid { violations },
+    } = &refused
+    else {
+        panic!("{refused:?}");
+    };
+    let violations = violations.as_slice();
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0].code, ViolationCode::KeptForAPerson);
+    let said = violations[0].message.clone();
+    assert!(
+        said.contains("Only a person can tick \"Signed off\"; ask them to tick it in Cairn."),
+        "{said}"
+    );
+    assert!(!said.contains("signoff"), "no key in the message: {said}");
+    assert_eq!(crate::served_text::citations(&said), Vec::<&str>::new());
+
+    // The agent drafts the same tick into a proposal; its user's review lists the refusal.
+    let mut drafted = patch("p_agent_draft", 5, tick.clone());
+    drafted["proposal"] = json!("pr_signoff");
+    drafted["note"] = json!("Sign off");
+    world.ok(&helper, "apply_patch", drafted).await;
+    let review = json!({ "proposal": "pr_signoff", "review": true });
+    let review = world.ok(&ann, "get_proposal", review).await;
+    assert_eq!(
+        review["review"]["violations"][0]["code"],
+        "kept_for_a_person"
+    );
+    let apply = json!({ "proposal": "pr_signoff", "reviewed_revision": 1, "patch_id": "p_apply" });
+    let refused = world.call(&ann, "apply_proposal", apply).await;
+    assert!(
+        matches!(refused, Err(ToolError::Rejected { .. })),
+        "{refused:?}"
+    );
+
+    let applied = world
+        .ok(&ann, "update_journey_state", state("p_user_tick", 5, tick))
+        .await;
+    assert_eq!(applied["revision"], 6);
 }
 
 /// D4, D7: completing work whose relevance waits on an unanswered decision applies through

@@ -334,10 +334,7 @@ fn event(session: &Session<'_>, mutation: &Mutation, delta: Vec<Write>) -> Event
     if let Mutation::ApplyProposal { proposal, .. } = mutation
         && let Some(found) = session.candidate.proposals.get(proposal)
     {
-        actor = Actor {
-            user: found.created_by.clone(),
-            agent: found.proposing_agent.clone(),
-        };
+        actor = found.actor();
         confirming_user = Some(inputs.actor.user.clone());
     }
     Event {

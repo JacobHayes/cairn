@@ -73,8 +73,6 @@ pub struct PreviewRequest {
     pub routes: Vec<Route>,
     /// When the preview is asked for.
     pub at: Timestamp,
-    /// Who asks (H2).
-    pub actor: Actor,
 }
 
 /// A proposal previewed locally: the preview, and the journey as it would be, derivable in
@@ -292,7 +290,8 @@ pub fn preview_locally(
     let inputs = ApplyInputs {
         today: document.inputs.today,
         at: request.at,
-        actor: request.actor.clone(),
+        // As the apply would: its author and agent, not the reviewer (I7).
+        actor: proposal.actor(),
         note: None,
     };
     let mut derive_inputs = document.inputs.clone();

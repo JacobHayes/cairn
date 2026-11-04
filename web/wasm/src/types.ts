@@ -262,7 +262,6 @@ export interface PreviewRequest {
   /** The routes an insertion in it reads. */
   routes?: Schema<"Route">[];
   at: string;
-  actor: Schema<"Actor">;
 }
 
 /** `crates/wasm` `PreviewAnswer`: the preview, and the destination as it would be (C14). */

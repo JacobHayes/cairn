@@ -55,10 +55,14 @@ pub(crate) fn arb_choices() -> impl Strategy<Value = Choices> {
 
 /// A checklist of up to three items, ids distinct.
 pub(crate) fn arb_checklist() -> impl Strategy<Value = Checklist> {
-    prop::collection::btree_map(arb_slug(), arb_title(), 0..4).prop_map(|items| {
+    prop::collection::btree_map(arb_slug(), (arb_title(), any::<bool>()), 0..4).prop_map(|items| {
         let list = items
             .into_iter()
-            .map(|(id, title)| ChecklistItem { id, title })
+            .map(|(id, (title, by_person))| ChecklistItem {
+                id,
+                title,
+                by_person,
+            })
             .collect();
         match Checklist::try_from(bounded_vec::<
             ChecklistItem,
