@@ -204,7 +204,7 @@ The composition root in `crates/cairn` assembles the store, auth providers, the 
 
 ## MCP endpoint
 
-rmcp, stateless Streamable HTTP at `/api/mcp`, behind the same auth and limits as the API. The tool set is curated for an agent's loop, not mirrored from HTTP, and runs in process for the server and the assistant alike. Writes go through two general tools (one journey's state, or any patch) plus identity and import tools. Every tool's arguments are a plain object schema the model providers accept, which a test holds each tool to. Outputs are bounded and paged.
+rmcp, stateless Streamable HTTP at `/api/mcp`, behind the same auth and limits as the API. The tool set is curated for an agent's loop, not mirrored from HTTP, and runs in process for the server and the assistant alike. Writes go through two general tools (one journey's state, or any patch) plus identity and import tools. Every tool's arguments are a plain object schema the model providers accept, which a test holds each tool to. Outputs are bounded and paged. An answer about a journey, route, node or proposal carries its web address, built from the public URL.
 
 The guide ships in `instructions/` as the server's instructions. It holds only what spans tools; each tool's description carries the rules for that tool.
 
@@ -237,12 +237,12 @@ React (Vite) with the wasm engine. DESIGN owns how screens look; the PRD owns wh
 - **Version skew**: the server stamps a digest of its web build on the page and every response; a tab whose stamp differs stops writing until reload.
 - **Canvas**: React Flow with ELK layered layout in a worker, hinted by the view's previous positions. Collapse, Filter, and search are part of the level request, never tab-side filters. Positions are never stored.
 - **Screens** read engine projections and add no engine concept. A route's graph is derived as a journey on day 0.
-- **Addresses**: the path names the thing and mirrors the API; the query says how to look at it, written only off defaults. Every pattern is defined once in `web/app/src/address.ts`; no redirects or aliases.
+- **Addresses**: the path names the thing and mirrors the API; the query says how to look at it, written only off defaults. Every pattern is defined once: the pages agents link to in `crates/schema/src/address.rs`, generated for the app, and the rest in `web/app/src/address.ts`; no redirects or aliases.
 - **One host**: the app always talks to the server's API; development and browser tests run against `cairn demo`.
 
 ## Generated artifacts
 
-Generated from Rust types: the OpenAPI document, the TypeScript client types, the rule tables, the wasm bindings, and the file-format JSON Schema. They live only in the generated paths: `openapi/`, `schema/`, `web/client/generated/`, and `web/wasm/generated/`, carry a generated header, and are never edited by hand. `mise run gen` regenerates them, and the ladder fails if that changes anything. A source change and its generated outputs land in one commit.
+Generated from Rust types: the OpenAPI document, the TypeScript client types, the rule tables, the linkable address patterns, the wasm bindings, and the file-format JSON Schema. They live only in the generated paths: `openapi/`, `schema/`, `web/client/generated/`, and `web/wasm/generated/`, carry a generated header, and are never edited by hand. `mise run gen` regenerates them, and the ladder fails if that changes anything. A source change and its generated outputs land in one commit.
 
 ## Build, run, deploy
 

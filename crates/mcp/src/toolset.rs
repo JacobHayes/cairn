@@ -5,7 +5,7 @@
 //! same thing with a different transport (I7).
 
 use cairn_auth::Clock;
-use cairn_schema::Actor;
+use cairn_schema::{Actor, PublicOrigin, WebAddress};
 use cairn_service::{Call, Service};
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -136,7 +136,11 @@ pub(crate) fn schema_with_mutation_sketch<T: JsonSchema>(
             "additionalProperties": false,
             "description": format!(
                 "One mutation: an object with `op` and that op's fields, as typed here (`?` \
-                 may be left out, `| null` takes null, `one of` takes exactly one):\n{sketch}"
+                 may be left out, `| null` takes null, `one of` takes exactly one). `markdown` \
+                 fields render {}. Use a list for steps or criteria and a link for each \
+                 document you name; keep a short description one plain paragraph; titles are \
+                 plain text.\n{sketch}",
+                cairn_schema::text::MARKDOWN_SUBSET
             ),
         }),
     );
@@ -222,14 +226,25 @@ pub(crate) fn prune_definitions(schema: &mut Map<String, Value>) {
 pub struct ToolSet {
     pub(crate) service: Service,
     clock: Clock,
+    origin: PublicOrigin,
 }
 
 impl ToolSet {
     /// The tools over `service`, each call made at `clock`'s now (the deployment clock the
-    /// API's calls read).
+    /// API's calls read), the links in its answers built from `origin`, the deployment's
+    /// public URL.
     #[must_use]
-    pub fn new(service: Service, clock: Clock) -> Self {
-        Self { service, clock }
+    pub fn new(service: Service, clock: Clock, origin: PublicOrigin) -> Self {
+        Self {
+            service,
+            clock,
+            origin,
+        }
+    }
+
+    /// The absolute address of `page` on this deployment.
+    pub(crate) fn url(&self, page: &WebAddress) -> String {
+        page.url(&self.origin)
     }
 
     /// A call made now as `actor`.
@@ -284,14 +299,29 @@ impl ToolSet {
     }
 }
 
-/// Parses a tool's arguments, naming the path of the first value that does not match.
-pub(crate) fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, ToolError> {
-    serde_path_to_error::deserialize(arguments).map_err(|error| ToolError::Arguments {
-        path: match error.path().to_string() {
+/// Parses a tool's arguments, naming the path of the first value that does not match. A
+/// mutation refused as a whole is looked into for the field inside it that is wrong.
+pub(crate) fn parse<T: DeserializeOwned>(arguments: &Value) -> Result<T, ToolError> {
+    let found = serde_path_to_error::deserialize(arguments);
+    found.map_err(|error| {
+        let path = match error.path().to_string() {
             root if root == "." => String::new(),
             path => path,
-        },
-        message: error.into_inner().to_string(),
+        };
+        let message = error.into_inner().to_string();
+        let fault = path
+            .strip_prefix("mutations[")
+            .and_then(|rest| rest.strip_suffix(']'))
+            .and_then(|index| index.parse::<usize>().ok())
+            .and_then(|index| arguments.get("mutations")?.get(index))
+            .and_then(cairn_schema::mutation_fault);
+        match fault {
+            Some((below, message)) if !below.is_empty() => ToolError::Arguments {
+                path: format!("{path}.{below}").replace(".[", "["),
+                message,
+            },
+            _ => ToolError::Arguments { path, message },
+        }
     })
 }
 

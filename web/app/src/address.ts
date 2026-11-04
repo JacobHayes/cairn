@@ -1,4 +1,5 @@
-// Every address pattern of the app, defined once (C16, C17, C14). The router registers its
+// Every address pattern of the app, defined once (C16, C17, C14): the pages agents link to in
+// crates/schema/src/address.rs, generated into `PATTERNS`, and the rest here. The router registers its
 // routes from `ADDRESSES` and tells each page which pattern it matched (`usePage`), every link
 // is built with `pathTo` or one of the helpers below, and the rail asks `sectionOf`. Nothing
 // else in the app writes or splits a path by hand. A proposal lives under its destination, so a proposal has
@@ -9,7 +10,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { generatePath, matchPath, useParams } from "react-router";
 
-import type { Schema } from "@cairn/client";
+import { PATTERNS, type Schema } from "@cairn/client";
 
 /** The rail entry a page belongs to. */
 export type Section = "home" | "journeys" | "routes" | "identities" | "me" | "agents" | "feedback";
@@ -19,27 +20,27 @@ export const ADDRESSES = [
   { name: "home", path: "/", section: "home" },
   { name: "journeys", path: "/journeys", section: "journeys" },
   { name: "journeyNew", path: "/journeys/new", section: "journeys" },
-  { name: "journey", path: "/journeys/:journey", section: "journeys" },
-  { name: "journeyNode", path: "/journeys/:journey/nodes/:key", section: "journeys" },
+  { name: "journey", path: PATTERNS.journey, section: "journeys" },
+  { name: "journeyNode", path: PATTERNS.journeyNode, section: "journeys" },
   { name: "journeyEdge", path: "/journeys/:journey/edges/:edge", section: "journeys" },
   { name: "journeyProposals", path: "/journeys/:journey/proposals", section: "journeys" },
-  { name: "journeyProposal", path: "/journeys/:journey/proposals/:proposal", section: "journeys" },
+  { name: "journeyProposal", path: PATTERNS.journeyProposal, section: "journeys" },
   { name: "journeyProposalNode", path: "/journeys/:journey/proposals/:proposal/nodes/:key", section: "journeys" },
   { name: "journeyProposalEdge", path: "/journeys/:journey/proposals/:proposal/edges/:edge", section: "journeys" },
   { name: "routes", path: "/routes", section: "routes" },
   { name: "routeNew", path: "/routes/new", section: "routes" },
-  { name: "route", path: "/routes/:route", section: "routes" },
-  { name: "routeNode", path: "/routes/:route/nodes/:key", section: "routes" },
+  { name: "route", path: PATTERNS.route, section: "routes" },
+  { name: "routeNode", path: PATTERNS.routeNode, section: "routes" },
   { name: "routeEdge", path: "/routes/:route/edges/:edge", section: "routes" },
   { name: "routeProposals", path: "/routes/:route/proposals", section: "routes" },
-  { name: "routeProposal", path: "/routes/:route/proposals/:proposal", section: "routes" },
+  { name: "routeProposal", path: PATTERNS.routeProposal, section: "routes" },
   { name: "routeProposalNode", path: "/routes/:route/proposals/:proposal/nodes/:key", section: "routes" },
   { name: "routeProposalEdge", path: "/routes/:route/proposals/:proposal/edges/:edge", section: "routes" },
   { name: "identities", path: "/identities", section: "identities" },
   { name: "newIdentity", path: "/identities/new", section: "identities" },
   { name: "identity", path: "/identities/:key", section: "identities" },
   { name: "deploymentProposals", path: "/identities/proposals", section: "identities" },
-  { name: "deploymentProposal", path: "/identities/proposals/:proposal", section: "identities" },
+  { name: "deploymentProposal", path: PATTERNS.deploymentProposal, section: "identities" },
   { name: "me", path: "/me", section: "me" },
   { name: "agents", path: "/agents", section: "agents" },
   { name: "feedback", path: "/feedback", section: "feedback" },

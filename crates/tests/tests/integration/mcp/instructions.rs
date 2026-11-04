@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use cairn_mcp::instructions::{self, SKILL};
 use cairn_mcp::{ToolSet, limits};
-use cairn_schema::{DisplayState, NodeKind};
+use cairn_schema::{DisplayState, Limit, NodeKind};
 use serde_json::Value;
 
 /// I4: the instructions name only tools that exist. An identifier written as code (`name`)
@@ -20,19 +20,46 @@ fn the_instructions_name_only_tools_and_fields_that_exist() {
         vocabulary(&Value::Object(tool.input_schema.clone()), &mut known);
         vocabulary(&Value::Object(tool.output_schema.clone()), &mut known);
     }
-    let mut texts = vec![("SKILL.md".to_owned(), SKILL)];
+    // Words served text writes that no property or value of a schema spells out: JSON's own,
+    // the sketch's text types, the instant `created`, the built-in `owner` kind, a page limit.
+    known.extend(
+        [
+            "true",
+            "false",
+            "null",
+            "markdown",
+            "url",
+            "template",
+            "created",
+            "owner",
+            "page_item_count_max",
+        ]
+        .map(str::to_owned),
+    );
+    known.extend(Limit::ALL.iter().map(|limit| limit.name().to_owned()));
+    let mut texts = vec![("SKILL.md".to_owned(), SKILL.to_owned())];
+    for tool in &definitions {
+        let mut found = Vec::new();
+        descriptions(&Value::Object(tool.input_schema.clone()), &mut found);
+        descriptions(&Value::Object(tool.output_schema.clone()), &mut found);
+        texts.extend(
+            found
+                .into_iter()
+                .map(|text| (format!("{} schema", tool.name), text)),
+        );
+    }
     texts.extend(
         definitions
             .iter()
-            .map(|t| (t.name.to_owned(), t.description)),
+            .map(|t| (t.name.to_owned(), t.description.to_owned())),
     );
     texts.extend(
         instructions::workflows()
             .into_iter()
-            .map(|w| (w.name.to_owned(), w.text)),
+            .map(|w| (w.name.to_owned(), w.text.to_owned())),
     );
     for (file, text) in texts {
-        for identifier in identifiers(text) {
+        for identifier in identifiers(&text) {
             assert!(
                 known.contains(&identifier),
                 "{file} names `{identifier}`, which no tool has"
@@ -108,6 +135,23 @@ fn vocabulary(schema: &Value, into: &mut BTreeSet<String>) {
                         other => vec![other],
                     });
                     into.extend(values.filter_map(Value::as_str).map(str::to_owned));
+                }
+                stack.extend(object.values());
+            }
+            Value::Array(items) => stack.extend(items),
+            _ => {}
+        }
+    }
+}
+
+/// Every description in a JSON Schema.
+fn descriptions(schema: &Value, into: &mut Vec<String>) {
+    let mut stack = vec![schema];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Object(object) => {
+                if let Some(Value::String(text)) = object.get("description") {
+                    into.push(text.clone());
                 }
                 stack.extend(object.values());
             }

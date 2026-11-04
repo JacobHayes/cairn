@@ -63,6 +63,9 @@ fn check_body(text: &str, limit: Limit) -> Result<(), TextError> {
 /// Declares a newtype over `String` checked by `$check` against `$limit`.
 macro_rules! bounded_text {
     ($(#[$doc:meta])* $name:ident, $check:ident, $limit:expr, $description:expr) => {
+        bounded_text!($(#[$doc])* $name, $check, $limit, $description, None::<&str>);
+    };
+    ($(#[$doc:meta])* $name:ident, $check:ident, $limit:expr, $description:expr, $sketch:expr) => {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(String);
@@ -84,7 +87,7 @@ macro_rules! bounded_text {
             }
         }
 
-        string_serde!($name, stringify!($name), $description, None::<&str>, Some($limit));
+        string_serde!($name, stringify!($name), $description, None::<&str>, Some($limit), $sketch);
     };
 }
 
@@ -105,7 +108,8 @@ bounded_text!(
     Markdown,
     check_body,
     Limit::BodyBytes,
-    format!("Markdown: {MARKDOWN_SUBSET}. At most body_bytes_max (64 KiB) bytes.")
+    format!("Markdown: {MARKDOWN_SUBSET}. At most body_bytes_max (64 KiB) bytes."),
+    Some("markdown")
 );
 bounded_text!(
     /// The reason a skip, override, or bypass requires.
@@ -151,7 +155,8 @@ string_serde!(
     "Url",
     "A URL: scheme:rest, no whitespace, at most link_bytes_max (4 KiB) bytes.",
     None::<&str>,
-    Some(Limit::LinkBytes)
+    Some(Limit::LinkBytes),
+    Some("url")
 );
 
 /// An email address, trimmed and lower-cased so that equal addresses compare equal (H3).

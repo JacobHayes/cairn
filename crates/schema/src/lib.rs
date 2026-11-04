@@ -7,6 +7,7 @@
 //! and graph-level validation (references resolve, the tree is a tree, the plan is
 //! consistent) is the engine's.
 
+pub mod address;
 pub mod attachment;
 pub mod chain;
 pub mod collections;
@@ -41,6 +42,7 @@ pub mod text;
 pub mod touched;
 pub mod when;
 
+pub use address::{PATTERNS, PublicOrigin, WebAddress};
 pub use attachment::{
     Annotation, AnnotationBody, AnnotationContent, AttachmentScope, JourneyField, MessageTemplate,
     Resource, ResourceContent, Segment, TemplateRefusal,
@@ -96,7 +98,7 @@ pub use number::{Days, NumberError, Revision, SignedDays, VersionNumber, Weight}
 pub use patch::{
     ChangeClass, DraftSource, EdgeEnd, InsertedEdge, InsertionAsk, InsertionFilled, InsertionPlan,
     InsertionRow, KindChoice, Mutation, Mutations, Override, ParticipationRef, Patch, PatchTarget,
-    RecordedEnd, Removal, RoleChoice, Transition,
+    RecordedEnd, Removal, RoleChoice, Transition, mutation_fault,
 };
 pub use projection::{
     AffectedNodes, AgentRow, AnswerEffects, ChoiceEffect, Cursor, Dangling, DanglingKind, DateLink,

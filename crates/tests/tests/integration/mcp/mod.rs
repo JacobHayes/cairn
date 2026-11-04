@@ -4,6 +4,7 @@
 pub(crate) mod support;
 
 mod instructions;
+mod links;
 mod proposals;
 mod reads;
 mod tools;

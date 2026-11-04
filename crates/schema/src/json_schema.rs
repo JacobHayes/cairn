@@ -13,11 +13,12 @@ pub fn generated_files() -> Vec<(&'static str, String)> {
     vec![("route-file.schema.json", route_file())]
 }
 
-/// The transform that drops the `x-sketch` mark, which only the mutation sketch reads.
+/// The transform that drops the `x-sketch` and `x-sketch-type` marks, which only the mutation sketch reads.
 #[must_use]
 pub fn without_sketch_marks() -> impl schemars::transform::Transform + Clone + 'static {
     schemars::transform::RecursiveTransform(|schema: &mut schemars::Schema| {
         schema.remove("x-sketch");
+        schema.remove("x-sketch-type");
     })
 }
 

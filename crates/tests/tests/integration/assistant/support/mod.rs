@@ -10,7 +10,7 @@ use cairn_assistant::chat::Chat;
 use cairn_assistant::{Assistant, Target, TurnReply, assistant_agent};
 use cairn_auth::Clock;
 use cairn_mcp::{ToolError, ToolSet};
-use cairn_schema::{Actor, Mutation, Scenario, Timestamp};
+use cairn_schema::{Actor, Mutation, PublicOrigin, Scenario, Timestamp};
 use cairn_service::{Capabilities, McpAccess, Parts, Service};
 use cairn_store::{InProcessNotifier, MemoryStore};
 use serde_json::{Value, json};
@@ -75,12 +75,17 @@ impl World {
             service.clone(),
             Arc::<MemoryStore>::clone(&store),
             clock.clone(),
+            PublicOrigin::new("http://127.0.0.1/"),
             chat,
         );
         let world = Self {
             assistant,
             provider,
-            tools: ToolSet::new(service.clone(), clock),
+            tools: ToolSet::new(
+                service.clone(),
+                clock,
+                PublicOrigin::new("http://127.0.0.1/"),
+            ),
             service,
             store,
             now,

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cairn_auth::{Accounts, Auth, AuthProvider, Clock, DevConfig, DevProvider};
-use cairn_schema::{IdentityKey, JourneyId, NodeKey, PatchReceipt, Revision};
+use cairn_schema::{IdentityKey, JourneyId, NodeKey, PatchReceipt, PublicOrigin, Revision};
 use cairn_service::{
     AuthKind, AuthMethod, Capabilities, DeploymentSettings, McpAccess, Parts, Service,
 };
@@ -88,8 +88,12 @@ impl Server {
                 version: "dev".to_owned(),
             },
         });
-        let app = cairn_api::router(service.clone(), &auth)
-            .into_make_service_with_connect_info::<SocketAddr>();
+        let app = cairn_api::router(
+            service.clone(),
+            &auth,
+            PublicOrigin::new("http://127.0.0.1/"),
+        )
+        .into_make_service_with_connect_info::<SocketAddr>();
         let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(async move {
             axum::serve(listener, app)

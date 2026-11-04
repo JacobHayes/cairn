@@ -13,7 +13,7 @@ use cairn_schema::{
     LevelDateLink, LevelDisplay, LevelNode, LevelQuery, ListFlag, ListQuery, Markdown, Node,
     NodeDerived, NodeKey, NodeKind, NodeMove, NodeState, Overrides, Progress, Real, Relevance,
     RelevanceExplanation, RemovalRead, Score, ShortChain, Snapshot, SnoozeTarget, SortBy,
-    StaleReason, StillWaiting, When,
+    StaleReason, StillWaiting, WebAddress, When,
 };
 use cairn_service::{Call, ChildEntry, NodeDetail};
 use schemars::JsonSchema;
@@ -78,6 +78,8 @@ pub(crate) struct GetSnapshot {
 /// The snapshot, at its revision.
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct SnapshotOutput {
+    /// The page that shows the journey.
+    url: String,
     /// The overview: the journey's facts, whether completing it is suggested, and counts.
     snapshot: Snapshot,
 }
@@ -186,6 +188,9 @@ pub(crate) struct MoreExplanations {
 /// One node in full, a page of an explanation list, or its removal: exactly one is present.
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct NodeOutput {
+    /// The page that shows the node; with `detail` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
     /// The node's detail.
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<Box<Detail>>,
@@ -593,10 +598,10 @@ impl ToolSet {
         arguments: Value,
     ) -> Result<Value, ToolError> {
         match name {
-            "get_snapshot" => output(self.get_snapshot(call, parse(arguments)?).await),
-            "list_nodes" => output(self.list_nodes(call, parse(arguments)?).await),
-            "get_node" => output(self.get_node(call, parse(arguments)?).await),
-            "get_level" => output(self.get_level(call, parse(arguments)?).await),
+            "get_snapshot" => output(self.get_snapshot(call, parse(&arguments)?).await),
+            "list_nodes" => output(self.list_nodes(call, parse(&arguments)?).await),
+            "get_node" => output(self.get_node(call, parse(&arguments)?).await),
+            "get_level" => output(self.get_level(call, parse(&arguments)?).await),
             _ => Err(ToolError::UnknownTool {
                 name: name.to_owned(),
             }),
@@ -611,7 +616,11 @@ impl ToolSet {
         arguments: GetSnapshot,
     ) -> Result<At<SnapshotOutput>, ToolError> {
         let projected = self.service.snapshot(call, &arguments.journey).await?;
-        Ok(At::of(projected, |snapshot| SnapshotOutput { snapshot }))
+        let url = self.url(&WebAddress::Journey(arguments.journey));
+        Ok(At::of(projected, |snapshot| SnapshotOutput {
+            url,
+            snapshot,
+        }))
     }
 
     // PRD: C2.
@@ -689,6 +698,7 @@ impl ToolSet {
                 .node_removal(call, journey, node, cursor)
                 .await?;
             return Ok(At::of(projected, |read| NodeOutput {
+                url: None,
                 detail: None,
                 explanations: None,
                 removal: Some(read),
@@ -697,7 +707,10 @@ impl ToolSet {
         let Some(more) = arguments.explanations else {
             let projected = self.service.node_detail(call, journey, node).await?;
             let (children, annotations) = (arguments.children_cursor, arguments.annotations_cursor);
+            let page = WebAddress::JourneyNode(journey.clone(), node.clone());
+            let url = Some(self.url(&page));
             return Ok(At::of(projected, |detail| NodeOutput {
+                url,
                 detail: Some(Box::new(Detail::of(detail, children, annotations))),
                 explanations: None,
                 removal: None,
@@ -708,6 +721,7 @@ impl ToolSet {
             .explanations(call, journey, node, more.field, more.cursor)
             .await?;
         Ok(At::of(projected, |page| NodeOutput {
+            url: None,
             detail: None,
             explanations: Some(page),
             removal: None,

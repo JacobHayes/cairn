@@ -3,8 +3,8 @@
 # ARCHITECTURE, Generated artifacts. Writes only into openapi/ and web/client/generated/;
 # every file there is generated. The TypeScript types come from the OpenAPI document, so
 # one generator writes both, in that order; the engine then writes rules.ts, the limits and
-# transition tables the app reads. openapi-typescript is a devDependency of
-# web/client, installed by the packages task.
+# transition tables the app reads, and addresses.ts, the patterns of the pages agents link
+# to. openapi-typescript is a devDependency of web/client, installed by the packages task.
 # Run through npm exec in web/client, which finds the binary wherever npm placed it.
 generator=(npm exec --no-install --workspace web/client -- openapi-typescript)
 rm -rf openapi web/client/generated
@@ -12,4 +12,4 @@ mkdir -p openapi web/client/generated
 scripts/timed build cargo build --locked --quiet -p cairn-api --bin cairn-openapi --bin cairn-rules
 cargo run --locked --quiet -p cairn-api --bin cairn-openapi -- openapi/cairn.json
 "${generator[@]}" "$PWD/openapi/cairn.json" -o "$PWD/web/client/generated/api.ts" --silent
-cargo run --locked --quiet -p cairn-api --bin cairn-rules -- web/client/generated/rules.ts
+cargo run --locked --quiet -p cairn-api --bin cairn-rules -- web/client/generated/rules.ts web/client/generated/addresses.ts

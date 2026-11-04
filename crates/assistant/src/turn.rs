@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use cairn_auth::Clock;
 use cairn_mcp::{ToolDefinition, ToolError, ToolSet, Writes, instructions};
-use cairn_schema::{Actor, AgentId, ConversationId, Markdown};
+use cairn_schema::{Actor, AgentId, ConversationId, Markdown, PublicOrigin};
 use cairn_service::Service;
 use cairn_store::{ConversationMessage, ConversationRecord, MessageAuthor, Store};
 use schemars::JsonSchema;
@@ -151,20 +151,28 @@ pub struct Assistant {
 
 impl Assistant {
     /// The assistant over `service` and `store` (the service's own), at `clock`'s now (the
-    /// deployment clock the API reads), asking the provider `config` describes.
+    /// deployment clock the API reads), linking to pages under `origin` (the deployment's
+    /// public URL), asking the provider `config` describes.
     #[must_use]
     pub fn new(
         service: Service,
         store: Arc<dyn Store>,
         clock: Clock,
+        origin: PublicOrigin,
         config: ProviderConfig,
     ) -> Self {
-        Self::with_chat(service, store, clock, Chat::new(config))
+        Self::with_chat(service, store, clock, origin, Chat::new(config))
     }
 
     /// As [`Assistant::new`], with a prebuilt [`Chat`] client.
     #[must_use]
-    pub fn with_chat(service: Service, store: Arc<dyn Store>, clock: Clock, chat: Chat) -> Self {
+    pub fn with_chat(
+        service: Service,
+        store: Arc<dyn Store>,
+        clock: Clock,
+        origin: PublicOrigin,
+        chat: Chat,
+    ) -> Self {
         // I7: applying a proposal is the user's click, and importing a file is the user's
         // too.
         let offered = ToolSet::definitions()
@@ -175,7 +183,7 @@ impl Assistant {
             })
             .collect();
         Self {
-            tools: ToolSet::new(service.clone(), clock.clone()),
+            tools: ToolSet::new(service.clone(), clock.clone(), origin),
             offered,
             service,
             store,

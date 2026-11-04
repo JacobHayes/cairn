@@ -48,8 +48,8 @@ impl ToolSet {
         arguments: Value,
     ) -> Result<Value, ToolError> {
         match name {
-            "edit_proposal" => output(self.edit_proposal(call, parse(arguments)?).await),
-            "apply_proposal" => output(self.apply_proposal(call, parse(arguments)?).await),
+            "edit_proposal" => output(self.edit_proposal(call, parse(&arguments)?).await),
+            "apply_proposal" => output(self.apply_proposal(call, parse(&arguments)?).await),
             _ => Err(ToolError::UnknownTool {
                 name: name.to_owned(),
             }),
@@ -86,7 +86,7 @@ impl ToolSet {
                 discard.await?
             }
         };
-        Ok(written.into())
+        Ok(self.proposed(written, id))
     }
 
     /// The proposal `id`, which must exist.
@@ -113,7 +113,7 @@ impl ToolSet {
                 arguments.note,
             )
             .await?;
-        Ok(written.into())
+        Ok(self.applied(written))
     }
 }
 

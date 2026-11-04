@@ -434,6 +434,43 @@ impl Removal {
     }
 }
 
+/// Declares [`Mutation`] and, from the same variants, [`MutationByOp`]. A parser that tracks
+/// paths loses them below the tag of an internally tagged enum; the same variants tagged
+/// externally keep them.
+macro_rules! mutations {
+    (
+        $(#[$attr:meta])*
+        pub enum Mutation { $($variants:tt)* }
+    ) => {
+        $(#[$attr])*
+        pub enum Mutation { $($variants)* }
+
+        /// The mutations as `{<op>: {fields}}`, parsed only to find where a mutation that
+        /// [`Mutation`] refused is wrong.
+        #[derive(Deserialize, JsonSchema)]
+        #[serde(rename_all = "snake_case", deny_unknown_fields)]
+        #[expect(dead_code, reason = "parsed to find a fault, never read")]
+        enum MutationByOp { $($variants)* }
+    };
+}
+
+/// Where a mutation written as `{op, fields}` is first wrong: the path below the mutation
+/// and what is wrong there. `None` when it parses or is not an object with an `op`.
+#[must_use]
+pub fn mutation_fault(mutation: &serde_json::Value) -> Option<(String, String)> {
+    let mut fields = mutation.as_object()?.clone();
+    let op = fields.remove("op")?.as_str()?.to_owned();
+    let by_op = serde_json::json!({ op.as_str(): fields });
+    let error = serde_path_to_error::deserialize::<_, MutationByOp>(by_op).err()?;
+    let path = error.path().to_string();
+    let below = path.strip_prefix(&op).unwrap_or(&path);
+    Some((
+        below.trim_start_matches('.').to_owned(),
+        error.into_inner().to_string(),
+    ))
+}
+
+mutations! {
 // PRD: J2.
 // PRD: glossary, Mutation.
 // PRD: glossary, Structural change.
@@ -718,7 +755,7 @@ pub enum Mutation {
         role: RoleKey,
     },
     // PRD: F5.
-    /// Pin a node's date (`repin`).
+    /// Pin a node's date.
     SetPin {
         /// The node.
         node: NodeKey,
@@ -726,7 +763,7 @@ pub enum Mutation {
         date: When,
     },
     // PRD: F5.
-    /// Move a pin by a number of days (`shift`).
+    /// Move a pin by a number of days.
     ShiftPin {
         /// The node.
         node: NodeKey,
@@ -734,7 +771,7 @@ pub enum Mutation {
         offset_days: SignedDays,
     },
     // PRD: F5.
-    /// Remove a pin (`unpin`).
+    /// Remove a pin.
     ClearPin {
         /// The node.
         node: NodeKey,
@@ -901,6 +938,7 @@ pub enum Mutation {
     },
     /// Discard the target proposal.
     DiscardProposal {},
+}
 }
 
 /// A merge's journeys as written: each once, at most `journey_count_per_merge_max`.

@@ -23,6 +23,7 @@ use cairn_auth::{
     TailscaleProvider,
 };
 use cairn_mcp::MCP_PATH;
+use cairn_schema::PublicOrigin;
 use cairn_service::{AgentSignIn, AuthKind, AuthMethod, Capabilities, McpAccess, Parts, Service};
 use cairn_store::{InProcessNotifier, Notifier, Store, StoreError};
 use metrics_exporter_prometheus::PrometheusHandle;
@@ -224,11 +225,13 @@ pub fn app(config: &Config, parts: Assembly) -> Result<Router, StartupError> {
     let accounts = Accounts::new(Arc::clone(&parts.store), parts.clock.clone());
     let providers = providers(config, &accounts).map_err(StartupError::Providers)?;
     let auth = Auth::new(accounts, &config.public_url, providers);
+    let origin = PublicOrigin::new(config.public_url.as_str());
     let assistant = config.assistant.clone().map(|provider| {
         Assistant::new(
             service.clone(),
             Arc::clone(&parts.store),
             parts.clock.clone(),
+            origin.clone(),
             provider,
         )
     });
@@ -239,13 +242,21 @@ pub fn app(config: &Config, parts: Assembly) -> Result<Router, StartupError> {
     let metrics = auth.protect(telemetry::metrics_router(parts.metrics));
     // Metrics and the UI sit beside the API under its request limits: the in-flight limit
     // is per process, whatever the path. The UI answers every path the API does not keep.
-    let app = cairn_api::router_beside(service, &auth, assistant, metrics, Some(ui), parts.version)
-        .layer(map_response(move |mut response: Response| {
-            response
-                .headers_mut()
-                .insert(assets::BUILD_HEADER, build.clone());
-            std::future::ready(response)
-        }));
+    let app = cairn_api::router_beside(
+        service,
+        &auth,
+        assistant,
+        metrics,
+        Some(ui),
+        parts.version,
+        origin,
+    )
+    .layer(map_response(move |mut response: Response| {
+        response
+            .headers_mut()
+            .insert(assets::BUILD_HEADER, build.clone());
+        std::future::ready(response)
+    }));
     Ok(AllowedHosts::new(&config.public_url, config.listen).guard(app))
 }
 

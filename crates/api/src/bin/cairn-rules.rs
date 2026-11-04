@@ -1,4 +1,5 @@
-//! Writes the rule tables the web app reads to a file: `cairn-rules <path>`. Run by
+//! Writes what the web app reads from the server's own definitions: `cairn-rules <rules.ts>
+//! <addresses.ts>`, the rule tables and the linkable address patterns. Run by
 //! `mise run gen` (mise-tasks/gen/openapi). The engine's tables come first; after them, the
 //! patterns of what text a person or an agent reads never cites, which the repository's
 //! documents give: the integration tests hold served text to them, and the browser tests
@@ -10,8 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
-        eprintln!("usage: cairn-rules <path>");
+    let mut paths = std::env::args_os().skip(1).map(PathBuf::from);
+    let (Some(path), Some(addresses), None) = (paths.next(), paths.next(), paths.next()) else {
+        eprintln!("usage: cairn-rules <rules.ts> <addresses.ts>");
         return ExitCode::FAILURE;
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -28,7 +30,27 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     println!("cairn-rules: wrote {}", path.display());
+    if let Err(error) = std::fs::write(&addresses, address_patterns()) {
+        eprintln!("cairn-rules: writing {}: {error}", addresses.display());
+        return ExitCode::FAILURE;
+    }
+    println!("cairn-rules: wrote {}", addresses.display());
     ExitCode::SUCCESS
+}
+
+/// The patterns of the pages agents are linked to, by the app's address name: the app's
+/// router reads them, so the server's links and the router's pages are one definition.
+fn address_patterns() -> String {
+    let mut out = String::from(
+        "// Generated from crates/schema by `mise run gen`; do not edit.\n\
+         /** The path pattern of each page an agent may link a person to, by the app's address name. */\n\
+         export const PATTERNS = {\n",
+    );
+    for (name, path) in cairn_schema::PATTERNS {
+        let _ = writeln!(out, "  {name}: \"{path}\",");
+    }
+    out.push_str("} as const;\n");
+    out
 }
 
 /// The limits of the server's change stream the page backs off by, in milliseconds: how

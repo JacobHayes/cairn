@@ -11,11 +11,13 @@ use std::collections::BTreeMap;
 
 use cairn_schema::{
     Consequences, Cursor, Date, Domain, JourneyId, Proposal, ProposalId, ProposalStatus, Revision,
+    WebAddress,
 };
 use cairn_service::{Projected, ProposalWritten, Written};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ToolSet;
 use crate::limits::PAGE_ITEM_COUNT_MAX;
 use crate::toolset::Spec;
 
@@ -214,6 +216,11 @@ pub struct WriteOutput {
     /// A write to a proposal: whether it is still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     state: Option<ProposalStatus>,
+    /// The page that shows the result: a proposal's review page for a write to a proposal,
+    /// the journey's or route's page for an applied write; none for a write to the
+    /// deployment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
 }
 
 /// How a write ended.
@@ -267,7 +274,7 @@ impl WriteOutput {
         self.state == Some(ProposalStatus::Discarded)
     }
 
-    fn held(status: WriteStatus, proposal: Proposal) -> Self {
+    fn held(status: WriteStatus, proposal: Proposal, url: String) -> Self {
         Self {
             status,
             revision: proposal.revision,
@@ -276,10 +283,11 @@ impl WriteOutput {
             state: Some(proposal.status),
             proposal: Some(proposal.id),
             destination: Some(proposal.destination),
+            url: Some(url),
         }
     }
 
-    fn receipt(status: WriteStatus, revision: Revision) -> Self {
+    fn receipt(status: WriteStatus, revision: Revision, url: Option<String>) -> Self {
         Self {
             status,
             revision,
@@ -288,36 +296,53 @@ impl WriteOutput {
             destination: None,
             destination_revision: None,
             state: None,
+            url,
         }
     }
 }
 
-impl From<Written> for WriteOutput {
-    fn from(written: Written) -> Self {
+impl ToolSet {
+    // PRD: C16.
+    /// The answer to a patch applied (or applied before): its target's page.
+    pub(crate) fn applied(&self, written: Written) -> WriteOutput {
+        let url = WebAddress::of_domain(&written.receipt().domain).map(|page| self.url(&page));
         match written {
             Written::Applied {
                 receipt,
                 consequences,
-            } => Self {
+            } => WriteOutput {
                 consequences,
-                ..Self::receipt(WriteStatus::Applied, receipt.revision)
+                ..WriteOutput::receipt(WriteStatus::Applied, receipt.revision, url)
             },
             Written::AlreadyApplied { receipt } => {
-                Self::receipt(WriteStatus::AlreadyApplied, receipt.revision)
+                WriteOutput::receipt(WriteStatus::AlreadyApplied, receipt.revision, url)
             }
         }
     }
-}
 
-impl From<ProposalWritten> for WriteOutput {
-    fn from(written: ProposalWritten) -> Self {
+    // PRD: C16.
+    /// The answer to a write to the proposal `id`: its review page, under the destination the
+    /// answer or its receipt names.
+    pub(crate) fn proposed(&self, written: ProposalWritten, id: &ProposalId) -> WriteOutput {
+        let review =
+            |destination: &Domain| self.url(&WebAddress::Proposal(destination.clone(), id.clone()));
         match written {
-            ProposalWritten::Saved { proposal, .. } => Self::held(WriteStatus::Saved, proposal),
-            ProposalWritten::AlreadySaved { receipt } => Self {
+            ProposalWritten::Saved { proposal, .. } => {
+                let url = review(&proposal.destination);
+                WriteOutput::held(WriteStatus::Saved, proposal, url)
+            }
+            ProposalWritten::AlreadySaved { receipt } => WriteOutput {
                 destination: Some(receipt.domain.clone()),
-                ..Self::receipt(WriteStatus::AlreadySaved, receipt.revision)
+                ..WriteOutput::receipt(
+                    WriteStatus::AlreadySaved,
+                    receipt.revision,
+                    Some(review(&receipt.domain)),
+                )
             },
-            ProposalWritten::Existing { proposal } => Self::held(WriteStatus::Existing, proposal),
+            ProposalWritten::Existing { proposal } => {
+                let url = review(&proposal.destination);
+                WriteOutput::held(WriteStatus::Existing, proposal, url)
+            }
         }
     }
 }

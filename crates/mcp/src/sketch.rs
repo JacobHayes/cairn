@@ -69,6 +69,9 @@ const IGNORED: &[&str] = &[
     "x-sketch",
 ];
 
+/// The names a string schema's `x-sketch-type` may give its type in the sketch.
+const STRING_TYPES: &[&str] = &["markdown", "url", "template"];
+
 /// Keywords the renderer reads.
 const READ: &[&str] = &[
     "$ref",
@@ -83,6 +86,7 @@ const READ: &[&str] = &[
     "required",
     "additionalProperties",
     "patternProperties",
+    "x-sketch-type",
 ];
 
 /// The mutation vocabulary's purposes, each named by the op that starts it in the schema's
@@ -308,6 +312,11 @@ impl Sketch<'_> {
             return unsupported(schema);
         };
         check_keywords(schema, map)?;
+        match map.get("x-sketch-type") {
+            None => {}
+            Some(Value::String(name)) if STRING_TYPES.contains(&name.as_str()) => {}
+            Some(other) => return unsupported(format_args!("string type {other}")),
+        }
         if let Some(Value::String(target)) = map.get("$ref") {
             if let Some(other) = map
                 .keys()
@@ -347,10 +356,17 @@ impl Sketch<'_> {
             Some("integer") => Ok("int".to_owned()),
             Some("number") => Ok("number".to_owned()),
             Some("boolean") => Ok("bool".to_owned()),
-            Some("string") => match map.get("format").and_then(Value::as_str) {
-                None => Ok("string".to_owned()),
-                Some("date") => Ok("date".to_owned()),
-                Some(other) => unsupported(format_args!("string format `{other}`")),
+            Some("string") => match (
+                map.get("x-sketch-type"),
+                map.get("format").and_then(Value::as_str),
+            ) {
+                (Some(Value::String(name)), None) if STRING_TYPES.contains(&name.as_str()) => {
+                    Ok(name.clone())
+                }
+                (Some(other), _) => unsupported(format_args!("string type {other}")),
+                (None, None) => Ok("string".to_owned()),
+                (None, Some("date")) => Ok("date".to_owned()),
+                (None, Some(other)) => unsupported(format_args!("string format `{other}`")),
             },
             _ => unsupported(schema),
         }
@@ -388,7 +404,9 @@ impl Sketch<'_> {
         ) && !definition.as_object().is_some_and(|map| {
             map.contains_key("enum") || map.contains_key("oneOf") || map.contains_key("const")
         });
-        if is_scalar {
+        // A scalar that carries a note (its unit) is a shared type, so the note is written once.
+        let noted = definition.get("x-sketch") == Some(&Value::Bool(true));
+        if is_scalar && !noted {
             let prefix = definition
                 .get("pattern")
                 .and_then(Value::as_str)
@@ -405,6 +423,9 @@ impl Sketch<'_> {
         if !self.named.contains_key(name) {
             self.named.insert(name.to_owned(), None);
             let mut body = self.render(definition)?;
+            if is_scalar {
+                body.push_str(&note(definition));
+            }
             if body == "{}"
                 && let Some(note) = definition.get("description").and_then(Value::as_str)
             {
@@ -474,7 +495,11 @@ impl Sketch<'_> {
                 let Some(property) = properties.get(*name) else {
                     return unsupported(format_args!("a group names the missing field `{name}`"));
                 };
-                alternatives.push(format!("{name}: {}", self.render(property)?));
+                alternatives.push(format!(
+                    "{name}: {}{}",
+                    self.render(property)?,
+                    note(property)
+                ));
             }
             fields.push(format!("one of {}", alternatives.join(" | ")));
         }
@@ -880,6 +905,86 @@ mod tests {
             };
             check_fields(definition, &object, &group, name);
         }
+    }
+
+    /// Markdown, url and template text are named as such, and a field carries the rule its
+    /// type cannot say as a note.
+    #[test]
+    fn text_types_are_named_and_fields_carry_their_notes() {
+        let (definitions, mutation) = full();
+        let text = mutation_sketch(&definitions, "Mutation", &mutation, every())
+            .expect("a sketch")
+            .text;
+        let node = text
+            .lines()
+            .find(|line| line.starts_with("type Node = "))
+            .expect("the node");
+        assert!(node.contains("description?: markdown"), "{node}");
+        let resource = text
+            .lines()
+            .find(|line| line.starts_with("type Resource = "))
+            .expect("the resource");
+        assert!(
+            resource.contains(
+                "message_draft: template /* A message draft with placeholders: {{journey.name}}"
+            ),
+            "{resource}"
+        );
+        assert!(
+            resource.contains("by key"),
+            "a write is told the form of keys: {resource}"
+        );
+        assert!(resource.contains("reference: url"), "{resource}");
+        assert!(
+            text.contains(
+                "type Days = int /* Whole calendar days in the deployment's time zone */"
+            ),
+            "the unit of a days number is written once: {text}"
+        );
+        assert!(
+            text.contains("type DateRule = {offset?: Days /* 0 when left out. */"),
+            "a field holding days says only what is its own: {text}"
+        );
+        assert!(
+            text.contains("{days: Days}"),
+            "a days answer is the number the unit is written for: {text}"
+        );
+        assert!(
+            text.contains("NodeKey /* A milestone, or a date decision: its answered date"),
+            "what a date source measures reaches the sketch"
+        );
+        assert!(resource.contains("tip: markdown"), "{resource}");
+        assert!(!text.contains("x-sketch"), "no mark is written");
+    }
+
+    #[test]
+    fn an_unknown_sketch_type_stops_the_sketch() {
+        let probe = |field: Value| {
+            let variant = json!({ "oneOf": [{
+                "type": "object", "additionalProperties": false, "required": ["op", "x"],
+                "properties": { "op": { "const": "probe" }, "x": field }
+            }] });
+            mutation_sketch(&Map::new(), "Mutation", &variant, probes())
+        };
+        for field in [
+            json!({ "type": "string", "x-sketch-type": "emoji" }),
+            json!({ "type": "string", "format": "date", "x-sketch-type": "emoji" }),
+            json!({ "type": "string", "enum": ["a"], "x-sketch-type": "emoji" }),
+            json!({ "const": "a", "x-sketch-type": "emoji" }),
+        ] {
+            assert!(probe(field.clone()).is_err(), "{field}");
+        }
+        let known = json!({ "oneOf": [{
+            "type": "object", "additionalProperties": false, "required": ["op", "x"],
+            "properties": {
+                "op": { "const": "probe" },
+                "x": { "type": "string", "x-sketch-type": "markdown" }
+            }
+        }] });
+        let text = mutation_sketch(&Map::new(), "Mutation", &known, probes())
+            .expect("a sketch")
+            .text;
+        assert_eq!(text, "// Probes\nprobe {x: markdown}");
     }
 
     #[test]

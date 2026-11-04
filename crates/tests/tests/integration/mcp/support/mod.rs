@@ -8,10 +8,13 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use cairn_auth::Clock;
 use cairn_mcp::{ToolError, ToolSet};
-use cairn_schema::{Actor, Patch, Timestamp};
+use cairn_schema::{Actor, Patch, PublicOrigin, Timestamp};
 use cairn_service::{Call, Capabilities, DomainPatch, McpAccess, Parts, Service};
 use cairn_store::{InProcessNotifier, MemoryStore};
 use serde_json::Value;
+
+/// The public URL of the test deployment, which the links in answers are built from.
+pub const PUBLIC_URL: &str = "https://cairn.test/";
 
 /// The tool set over a fresh memory store, the service beneath it, and the clock its calls
 /// read.
@@ -43,7 +46,7 @@ impl World {
         let clock =
             Clock::from_fn(move || Timestamp::from_second(seconds.load(Ordering::SeqCst)).unwrap());
         let tools = Self {
-            tools: ToolSet::new(service.clone(), clock),
+            tools: ToolSet::new(service.clone(), clock, PublicOrigin::new(PUBLIC_URL)),
             service,
             store,
             now,

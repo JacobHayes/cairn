@@ -4,7 +4,8 @@
 
 /// Implements `Display`, `Serialize`, `Deserialize`, and `JsonSchema` for a type that has
 /// `as_str()` and `FromStr`. The JSON Schema is a string, with `$pattern` and the length
-/// bounds of `$max_bytes` (a [`crate::limits::Limit`]) when given.
+/// bounds of `$max_bytes` (a [`crate::limits::Limit`]) when given, and the `$sketch_type`
+/// name the mutation sketch writes for it instead of `string`, when given.
 macro_rules! string_serde {
     ($type:ty, $schema_name:expr, $description:expr) => {
         $crate::serde_util::string_serde!($type, $schema_name, $description, None::<&str>, None);
@@ -13,6 +14,11 @@ macro_rules! string_serde {
         $crate::serde_util::string_serde!($type, $schema_name, $description, $pattern, None);
     };
     ($type:ty, $schema_name:expr, $description:expr, $pattern:expr, $max_bytes:expr) => {
+        $crate::serde_util::string_serde!(
+            $type, $schema_name, $description, $pattern, $max_bytes, None::<&str>
+        );
+    };
+    ($type:ty, $schema_name:expr, $description:expr, $pattern:expr, $max_bytes:expr, $sketch_type:expr) => {
         impl ::std::fmt::Display for $type {
             fn fmt(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 formatter.write_str(self.as_str())
@@ -44,6 +50,10 @@ macro_rules! string_serde {
                 });
                 if let Some(pattern) = $pattern {
                     schema.insert("pattern".into(), pattern.into());
+                }
+                let sketch_type: Option<&str> = $sketch_type;
+                if let Some(name) = sketch_type {
+                    schema.insert("x-sketch-type".into(), name.into());
                 }
                 // JSON Schema counts characters and the limits count bytes, so this bound is
                 // necessary rather than sufficient for text beyond ASCII.

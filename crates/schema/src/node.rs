@@ -678,8 +678,14 @@ impl<R: References> JsonSchema for DateSource<R> {
     }
 
     fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut node = generator.subschema_for::<R::Node>();
+        node.insert(
+            "description".into(),
+            "A milestone, or a date decision: its answered date, not when it was decided.".into(),
+        );
+        node.insert("x-sketch".into(), true.into());
         schemars::json_schema!({
-            "anyOf": [{ "const": CREATED_AT }, generator.subschema_for::<R::Node>()],
+            "anyOf": [{ "const": CREATED_AT }, node],
         })
     }
 }
@@ -737,6 +743,8 @@ struct DateRuleWire<R: References> {
         deserialize_with = "crate::serde_util::present",
         skip_serializing_if = "Option::is_none"
     )]
+    /// 0 when left out.
+    #[schemars(extend("x-sketch" = true))]
     #[schemars(with = "Days")]
     offset: Option<Days>,
 }
@@ -1342,12 +1350,19 @@ struct NodeWire<R: References> {
     )]
     #[schemars(with = "bool")]
     auto_done: Option<bool>,
+    /// A required node the answers rule out drops out and blocks nothing; one still resting on
+    /// an open decision keeps blocking.
+    #[schemars(extend("x-sketch" = true))]
     #[serde(default, skip_serializing_if = "BoundedSet::is_empty")]
     requires: Requires<R>,
+    /// Rules this node and everything inside it in or out. While the decisions it reads leave the
+    /// condition open, the node is conditional, not ruled out.
+    #[schemars(extend("x-sketch" = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     relevant_when: Option<Condition<R>>,
-    /// The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);
-    /// a deadline only, it never holds work back.
+    /// The latest finish; a deadline only, it never holds work back. Of several deadlines on a
+    /// node (its own, a container's, or one carried back from work that requires it), the
+    /// earliest wins. A date decision nobody has answered yet gives no date until it is.
     #[schemars(extend("x-sketch" = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     due_by: Option<DateRule<R>>,

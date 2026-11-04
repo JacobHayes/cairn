@@ -9,7 +9,7 @@ use cairn_schema::{
     ParticipationKind, PatchEvents, PatchId, Proposal, ProposalClosing, ProposalId,
     ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, Revision, RevisionConflict, Role,
     RoleKey, RouteHeader, RouteId, Subject, Timestamp, Title, TouchedSet, UnresolvedItem, UserId,
-    VersionNumber, Violation, Write, to_yaml,
+    VersionNumber, Violation, WebAddress, Write, to_yaml,
 };
 use cairn_service::{Call, ProposalListing, ProposalReview, StaleBase};
 use cairn_store::{JourneyQuery, PageSize, ProposalCursor, SearchHit, SearchQuery};
@@ -126,16 +126,16 @@ impl ToolSet {
         arguments: Value,
     ) -> Result<Value, ToolError> {
         match name {
-            "list_journeys" => output(self.list_journeys(call, parse(arguments)?).await),
-            "list_identities" => output(self.list_identities(parse(arguments)?).await),
-            "list_routes" => output(self.list_routes(parse(arguments)?).await),
-            "get_route" => output(self.get_route(parse(arguments)?).await),
-            "export_route" => output(self.export_route(parse(arguments)?).await),
-            "list_proposals" => output(self.list_proposals(call, parse(arguments)?).await),
-            "get_proposal" => output(self.get_proposal(call, parse(arguments)?).await),
-            "search" => output(self.search(parse(arguments)?).await),
-            "get_history" => output(self.get_history(parse(arguments)?).await),
-            "get_workflow" => output(workflow(parse(arguments)?)),
+            "list_journeys" => output(self.list_journeys(call, parse(&arguments)?).await),
+            "list_identities" => output(self.list_identities(parse(&arguments)?).await),
+            "list_routes" => output(self.list_routes(parse(&arguments)?).await),
+            "get_route" => output(self.get_route(parse(&arguments)?).await),
+            "export_route" => output(self.export_route(parse(&arguments)?).await),
+            "list_proposals" => output(self.list_proposals(call, parse(&arguments)?).await),
+            "get_proposal" => output(self.get_proposal(call, parse(&arguments)?).await),
+            "search" => output(self.search(parse(&arguments)?).await),
+            "get_history" => output(self.get_history(parse(&arguments)?).await),
+            "get_workflow" => output(workflow(parse(&arguments)?)),
             _ => Err(ToolError::UnknownTool {
                 name: name.to_owned(),
             }),
@@ -198,6 +198,8 @@ struct RoutesOutput {
 /// A route in the index.
 #[derive(Debug, Serialize, JsonSchema)]
 struct RouteRow {
+    /// The page that shows the route.
+    url: String,
     #[serde(flatten)]
     header: RouteHeader,
     revision: Revision,
@@ -223,6 +225,8 @@ pub(crate) struct GetRoute {
 /// A route and one of its graphs.
 #[derive(Debug, Serialize, JsonSchema)]
 struct RouteOutput {
+    /// The page that shows the route, at the `version` asked for.
+    url: String,
     #[serde(flatten)]
     header: RouteHeader,
     /// The route revision: the `base_revision` of a route patch.
@@ -303,6 +307,8 @@ struct JourneysOutput {
 #[derive(Debug, Serialize, JsonSchema)]
 struct JourneyRow {
     id: JourneyId,
+    /// The page that shows the journey.
+    url: String,
     name: Title,
     status: JourneyStatus,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -378,6 +384,8 @@ struct ProposalsOutput {
 #[derive(Debug, Serialize, JsonSchema)]
 struct ProposalListed {
     id: ProposalId,
+    /// The page that shows the proposal for review.
+    url: String,
     destination: Domain,
     title: Title,
     /// Its editing revision.
@@ -450,6 +458,8 @@ struct ProposalHeader {
     closed: Option<ProposalClosing>,
     /// What it does, in counts.
     outline: ProposalOutline,
+    /// The page that shows the proposal for review.
+    url: String,
 }
 
 // PRD: C14, D7.
@@ -689,6 +699,10 @@ impl ToolSet {
             .routes(arguments.after.as_ref(), PageSize::MAX)
             .await?;
         let routes = page.items.into_iter().map(|summary| RouteRow {
+            url: self.url(&WebAddress::Route {
+                route: summary.header.id.clone(),
+                version: None,
+            }),
             header: summary.header,
             revision: summary.revision,
             latest_version: summary.latest_version,
@@ -725,7 +739,12 @@ impl ToolSet {
                 .as_ref()
                 .map(|draft| GraphPage::of(&draft.graph, None, draft.extends, arguments.cursor)),
         };
+        let url = self.url(&WebAddress::Route {
+            route: arguments.route,
+            version: arguments.version,
+        });
         Ok(RouteOutput {
+            url,
             versions: page(
                 route.versions.iter().rev().copied().collect(),
                 arguments.versions_cursor,
@@ -817,6 +836,7 @@ impl ToolSet {
         };
         let page = self.service.journeys(&query).await?;
         let journeys = page.items.into_iter().map(|summary| JourneyRow {
+            url: self.url(&WebAddress::Journey(summary.id.clone())),
             id: summary.id,
             name: summary.name,
             status: summary.status,
@@ -876,6 +896,10 @@ impl ToolSet {
                 .items
                 .into_iter()
                 .map(|summary| ProposalListed {
+                    url: self.url(&WebAddress::Proposal(
+                        summary.destination.clone(),
+                        summary.id.clone(),
+                    )),
                     stale: summary.stale,
                     destination_exists: summary.now.exists,
                     id: summary.id,
@@ -905,6 +929,10 @@ impl ToolSet {
             .proposal(id)
             .await?
             .ok_or_else(|| ToolError::not_found(format_args!("proposal {id}")))?;
+        let url = self.url(&WebAddress::Proposal(
+            proposal.destination.clone(),
+            proposal.id.clone(),
+        ));
         let (proposal, outline, review) = if arguments.review {
             let review = self
                 .service
@@ -941,6 +969,7 @@ impl ToolSet {
             created_at,
             closed,
             outline,
+            url,
         };
         let mutations = arguments
             .mutations

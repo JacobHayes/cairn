@@ -30,7 +30,7 @@ use axum::middleware;
 use axum::routing::{MethodRouter, any, delete, get, patch, post, put};
 use cairn_assistant::Assistant;
 use cairn_auth::Auth;
-use cairn_schema::Actor;
+use cairn_schema::{Actor, PublicOrigin};
 use cairn_service::{Call, Service};
 
 use crate::endpoints::Endpoint;
@@ -60,9 +60,10 @@ type Served = Vec<(&'static Endpoint, MethodRouter<Api>)>;
 /// The API: every endpoint but the health check behind `auth`'s layer, with the MCP
 /// endpoint at `/api/mcp` (I2), auth's own routes
 /// beside them, the request limits, and observability, over `service`. `auth` must share
-/// the service's store. No assistant: see [`router_with_assistant`].
-pub fn router(service: Service, auth: &Auth) -> Router {
-    router_with_assistant(service, auth, None)
+/// the service's store. No assistant: see [`router_with_assistant`]. `origin` is the
+/// deployment's public URL, which the links in MCP answers are built from.
+pub fn router(service: Service, auth: &Auth, origin: PublicOrigin) -> Router {
+    router_with_assistant(service, auth, None, origin)
 }
 
 /// The endpoints held to the request duration, with their handlers: the assistant's
@@ -167,8 +168,17 @@ pub fn router_with_assistant(
     service: Service,
     auth: &Auth,
     assistant: Option<Assistant>,
+    origin: PublicOrigin,
 ) -> Router {
-    router_beside(service, auth, assistant, Router::new(), None, UNRELEASED)
+    router_beside(
+        service,
+        auth,
+        assistant,
+        Router::new(),
+        None,
+        UNRELEASED,
+        origin,
+    )
 }
 
 /// The version a host built without a release tag reports, as the binary's dev build does.
@@ -181,7 +191,7 @@ const UNRELEASED: &str = "dev";
 /// [`endpoints::RESERVED`] and the health check: a path there that no endpoint serves is
 /// answered as no endpoint. Every other request is the `app`'s, which answers what it does
 /// not serve itself, or, with no app, no endpoint as well. `version` is the build the MCP
-/// server reports.
+/// server reports, and `origin` the public URL its links are built from.
 ///
 /// # Panics
 ///
@@ -193,6 +203,7 @@ pub fn router_beside(
     beside: Router,
     app: Option<Router>,
     version: &'static str,
+    origin: PublicOrigin,
 ) -> Router {
     use crate::handlers as handle;
     assert_eq!(
@@ -219,7 +230,7 @@ pub fn router_beside(
         routes.with_state(api.clone())
     });
     let mcp = cairn_mcp::router(
-        cairn_mcp::ToolSet::new(api.service.clone(), auth.accounts().clock().clone()),
+        cairn_mcp::ToolSet::new(api.service.clone(), auth.accounts().clock().clone(), origin),
         version,
     );
     // The health check sits outside the auth layer, so a proxy's anonymous probe reaches

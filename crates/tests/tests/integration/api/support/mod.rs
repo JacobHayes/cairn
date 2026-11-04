@@ -20,7 +20,7 @@ use cairn_auth::{
     Accounts, Auth, AuthProvider, Clock, GcpIapConfig, GcpIapProvider, GoogleEndpoints,
     OAuthConfig, OAuthServer, Presented, RelayClient, Verdict,
 };
-use cairn_schema::{Login, Patch, Slug, Timestamp, from_yaml};
+use cairn_schema::{Login, Patch, PublicOrigin, Slug, Timestamp, from_yaml};
 use cairn_service::{
     AgentSignIn, AuthKind, AuthMethod, Capabilities, DeploymentSettings, McpAccess, Parts, Service,
 };
@@ -203,12 +203,19 @@ impl World {
         });
         let assistant = assistant.map(|chat| {
             let store = Arc::<MemoryStore>::clone(&store);
-            cairn_assistant::Assistant::with_chat(service.clone(), store, clock.clock(), chat)
+            cairn_assistant::Assistant::with_chat(
+                service.clone(),
+                store,
+                clock.clock(),
+                PublicOrigin::new("http://127.0.0.1/"),
+                chat,
+            )
         });
         let app = front.in_front_of(cairn_api::router_with_assistant(
             service.clone(),
             &auth,
             assistant,
+            PublicOrigin::new("http://127.0.0.1/"),
         ));
         let router = app.clone();
         tokio::spawn(async move {

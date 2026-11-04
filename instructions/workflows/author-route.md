@@ -20,8 +20,7 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    - people as roles: a route names roles, not people: each journey fills them. Name a shared
      person directly only when every journey from this route involves that same person;
    - "only if" as a condition on a decision's answer;
-   - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`)
-     measured from a milestone or a date answer;
+   - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`);
    - work each journey must break down as a `placeholder`;
    - how long work takes, when each journey settles it, as a `days` decision that
      `feeds_estimate` the work (never a text decision copied by hand).
@@ -30,9 +29,10 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    (0 for a new route). A new route starts with `create_route` (its name and description) then
    `open_draft` (`source` `edit`); an existing route with no draft open starts with
    `open_draft`. Then the `add_role`, `add_participation_kind`, `add_node`, and `add_edge`
-   mutations in order (parents before children). Give every node a `key` (`n_` and a slug) and
-   an `id` (a slug unique among its siblings). Add more later with the same call, naming the
-   `proposal` and its `proposal_revision`.
+   mutations in order (parents before children). Draft a large route a stage per write, each
+   naming the proposal: a refused write costs only its own part. Give every node a `key` (`n_`
+   and a slug) and an `id` (a slug unique among its siblings). Add more later with the same
+   call, naming the `proposal` and its `proposal_revision`.
 4. **Check it.** `get_proposal` with `review` lists every violation the draft would cause
    (a cycle, an unknown reference, a date rule that contradicts another). Fix them by writing
    the corrections to the proposal (a change to a node it adds is folded into that node);

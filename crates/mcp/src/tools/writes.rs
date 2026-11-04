@@ -84,12 +84,12 @@ impl ToolSet {
         arguments: Value,
     ) -> Result<Value, ToolError> {
         if name == "import_route" {
-            return output(self.import_route(call, parse(arguments)?).await);
+            return output(self.import_route(call, parse(&arguments)?).await);
         }
         let (submitted, proposing) = match name {
-            "update_journey_state" => parse::<UpdateJourneyState>(arguments)?.patch()?,
-            "apply_patch" => parse::<ApplyPatch>(arguments)?.patch()?,
-            "manage_identity" => (self.identity_patch(parse(arguments)?).await?, None),
+            "update_journey_state" => parse::<UpdateJourneyState>(&arguments)?.patch()?,
+            "apply_patch" => parse::<ApplyPatch>(&arguments)?.patch()?,
+            "manage_identity" => (self.identity_patch(parse(&arguments)?).await?, None),
             _ => {
                 return Err(ToolError::UnknownTool {
                     name: name.to_owned(),
@@ -98,10 +98,15 @@ impl ToolSet {
         };
         if let Some(proposing) = proposing {
             let proposed = self.service.propose(call, &submitted, &proposing).await;
-            output(proposed.map(WriteOutput::from).map_err(ToolError::from))
+            let answer = proposed.map(|written| self.proposed(written, proposing.id()));
+            output(answer.map_err(ToolError::from))
         } else {
             let written = self.service.patch(call, &submitted).await;
-            output(written.map(WriteOutput::from).map_err(ToolError::from))
+            output(
+                written
+                    .map(|written| self.applied(written))
+                    .map_err(ToolError::from),
+            )
         }
     }
 
@@ -124,7 +129,7 @@ impl ToolSet {
             .service
             .import_route(call, arguments.patch_id, &file, arguments.note)
             .await?;
-        Ok(written.into())
+        Ok(self.applied(written))
     }
 
     // PRD: E6.

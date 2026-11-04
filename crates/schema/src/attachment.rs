@@ -118,16 +118,20 @@ impl<R: References> MessageTemplate<R> {
             .strip_prefix("roles.")
             .and_then(|rest| rest.strip_suffix(".name"))
         {
-            return role
-                .parse()
-                .map(Segment::RoleName)
-                .map_err(|error| TemplateError(format!("role {role:?}: {error}")));
+            return role.parse().map(Segment::RoleName).map_err(|error| {
+                TemplateError(format!(
+                    "role {role:?} is not valid: {error}; {}",
+                    R::PLACEHOLDER_FORM
+                ))
+            });
         }
         if let Some(decision) = inner.strip_prefix("answers.") {
-            return decision
-                .parse()
-                .map(Segment::Answer)
-                .map_err(|error| TemplateError(format!("answer {decision:?}: {error}")));
+            return decision.parse().map(Segment::Answer).map_err(|error| {
+                TemplateError(format!(
+                    "answer {decision:?} is not valid: {error}; {}",
+                    R::PLACEHOLDER_FORM
+                ))
+            });
         }
         Err(TemplateError(format!(
             "unknown placeholder {{{{{inner}}}}} (expected journey.<field>, roles.<role>.name, or answers.<decision>)"
@@ -255,10 +259,22 @@ impl<R: References> JsonSchema for MessageTemplate<R> {
         "MessageTemplate".into()
     }
 
+    /// Written in place: its description names the form of its own references.
+    fn inline_schema() -> bool {
+        true
+    }
+
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let journey = JourneyField::ALL.map(|field| format!("{{{{journey.{}}}}}", field.name()));
         schemars::json_schema!({
             "type": "string",
-            "description": "A message draft with placeholders: {{journey.<name|description|created_at|url|status>}}, {{roles.<role>.name}}, {{answers.<decision>}}.",
+            "description": format!(
+                "A message draft with placeholders: {}; {}.",
+                journey.join(", "),
+                R::PLACEHOLDER_FORM
+            ),
+            "x-sketch": true,
+            "x-sketch-type": "template",
             "minLength": 1,
             "maxLength": crate::limits::BODY_BYTES_MAX,
         })
@@ -626,6 +642,22 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(resolved.segments().len(), 3);
+    }
+
+    /// A refused role or answer placeholder says how its own form names them: a graph (and
+    /// so a write) by key, a route file by id and path.
+    #[test]
+    fn a_refused_placeholder_says_the_form_it_is_written_in() {
+        let by_id = "Hi {{roles.reviewer.name}}";
+        let key = by_id
+            .parse::<MessageTemplate<KeyRefs>>()
+            .unwrap_err()
+            .to_string();
+        assert!(key.contains("by key") && key.contains("get_route"), "{key}");
+        let answer = "{{answers.scope/size}}".parse::<MessageTemplate<KeyRefs>>();
+        assert!(answer.unwrap_err().to_string().contains("by key"));
+        let file = "{{roles.Bad Id.name}}".parse::<MessageTemplate<FileRefs>>();
+        assert!(file.unwrap_err().to_string().contains("by id and path"));
     }
 
     #[test]

@@ -428,7 +428,8 @@
           ]
         },
         "offset": {
-          "$ref": "#/$defs/Days"
+          "$ref": "#/$defs/Days",
+          "description": "0 when left out."
         }
       },
       "type": "object"
@@ -439,7 +440,8 @@
           "const": "journey.created_at"
         },
         {
-          "$ref": "#/$defs/Path"
+          "$ref": "#/$defs/Path",
+          "description": "A milestone, or a date decision: its answered date, not when it was decided."
         }
       ]
     },
@@ -533,12 +535,6 @@
         "values"
       ],
       "type": "object"
-    },
-    "MessageTemplate": {
-      "description": "A message draft with placeholders: {{journey.<name|description|created_at|url|status>}}, {{roles.<role>.name}}, {{answers.<decision>}}.",
-      "maxLength": 65536,
-      "minLength": 1,
-      "type": "string"
     },
     "Node": {
       "additionalProperties": false,
@@ -874,7 +870,7 @@
               "type": "null"
             }
           ],
-          "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
+          "description": "The latest finish; a deadline only, it never holds work back. Of several deadlines on a\nnode (its own, a container's, or one carried back from work that requires it), the\nearliest wins. A date decision nobody has answered yet gives no date until it is."
         },
         "estimate": {
           "$ref": "#/$defs/Days",
@@ -960,9 +956,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Rules this node and everything inside it in or out. While the decisions it reads leave the\ncondition open, the node is conditional, not ruled out."
         },
         "requires": {
+          "description": "A required node the answers rule out drops out and blocks nothing; one still resting on\nan open decision keeps blocking.",
           "items": {
             "$ref": "#/$defs/Path"
           },
@@ -1162,7 +1160,10 @@
           ]
         },
         "message_draft": {
-          "$ref": "#/$defs/MessageTemplate"
+          "description": "A message draft with placeholders: {{journey.name}}, {{journey.description}}, {{journey.created_at}}, {{journey.url}}, {{journey.status}}; a route file names roles and decisions by id and path: `{{roles.<role id>.name}}`, `{{answers.<decision path>}}`.",
+          "maxLength": 65536,
+          "minLength": 1,
+          "type": "string"
         },
         "reference": {
           "$ref": "#/$defs/Url"

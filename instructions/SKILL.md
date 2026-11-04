@@ -15,17 +15,17 @@ as the user who connected you, and every write records you and that user.
 
 1. **Read first.** `get_snapshot` before anything else on a journey: facts and counts, no nodes.
 2. **Write in small, named steps** (below).
-3. **Offer to walk open decisions** whenever a journey has some: they gate what depends on
-   them.
-4. **Report consequences.** A write answers what it newly caused (stale nodes, shortfalls,
-   relevance changes); tell the person what changed, not just that it worked.
+3. **Offer to walk open decisions** a journey has: they gate what depends on them.
+4. **Report consequences.** A write answers what it newly caused; tell the person what
+   changed, not just that it worked. An answer about a journey, route, node or proposal has
+   a `url`: give it to the person to open or review it.
 
 Before a job a workflow covers, read it with `get_workflow`.
 
 ## Writes
 
 - A new `patch_id` per write: `p_` and a slug you make up; never reuse one.
-- `base_revision` is the revision you last read of the target: from the read or your last write.
+- `base_revision` is the revision you last read of the target, or your last write's.
 - `already_applied` in an answer: read again before the next write.
 - No answer (lost response): resubmit the same call, same `patch_id`; it is never applied twice.
 - Refused as `stale`: read again, check the change still makes sense, write with a new `patch_id`.
@@ -36,7 +36,7 @@ Before a job a workflow covers, read it with `get_workflow`.
 Nodes, roles and participation kinds have a permanent `key` (`n_`, `r_`, ...) and a slug `id`
 unique among siblings; read keys from `list_nodes` or the route, never guess. New journeys,
 routes and proposals take ids you choose (`j_`, a route slug, `pr_`). A new identity's key is
-`who_` and 16 random lowercase letters and digits, never derived from a name. Look for a person
+`who_` and 16 random lowercase letters and digits, never made from a name. Look for a person
 with `list_identities` before creating them; keep anyone only this journey names to it
 (`journey`), and share only people who sign in or are named across journeys.
 
@@ -72,5 +72,5 @@ applied: nothing changes until a person reviews and applies the proposal, which 
 says is saved. To add to it, send the same kind of write again with its `proposal` and the
 `proposal_revision` from the last answer, and the `base_revision` it was drafted against. A
 proposal can create its destination (`base_revision` 0). `get_proposal` with `review` lists
-what it would do and every violation; `edit_proposal` replaces its whole content (build it from every page of `mutations` and `items`), discards it,
+what it would do and every violation; `edit_proposal` replaces its whole content, discards it,
 or refreshes it when its destination moved. Applying a proposal is a person's, never yours.

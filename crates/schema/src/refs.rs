@@ -118,6 +118,8 @@ pub trait References:
     type KindKey: KeySlot<Key = KindKey>;
     /// A resource's own key.
     type AttachmentKey: KeySlot<Key = AttachmentKey>;
+    /// What a refused role or answer placeholder is told about how this form names them.
+    const PLACEHOLDER_FORM: &'static str;
     /// The reference to the built-in `owner` kind.
     fn owner_kind() -> Self::Kind;
 }
@@ -138,6 +140,8 @@ impl References for FileRefs {
     type RoleKey = Option<RoleKey>;
     type KindKey = Option<KindKey>;
     type AttachmentKey = Option<AttachmentKey>;
+    const PLACEHOLDER_FORM: &'static str = "a route file names roles and decisions by id and \
+        path: `{{roles.<role id>.name}}`, `{{answers.<decision path>}}`";
     fn owner_kind() -> Slug {
         crate::id::owner_kind_id()
     }
@@ -151,6 +155,8 @@ impl References for KeyRefs {
     type RoleKey = RoleKey;
     type KindKey = KindKey;
     type AttachmentKey = AttachmentKey;
+    const PLACEHOLDER_FORM: &'static str = "a write names roles and decisions by key: \
+        `{{roles.r_<role>.name}}`, `{{answers.n_<decision>}}`, keys as `get_route` lists them";
     fn owner_kind() -> KindKey {
         KindKey::owner()
     }

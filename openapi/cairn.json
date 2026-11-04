@@ -1942,7 +1942,8 @@
             ]
           },
           "offset": {
-            "$ref": "#/components/schemas/Days"
+            "$ref": "#/components/schemas/Days",
+            "description": "0 when left out."
           }
         },
         "type": "object"
@@ -1996,7 +1997,8 @@
             ]
           },
           "offset": {
-            "$ref": "#/components/schemas/Days"
+            "$ref": "#/components/schemas/Days",
+            "description": "0 when left out."
           }
         },
         "type": "object"
@@ -2022,7 +2024,8 @@
             "const": "journey.created_at"
           },
           {
-            "$ref": "#/components/schemas/Path"
+            "$ref": "#/components/schemas/Path",
+            "description": "A milestone, or a date decision: its answered date, not when it was decided."
           }
         ]
       },
@@ -2032,7 +2035,8 @@
             "const": "journey.created_at"
           },
           {
-            "$ref": "#/components/schemas/NodeKey"
+            "$ref": "#/components/schemas/NodeKey",
+            "description": "A milestone, or a date decision: its answered date, not when it was decided."
           }
         ]
       },
@@ -5807,12 +5811,6 @@
         ],
         "type": "object"
       },
-      "MessageTemplate": {
-        "description": "A message draft with placeholders: {{journey.<name|description|created_at|url|status>}}, {{roles.<role>.name}}, {{answers.<decision>}}.",
-        "maxLength": 65536,
-        "minLength": 1,
-        "type": "string"
-      },
       "Mine": {
         "additionalProperties": false,
         "description": "The nodes the caller participates in.",
@@ -6734,7 +6732,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Pin a node's date (`repin`).",
+            "description": "Pin a node's date.",
             "properties": {
               "date": {
                 "$ref": "#/components/schemas/When",
@@ -6758,7 +6756,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Move a pin by a number of days (`shift`).",
+            "description": "Move a pin by a number of days.",
             "properties": {
               "node": {
                 "$ref": "#/components/schemas/NodeKey",
@@ -6782,7 +6780,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Remove a pin (`unpin`).",
+            "description": "Remove a pin.",
             "properties": {
               "node": {
                 "$ref": "#/components/schemas/NodeKey",
@@ -7622,7 +7620,7 @@
                 "type": "null"
               }
             ],
-            "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
+            "description": "The latest finish; a deadline only, it never holds work back. Of several deadlines on a\nnode (its own, a container's, or one carried back from work that requires it), the\nearliest wins. A date decision nobody has answered yet gives no date until it is."
           },
           "estimate": {
             "$ref": "#/components/schemas/Days",
@@ -7701,9 +7699,11 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Rules this node and everything inside it in or out. While the decisions it reads leave the\ncondition open, the node is conditional, not ruled out."
           },
           "requires": {
+            "description": "A required node the answers rule out drops out and blocks nothing; one still resting on\nan open decision keeps blocking.",
             "items": {
               "$ref": "#/components/schemas/NodeKey"
             },
@@ -8085,7 +8085,7 @@
                 "type": "null"
               }
             ],
-            "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
+            "description": "The latest finish; a deadline only, it never holds work back. Of several deadlines on a\nnode (its own, a container's, or one carried back from work that requires it), the\nearliest wins. A date decision nobody has answered yet gives no date until it is."
           },
           "estimate": {
             "$ref": "#/components/schemas/Days",
@@ -8171,9 +8171,11 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Rules this node and everything inside it in or out. While the decisions it reads leave the\ncondition open, the node is conditional, not ruled out."
           },
           "requires": {
+            "description": "A required node the answers rule out drops out and blocks nothing; one still resting on\nan open decision keeps blocking.",
             "items": {
               "$ref": "#/components/schemas/Path"
             },
@@ -12434,7 +12436,10 @@
             "$ref": "#/components/schemas/AttachmentKey"
           },
           "message_draft": {
-            "$ref": "#/components/schemas/MessageTemplate"
+            "description": "A message draft with placeholders: {{journey.name}}, {{journey.description}}, {{journey.created_at}}, {{journey.url}}, {{journey.status}}; a write names roles and decisions by key: `{{roles.r_<role>.name}}`, `{{answers.n_<decision>}}`, keys as `get_route` lists them.",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
           },
           "reference": {
             "$ref": "#/components/schemas/Url"
@@ -12506,7 +12511,10 @@
             ]
           },
           "message_draft": {
-            "$ref": "#/components/schemas/MessageTemplate"
+            "description": "A message draft with placeholders: {{journey.name}}, {{journey.description}}, {{journey.created_at}}, {{journey.url}}, {{journey.status}}; a route file names roles and decisions by id and path: `{{roles.<role id>.name}}`, `{{answers.<decision path>}}`.",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
           },
           "reference": {
             "$ref": "#/components/schemas/Url"

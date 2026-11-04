@@ -544,3 +544,58 @@ async fn review_items_come_a_page_at_a_time() {
     );
     assert_eq!(rest["items"].get("next"), None);
 }
+
+/// A write drafting a message into the vendor evaluation's route draft: `message` on the
+/// access request's node, as proposal `pr_message`, at the route's revision `base`.
+fn drafting_message(base: u64, message: &str) -> Value {
+    json!({ "target": { "route": "vendor-evaluation" }, "base_revision": base,
+        "patch_id": "p_message", "note": "Draft the access request", "proposal": "pr_message",
+        "mutations": [
+            { "op": "open_draft", "source": "edit" },
+            { "op": "add_resource", "node": "n_access", "resource": {
+                "key": "a_access_ask", "message_draft": message } },
+        ] })
+}
+
+// PRD: A10, I4.
+/// A write names roles by key, as `get_route` lists them: a placeholder naming a role by its
+/// id is refused with the form a write takes and where keys are read, and the
+/// same placeholder by key is saved.
+#[tokio::test]
+async fn a_placeholder_naming_a_role_by_id_is_refused_with_the_form_a_write_takes() {
+    let world = World::new();
+    let ann = user("u_ann");
+    world.vendor_journey().await;
+    let routes = world
+        .ok(&ann, "get_route", json!({ "route": "vendor-evaluation" }))
+        .await;
+    let base = routes["revision"].as_u64().expect("a route revision");
+
+    let by_id = world
+        .call(
+            &ann,
+            "apply_patch",
+            drafting_message(base, "Hi {{roles.reviewer.name}}"),
+        )
+        .await;
+    let Err(cairn_mcp::ToolError::Arguments { path, message }) = &by_id else {
+        panic!("{by_id:?}");
+    };
+    assert_eq!(path, "mutations[1].resource.message_draft");
+    assert!(
+        message.starts_with("message draft: role \"reviewer\""),
+        "{message}"
+    );
+    assert!(
+        message.contains("r_") && message.contains("get_route"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("id and path"),
+        "a write is not told the file form: {message}"
+    );
+
+    let by_key = drafting_message(base, "Hi {{roles.r_findings_reviewer.name}}");
+    let saved = world.ok(&ann, "apply_patch", by_key).await;
+    assert_eq!(saved["status"], "saved");
+}

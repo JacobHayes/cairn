@@ -1701,6 +1701,7 @@ export interface components {
         DateRule: {
             after?: components["schemas"]["DateSourceResolved"] | components["schemas"]["DateSourceResolved"][];
             before?: components["schemas"]["DateSourceResolved"] | components["schemas"]["DateSourceResolved"][];
+            /** @description 0 when left out. */
             offset?: components["schemas"]["Days"];
         } & (unknown | unknown);
         /**
@@ -1710,6 +1711,7 @@ export interface components {
         DateRule2: {
             after?: components["schemas"]["DateSource"] | components["schemas"]["DateSource"][];
             before?: components["schemas"]["DateSource"] | components["schemas"]["DateSource"][];
+            /** @description 0 when left out. */
             offset?: components["schemas"]["Days"];
         } & (unknown | unknown);
         /** @description Which date rule a date relationship is. */
@@ -2973,8 +2975,6 @@ export interface components {
             /** @description The values it may equal. */
             values: components["schemas"]["ConditionValue"][];
         };
-        /** @description A message draft with placeholders: {{journey.<name|description|created_at|url|status>}}, {{roles.<role>.name}}, {{answers.<decision>}}. */
-        MessageTemplate: string;
         /** @description The nodes the caller participates in. */
         Mine: {
             /** @description The nodes, in key order, each with the participation kinds the caller holds on it. */
@@ -3430,8 +3430,9 @@ export interface components {
             choices?: components["schemas"]["Choices"];
             description?: components["schemas"]["Markdown"] | null;
             /**
-             * @description The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);
-             *     a deadline only, it never holds work back.
+             * @description The latest finish; a deadline only, it never holds work back. Of several deadlines on a
+             *     node (its own, a container's, or one carried back from work that requires it), the
+             *     earliest wins. A date decision nobody has answered yet gives no date until it is.
              */
             due_by?: components["schemas"]["DateRule"] | null;
             /**
@@ -3460,7 +3461,15 @@ export interface components {
             participations?: components["schemas"]["ParticipationsResolved"];
             placeholder?: boolean;
             prompt?: components["schemas"]["Markdown"];
+            /**
+             * @description Rules this node and everything inside it in or out. While the decisions it reads leave the
+             *     condition open, the node is conditional, not ruled out.
+             */
             relevant_when?: components["schemas"]["ConditionResolved"] | null;
+            /**
+             * @description A required node the answers rule out drops out and blocks nothing; one still resting on
+             *     an open decision keeps blocking.
+             */
             requires?: components["schemas"]["NodeKey"][];
             requires_artifact?: boolean;
             /** @description Completing needs every checklist item ticked. */
@@ -3484,8 +3493,9 @@ export interface components {
             choices?: components["schemas"]["Choices"];
             description?: components["schemas"]["Markdown"] | null;
             /**
-             * @description The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);
-             *     a deadline only, it never holds work back.
+             * @description The latest finish; a deadline only, it never holds work back. Of several deadlines on a
+             *     node (its own, a container's, or one carried back from work that requires it), the
+             *     earliest wins. A date decision nobody has answered yet gives no date until it is.
              */
             due_by?: components["schemas"]["DateRule2"] | null;
             /**
@@ -3514,7 +3524,15 @@ export interface components {
             participations?: components["schemas"]["Participations"];
             placeholder?: boolean;
             prompt?: components["schemas"]["Markdown"];
+            /**
+             * @description Rules this node and everything inside it in or out. While the decisions it reads leave the
+             *     condition open, the node is conditional, not ruled out.
+             */
             relevant_when?: components["schemas"]["Condition"] | null;
+            /**
+             * @description A required node the answers rule out drops out and blocks nothing; one still resting on
+             *     an open decision keeps blocking.
+             */
             requires?: components["schemas"]["Path"][];
             requires_artifact?: boolean;
             /** @description Completing needs every checklist item ticked. */
@@ -4906,7 +4924,8 @@ export interface components {
         Resource: {
             example?: components["schemas"]["Url"];
             key: components["schemas"]["AttachmentKey"];
-            message_draft?: components["schemas"]["MessageTemplate"];
+            /** @description A message draft with placeholders: {{journey.name}}, {{journey.description}}, {{journey.created_at}}, {{journey.url}}, {{journey.status}}; a write names roles and decisions by key: `{{roles.r_<role>.name}}`, `{{answers.n_<decision>}}`, keys as `get_route` lists them. */
+            message_draft?: string;
             reference?: components["schemas"]["Url"];
             template?: components["schemas"]["Url"];
             tip?: components["schemas"]["Markdown"];
@@ -4916,7 +4935,8 @@ export interface components {
         Resource2: {
             example?: components["schemas"]["Url"];
             key?: components["schemas"]["AttachmentKey"] | null;
-            message_draft?: components["schemas"]["MessageTemplate"];
+            /** @description A message draft with placeholders: {{journey.name}}, {{journey.description}}, {{journey.created_at}}, {{journey.url}}, {{journey.status}}; a route file names roles and decisions by id and path: `{{roles.<role id>.name}}`, `{{answers.<decision path>}}`. */
+            message_draft?: string;
             reference?: components["schemas"]["Url"];
             template?: components["schemas"]["Url"];
             tip?: components["schemas"]["Markdown"];

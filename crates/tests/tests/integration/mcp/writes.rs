@@ -366,8 +366,8 @@ async fn stale_and_resubmitted_writes_are_answered_as_the_service_answers() {
     keys.sort_unstable();
     assert!(
         keys.iter()
-            .all(|key| ["consequences", "revision", "status"].contains(key)),
-        "a write answers its revision and what it caused, not what it was sent: {keys:?}"
+            .all(|key| ["consequences", "revision", "status", "url"].contains(key)),
+        "a write answers its revision, its page and what it caused, not what it was sent: {keys:?}"
     );
 
     let stale = world
