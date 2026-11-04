@@ -2557,7 +2557,7 @@ export interface components {
         /** @description Starts with "i_"; at most id_bytes_max (64) bytes. */
         InsertionKey: string;
         /**
-         * @description What inserting a route version into a graph asks and does by default: where each role and
+         * @description What inserting a route version into a journey asks and does by default: where each role and
          *     kind of the route lands, which nodes are left out, and which roots are placed.
          */
         InsertionPlan: {

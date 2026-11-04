@@ -100,9 +100,6 @@ pub struct RouteApplyRequest {
     /// The published versions the patch reads (the latest, for a patch opening a draft from it).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<RouteVersion>,
-    /// The routes an insertion in the patch reads (B13), as `GET /api/routes/{id}` answers them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub routes: Vec<Route>,
     /// The deployment context (E6): identities a participation names.
     pub deployment: Deployment,
     /// The patch; it targets the route.
@@ -145,7 +142,7 @@ pub fn apply_route_locally(request: &RouteApplyRequest) -> Result<Route, HostErr
     if let Some(route) = &request.route {
         records.routes.insert(id.clone(), route.clone());
     }
-    hold_versions(&mut records, &request.versions, &request.routes);
+    hold_versions(&mut records, &request.versions, &[]);
     let inputs = ApplyInputs {
         today: request.today,
         at: request.at,

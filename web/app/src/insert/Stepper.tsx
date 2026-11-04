@@ -3,8 +3,7 @@
 // route declares roles or kinds, who they become here. Placing and mapping are previewed by
 // the tab's engine as the incoming root and its wiring on the canvas, in review's Add style;
 // `Review` drafts one `insert_route` proposal and opens proposal review (I5: an agent's
-// insertion and a person's are reviewed the same way). The same stepper serves a journey and a
-// route draft, since both are an `Authored` graph.
+// insertion and a person's are reviewed the same way). Only a journey takes an inserted route.
 import "./insert.css";
 import { plainText } from "../ui/markdown.tsx";
 
@@ -13,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { canHoldChildren, type Graph, nodesByPath, pathOf, titleIn } from "../authoring/graph.ts";
 import { Picker } from "../authoring/parts.tsx";
-import { domainOf, type Authored } from "../authoring/target.ts";
+import { domainOf, type JourneyAuthored } from "../authoring/target.ts";
 import { authorCommand } from "../authoring/write.ts";
 import { readDraft, writeDraft } from "../data/drafts.ts";
 import { newPatchId } from "../data/writes.ts";
@@ -76,7 +75,7 @@ function ChooseStep({ onChoose }: { onChoose: (route: string, version: number) =
 }
 
 /** A list of graph nodes picked one by one: those chosen, each removable, and a picker to add another. */
-function NodePicks({ label, authored, chosen, onChange }: { label: string; authored: Authored; chosen: readonly string[]; onChange: (next: string[]) => void }) {
+function NodePicks({ label, authored, chosen, onChange }: { label: string; authored: JourneyAuthored; chosen: readonly string[]; onChange: (next: string[]) => void }) {
   const options = nodesByPath(authored.tree)
     .filter((node) => !chosen.includes(node.key))
     .map((node) => ({ value: node.key, label: `${node.title} (${pathOf(authored.tree, node.key)})` }));
@@ -96,7 +95,7 @@ function NodePicks({ label, authored, chosen, onChange }: { label: string; autho
   );
 }
 
-function PlaceStep({ authored, plan, choices, onChange }: { authored: Authored; plan: Plan; choices: Choices; onChange: (next: Partial<Choices>) => void }) {
+function PlaceStep({ authored, plan, choices, onChange }: { authored: JourneyAuthored; plan: Plan; choices: Choices; onChange: (next: Partial<Choices>) => void }) {
   const containers = nodesByPath(authored.tree).filter((node) => canHoldChildren(node.kind));
   return (
     <div className="stack" data-testid="step-place">
@@ -116,7 +115,7 @@ function PlaceStep({ authored, plan, choices, onChange }: { authored: Authored; 
   );
 }
 
-function PeopleStep({ rows, where, onMap }: { rows: readonly PeopleRow[]; where: string; onMap: (row: PeopleRow, mapping: Mapping) => void }) {
+function PeopleStep({ rows, onMap }: { rows: readonly PeopleRow[]; onMap: (row: PeopleRow, mapping: Mapping) => void }) {
   return (
     <div className="stack" data-testid="step-people">
       {rows.map((row) => (
@@ -127,7 +126,7 @@ function PeopleStep({ rows, where, onMap }: { rows: readonly PeopleRow[]; where:
               aria-label={`${row.title} becomes`}
               value={row.mapping === "add" ? "" : row.mapping.existing}
               none={row.type === "role" ? "New role" : "New kind"}
-              options={row.options.map((option) => ({ value: option.key, label: `${option.title} (${where})` }))}
+              options={row.options.map((option) => ({ value: option.key, label: `${option.title} (this journey)` }))}
               onChange={(event) => { onMap(row, event.target.value === "" ? "add" : { existing: event.target.value }); }}
             />
           </label>
@@ -157,7 +156,7 @@ function Refusal({ candidate }: { candidate: Candidate }) {
 }
 
 export interface InsertStepperProps {
-  authored: Authored;
+  authored: JourneyAuthored;
   /** The container the root is first placed under (a container's "Insert route here"). */
   parent: string | undefined;
   onClose: () => void;
@@ -166,7 +165,7 @@ export interface InsertStepperProps {
 }
 
 /** The stepper's state: kept across a reload, and what it plans and previews as. */
-function useInsertion(authored: Authored, parent: string | undefined, onPreview: InsertStepperProps["onPreview"]) {
+function useInsertion(authored: JourneyAuthored, parent: string | undefined, onPreview: InsertStepperProps["onPreview"]) {
   const draftKey = stepperDraftKey(domainOf(authored));
   // Corrected on the way in, once: the machine is the draft's owner from then on.
   const [held] = useState(() => heldOf(readDraft(draftKey), authored.tree, parent));
@@ -235,7 +234,6 @@ export function InsertStepper({ authored, parent, onClose, onPreview }: InsertSt
       {step === 3 && plan !== undefined ? (
         <PeopleStep
           rows={plan.rows}
-          where={"journey" in authored.target ? "this journey" : "this draft"}
           onMap={(row, mapping) => {
             change(row.type === "role" ? { roles: { ...choices.roles, [row.key]: mapping } } : { kinds: { ...choices.kinds, [row.key]: mapping } });
           }}

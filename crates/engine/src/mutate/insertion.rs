@@ -1,5 +1,5 @@
 //! Inserting a route (B13): one mutation copies a published route version into the
-//! patch's journey or route draft under a chosen parent, with every key it creates derived
+//! patch's journey under a chosen parent, with every key it creates derived
 //! from the insertion's key ([`crate::insertion::mint`]), the route's roles and kinds
 //! mapped onto the graph's, the nodes the insertion leaves out dropped with their subtrees,
 //! and the wiring to the graph's own nodes added in the same event. Each copied root keeps a
@@ -677,10 +677,9 @@ fn limits(
 }
 
 /// B13 steps 4 to 6: the records, in the order replay applies them: roles and kinds, the
-/// nodes (and in a journey their initial states), the wiring written on graph nodes, and
+/// nodes (and their initial states), the wiring written on graph nodes, and
 /// the insertion.
 fn writes(session: &Session<'_>, planned: Plan) -> Vec<Write> {
-    let journey = session.journey().is_some();
     let mut writes = Vec::new();
     writes.extend(
         planned
@@ -698,9 +697,7 @@ fn writes(session: &Session<'_>, planned: Plan) -> Vec<Write> {
         let state = NodeState::initial(node.kind());
         let key = node.key.clone();
         writes.push(session.put(GraphRecord::Node(node)));
-        if journey {
-            writes.push(session.put(GraphRecord::NodeState { node: key, state }));
-        }
+        writes.push(session.put(GraphRecord::NodeState { node: key, state }));
     }
     for edge in planned.host_edges {
         writes.push(session.put(GraphRecord::Edge(edge)));

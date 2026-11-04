@@ -4723,7 +4723,7 @@
       },
       "InsertionPlan": {
         "additionalProperties": false,
-        "description": "What inserting a route version into a graph asks and does by default: where each role and\nkind of the route lands, which nodes are left out, and which roots are placed.",
+        "description": "What inserting a route version into a journey asks and does by default: where each role and\nkind of the route lands, which nodes are left out, and which roots are placed.",
         "properties": {
           "kinds": {
             "description": "One row per participation kind of the route.",
@@ -6428,7 +6428,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Insert a published route version under a parent, wired to the graph's own nodes and\nwith its roles and kinds mapped, in one event. Each copied root keeps a pointer to the\nversion.",
+            "description": "Insert a published route version into a journey under a parent, wired to the graph's own nodes and\nwith its roles and kinds mapped, in one event. Each copied root keeps a pointer to the\nversion.",
             "properties": {
               "edges": {
                 "description": "The wiring: each edge joins one route node and one node of the graph.",

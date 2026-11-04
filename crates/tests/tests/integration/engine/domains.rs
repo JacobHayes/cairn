@@ -154,9 +154,8 @@ fn walk_route(records: &Records, ops: &mut BTreeSet<String>) -> Records {
     )
 }
 
-/// B13: a route inserted into a route draft survives the publish with its root's pointer, a
-/// second insert under the same parent finds no free root id when the id is at the length
-/// limit, and a journey started from that version holds the inserted nodes as its own.
+/// B13: a second insert under the same parent finds no free root id when the id is at the
+/// length limit.
 fn walk_insertion(records: &Records, ops: &mut BTreeSet<String>) -> Records {
     const REUSE: &str = "{route: reuse}";
     let reject = |records: &Records, target: &str, mutations: &str| {
@@ -177,32 +176,12 @@ fn walk_insertion(records: &Records, ops: &mut BTreeSet<String>) -> Records {
         ),
         ops,
     );
-    let insert = "- op: open_draft\n  source: edit\n- op: insert_route\n  insertion: i_reuse\n  route: {route: reuse, version: 1}\n  parent: n_reporting\n";
-    let records = accept(&records, ROUTE, insert, ops);
-    let again = insert
-        .replace("open_draft\n  source: edit\n- op: ", "")
-        .replace("i_reuse", "i_again");
+    let insert = "- op: insert_route\n  insertion: i_reuse\n  route: {route: reuse, version: 1}\n  parent: n_reporting\n";
+    let records = accept(&records, JOURNEY, insert, ops);
+    let again = insert.replace("i_reuse", "i_again");
     assert_eq!(
-        reject(&records, ROUTE, &again),
+        reject(&records, JOURNEY, &again),
         [ViolationCode::InsertionInvalid]
-    );
-    let records = accept(&records, ROUTE, "- op: publish_draft\n", ops);
-    let pointed = |graph: &cairn_schema::Graph| {
-        graph
-            .nodes
-            .values()
-            .filter(|node| node.from_route.is_some())
-            .count()
-    };
-    assert!(records.versions.values().any(|v| pointed(&v.graph) == 1));
-    let start =
-        "- op: create_journey\n  name: Started\n  from: {route: vendor-evaluation, version: 3}\n";
-    let started = accept(&records, "{journey: j_reuse}", start, ops);
-    let graph = &started.journeys[&"j_reuse".parse().unwrap()].graph;
-    assert_eq!(
-        pointed(graph),
-        1,
-        "a journey keeps the pointer on the nodes it copies"
     );
     records
 }

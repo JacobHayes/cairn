@@ -246,8 +246,6 @@ export interface AppliedLocally {
 export interface RouteApplyRequest {
   route?: Schema<"Route">;
   versions?: Schema<"RouteVersion">[];
-  /** The routes an insertion in the patch reads. */
-  routes?: Schema<"Route">[];
   deployment: Schema<"Deployment">;
   patch: Schema<"Patch">;
   today: string;

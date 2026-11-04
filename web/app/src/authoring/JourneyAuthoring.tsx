@@ -41,6 +41,7 @@ export function JourneyAuthoringBar({
         <StructureTools
           authored={authored}
           container={undefined}
+          align="end"
           onAdded={(node) => {
             // The node just added is selected, so the view draws it whatever its step, filter and search would hide.
             void navigate(graphPath(journey, view, { node: node.key }, search));

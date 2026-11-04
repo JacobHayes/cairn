@@ -1,10 +1,10 @@
 ---
-description: Reuse a route, a saved piece of a process, by proposing its insertion into a journey or a route draft.
+description: Reuse a route, a saved piece of a process, by proposing its insertion into a journey.
 ---
 
 # Insert a route
 
-Any route can be inserted under a node of a journey or a route draft. Inserting copies a
+Any route can be inserted under a node of a journey. Inserting copies a
 published version in one step; afterwards the nodes are ordinary and can be edited like any
 other. The copied root keeps a pointer to the route and version it came from, nothing more.
 
@@ -14,7 +14,7 @@ other. The copied root keeps a pointer to the route and version it came from, no
 2. **Choose where.** Pick the `parent` (a group, deliverable, or action; leave it out for
    the top level) and what the route's root should wait for and what should wait for it.
    Wiring goes through the root: containment carries it to everything inside.
-3. **Draft it as a proposal.** `apply_patch` on the journey (or route) with `proposal`, a
+3. **Draft it as a proposal.** `apply_patch` on the journey with `proposal`, a
    `note` and one `insert_route` mutation: a new `insertion` key (`i_` and a slug; every new key derives
    from it), the `route` as `{"route": ..., "version": ...}`, the `parent`, and `edges`, each
    joining one node of the route and one node of the graph:
@@ -38,6 +38,3 @@ other. The copied root keeps a pointer to the route and version it came from, no
    and apply it. Each root gets the next free id among its siblings (`security-review-2`
    when the first is there); for a route with one root, name it with `root_title` if the
    journey needs a clearer one.
-
-To insert into a published route, put an `open_draft` mutation (`source: edit`) before the
-insertion in the same proposal.

@@ -4,7 +4,7 @@
 // is not asked for on every keystroke.
 import { HostFailure } from "@cairn/wasm";
 import type { Graph, Mutation } from "../authoring/graph.ts";
-import type { Authored } from "../authoring/target.ts";
+import type { JourneyAuthored } from "../authoring/target.ts";
 import { Skewed, type Deriver } from "../data/host.ts";
 import { beforeWork, previewPolicy, type ReadSource } from "../data/keyed-read.ts";
 import { useKeyedRead, useSession, useCaller } from "../data/react.ts";
@@ -29,7 +29,7 @@ function reasonsOf(thrown: unknown): string[] {
 interface CandidateArgs {
   deriver: Deriver;
   user: string;
-  authored: Authored;
+  authored: JourneyAuthored;
   mutation: Mutation;
   copy: RouteCopy;
 }
@@ -43,12 +43,8 @@ const CANDIDATE: ReadSource<CandidateArgs, Candidate> = {
     const actor = { user };
     const now = new Date().toISOString();
     try {
-      if ("journey" in authored.target) {
-        const applied = await deriver.apply(authored.target.journey, { patch, at: now, actor, versions: [copy.version], routes: [copy.route] });
-        return { status: "placed", before: authored.graph, after: applied.document.journey.graph };
-      }
-      const route = await deriver.applyRoute({ patch, at: now, actor, today: authored.today, deployment: authored.deployment, versions: [copy.version], routes: [copy.route], ...(authored.route === undefined ? {} : { route: authored.route }) });
-      return { status: "placed", before: authored.graph, after: route.draft?.graph ?? authored.graph };
+      const applied = await deriver.apply(authored.target.journey, { patch, at: now, actor, versions: [copy.version], routes: [copy.route] });
+      return { status: "placed", before: authored.graph, after: applied.document.journey.graph };
     } catch (thrown) {
       if (thrown instanceof DOMException || thrown instanceof Skewed) {
         throw thrown;
@@ -59,7 +55,7 @@ const CANDIDATE: ReadSource<CandidateArgs, Candidate> = {
 };
 
 /** The graph `authored` would hold after `mutation` inserts the route `copy`, or why not; pending while it settles. */
-export function useCandidate(authored: Authored, mutation: Mutation | undefined, copy: RouteCopy | undefined): Candidate {
+export function useCandidate(authored: JourneyAuthored, mutation: Mutation | undefined, copy: RouteCopy | undefined): Candidate {
   const { deriver } = useSession();
   const { caller } = useCaller();
   const user = caller?.user ?? "u_local";
@@ -69,8 +65,8 @@ export function useCandidate(authored: Authored, mutation: Mutation | undefined,
       ? undefined
       : {
           of: [JSON.stringify(authored.target)],
-          // The route's revision and version are what it inserts; the deployment and the day are what the engine reads besides the graph.
-          freshness: [authored.revision, authored.deploymentRevision, authored.today, authored.route?.revision, JSON.stringify(mutation), copy.version.version, copy.route.revision, user],
+          // The inserted route's revision and version; the deployment and the day are what the engine reads besides the graph.
+          freshness: [authored.revision, authored.deploymentRevision, authored.today, JSON.stringify(mutation), copy.version.version, copy.route.revision, user],
           args: { deriver, user, authored, mutation, copy },
         },
   );

@@ -25,7 +25,7 @@ import { useUnsavedForms, type UnsavedForm } from "../authoring/unsaved.ts";
 import { blockedWords, DraftCard, ResultBand, RouteHeader, unsavedWords, useDraftViolations } from "../authoring/RouteDraft.tsx";
 import { DeletingRoute } from "../routes/DeleteRoute.tsx";
 import { StructureTools } from "../authoring/StructureTools.tsx";
-import { domainOf, routeAuthored, type Authored } from "../authoring/target.ts";
+import { routeAuthored, type Authored } from "../authoring/target.ts";
 import { RouteCanvas } from "../canvas/RouteCanvas.tsx";
 import { stepsFor } from "../canvas/ladder.ts";
 import { graphViewFrom } from "../canvas/settings.ts";
@@ -45,9 +45,6 @@ import { ROUTES_INDEX_PATH, routePath, routeScreenOf, routeSwitched, versionIn }
 import { openDraft } from "../routes/model.ts";
 import { useRouteRead, VersionCard } from "../routes/RouteCard.tsx";
 import { RouteStages } from "../routes/RouteStages.tsx";
-import { InsertionCanvas } from "../insert/Preview.tsx";
-import { useInserting } from "../insert/entry.ts";
-import { InsertStepper } from "../insert/Stepper.tsx";
 import { Inspector, useFrameActions, useFrameState, usePageKeys } from "../shell/frame.tsx";
 import { useEscapeTo } from "../shell/useEscapeTo.ts";
 import { treeOf } from "../authoring/graph.ts";
@@ -147,17 +144,10 @@ interface FrameProps {
   imports: ImportFlow;
 }
 
-/** What a draft's inspector holds: the stepper while a route is being inserted, else the draft card (where the inspector has a column) or the open node's form. */
-function DraftInspector({ authored, held, selected, card, close, inserting }: { authored: Authored; held: Held | undefined; selected: string | undefined; card: ReactNode; close: string; inserting: ReturnType<typeof useInserting> }) {
+/** What a draft's inspector holds: the draft card (where the inspector has a column) or the open node's form. */
+function DraftInspector({ authored, held, selected, card, close }: { authored: Authored; held: Held | undefined; selected: string | undefined; card: ReactNode; close: string }) {
   const navigate = useNavigate();
   const id = "route" in authored.target ? authored.target.route : "";
-  if (inserting.at !== undefined) {
-    return (
-      <Inspector focus="insert-route">
-        <InsertStepper key={`${domainOf(authored)}:${inserting.at.parent ?? ""}`} authored={authored} parent={inserting.at.parent} onClose={inserting.close} onPreview={inserting.setPreview} />
-      </Inspector>
-    );
-  }
   if (selected === undefined) {
     return card === undefined ? null : (
       <Inspector focus={`${id}:draft`} reveal={false}>
@@ -202,7 +192,6 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   const { screen } = useScreen();
   const id = shown.route.header.id;
   const drawing = useEdgeDrawing(authored);
-  const inserting = useInserting(`route:${id}`);
   const violations = useDraftViolations(authored);
   const unsaved = useUnsavedForms(authored);
   const here = (node: string | undefined) => routePath(id, { screen, node }, search);
@@ -219,29 +208,24 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   const discard = () => void write.run({ target, baseRevision: shown.route.revision, mutations: [{ op: "discard_draft" }] }, () => { void navigate(here(undefined)); });
   const card = <DraftCard route={id} violations={violations} hrefOf={hrefOf} write={write} blocked={blocked} unsaved={unsaved} onShow={show} titleOf={titleOf} onPublish={publish} onDiscard={discard} stages={<RouteStages shown={valueOf(derived)} schedule={schedule} />} />;
   const close = here(undefined);
-  // The line's card is the inspector's only while no node is open and no route is being placed.
-  const line = selected === undefined && inserting.at === undefined ? edge : undefined;
+  // The line's card is the inspector's only while no node is open.
+  const line = selected === undefined ? edge : undefined;
   useEscapeTo(selected === undefined && line === undefined ? undefined : close);
-  const fills = screen === "graph" || inserting.preview !== undefined;
+  const fills = screen === "graph";
   const head = (
     <>
       <RouteHeader route={shown.route} of="draft" screen={screen} node={selected} write={write} blocked={blocked} onBlocked={onBlocked} onPublish={publish} imports={imports} />
       <ResultOf result={result} setResult={setResult} />
       <div className="row route-tools">
-        <StructureTools authored={authored} container={undefined} onAdded={(node) => void navigate(here(node.key))} onInsert={() => { inserting.start(undefined); }} />
+        <StructureTools authored={authored} container={undefined} onAdded={(node) => void navigate(here(node.key))} />
       </div>
       <DrawingBanner drawing={drawing} />
     </>
   );
-  const body =
-    inserting.preview === undefined ? (
-      <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={line} onPick={drawing.pick} />
-    ) : (
-      <InsertionCanvas preview={inserting.preview} domain={id} />
-    );
+  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={line} onPick={drawing.pick} />;
   return (
     <ConnectContext value={drawing}>
-      <Workspace head={head} body={body} fills={fills} inspector={<DraftInspector authored={authored} held={valueOf(derived)} selected={selected} card={line === undefined ? card : undefined} close={close} inserting={inserting} />} />
+      <Workspace head={head} body={body} fills={fills} inspector={<DraftInspector authored={authored} held={valueOf(derived)} selected={selected} card={line === undefined ? card : undefined} close={close} />} />
     </ConnectContext>
   );
 }

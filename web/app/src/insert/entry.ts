@@ -1,5 +1,5 @@
-// C19: where inserting a route starts, on any screen that can: the journey's `⋯`, a container's
-// `⋯`, and a draft's Add. The frame that can show the stepper provides `start`; a screen with
+// C19: where inserting a route starts, on any screen that can: the journey's `⋯` and a container's
+// `⋯`. The frame that can show the stepper provides `start`; a screen with
 // no frame around it provides none, and offers no entry.
 import { createContext, useContext, useState } from "react";
 

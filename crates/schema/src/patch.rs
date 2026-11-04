@@ -227,7 +227,7 @@ pub struct InsertionAsk {
 }
 
 // PRD: B13, C19.
-/// What inserting a route version into a graph asks and does by default: where each role and
+/// What inserting a route version into a journey asks and does by default: where each role and
 /// kind of the route lands, which nodes are left out, and which roots are placed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -640,7 +640,7 @@ pub enum Mutation {
         resource: AttachmentKey,
     },
     // PRD: B13.
-    /// Insert a published route version under a parent, wired to the graph's own nodes and
+    /// Insert a published route version into a journey under a parent, wired to the graph's own nodes and
     /// with its roles and kinds mapped, in one event. Each copied root keeps a pointer to the
     /// version.
     InsertRoute {

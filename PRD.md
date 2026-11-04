@@ -30,8 +30,8 @@ The glossary: one meaning per term, used in code and docs.
 | Term | Meaning |
 |---|---|
 | **Deployment** | One installation and one trust boundary: users, identities, routes, journeys. |
-| **Route** | A named template graph: immutable numbered **versions** and at most one **draft**; no state. It starts a journey or is inserted into a graph. |
-| **Insertion** | Copying a route version into a graph with fresh keys. Avoid: template, snippet, module, sub-route. |
+| **Route** | A named template graph: immutable numbered **versions** and at most one **draft**; no state. It starts a journey or is inserted into a journey. |
+| **Insertion** | Copying a route version into a journey with fresh keys. Avoid: template, snippet, module, sub-route. |
 | **Journey** | A live graph with state: answers, node states, participations, pins, snoozes, notes, links, owners, history. Status `active`, `completed`, or `archived`. |
 | **Journey owner** | An identity responsible for a journey. Not a participation; never saved into a route. |
 | **Lineage** | A pointer to the route version a journey or an inserted root was copied from. Nothing follows the route afterwards. |
@@ -128,7 +128,7 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **B8** Save as route: a journey's structure (no state, answers, notes, or owners) becomes a new route draft or a new draft of an existing route, keys kept. Review maps each named identity to a role or drops it, and can exclude nodes.
 - **B10** Breakdown: deliverables and actions gain children by hand or by proposal, including one child per role member. A placeholder needs breakdown until it has children or is marked `atomic`.
 - **B11** Completing a journey is the user's call; Cairn suggests it when a journey with nodes has nothing in scope left, or its `final` milestone is done. A completed journey stays editable and can reopen. An archived one accepts only a status move.
-- **B13** Insert a route version into a journey or route draft, under a container or at the top. Its roles and kinds map onto the graph's or are added; nodes can be left out. Each inserted root keeps a lineage. In a journey the copies start in initial states.
+- **B13** Insert a route version into a journey, under a container or at the top. Its roles and kinds map onto the graph's or are added; nodes can be left out. Each inserted root keeps a lineage. The copies start in initial states.
 - **B15** Save a selection as a route: the selected subtrees become a new route draft with the review of save as route. Nothing outside is carried, and every reference cut at the boundary is listed.
 
 ### C. Graph, navigation, and views
@@ -153,7 +153,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **C16** Every journey, node, edge, and proposal has one address, with the view in the query. Home lists the viewer's work that can move now and the proposals waiting on them. A journey's front page is its summary.
 - **C17** A route page shows the draft if open, else the latest version, with any version selectable; the draft is editable there and versions are read-only.
 - **C18** Journey summary: what is left and what is in the way of it, in lists that each open in full.
-- **C19** Insert a route from a journey, container, or draft, reviewed as a proposal. Save a selection as a route from a canvas selection.
+- **C19** Insert a route from a journey or a container, reviewed as a proposal. Save a selection as a route from a canvas selection.
 - **C20** A guided tour, offered once on Home and again on request, on a practice journey made for the person and deleted at the end.
 
 ### D. Node state and lifecycle

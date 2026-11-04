@@ -45,28 +45,26 @@ fn fixture_routes_round_trip_byte_for_byte() {
     }
 }
 
-/// A13: a route holding an inserted root writes its pointer in the file and reads it back.
+/// A13: a node that carries the pointer of an insertion made earlier writes it in the file
+/// and reads it back.
 #[test]
 fn an_inserted_roots_pointer_round_trips() {
-    let records = support::with_route(support::seeded("hiring-loop"), "security-review");
-    let insert = "- op: open_draft\n  source: edit\n- op: insert_route\n  insertion: i_review\n  route: {route: security-review, version: 1}\n";
-    let records = support::accepted_to(&records, "{route: hiring-loop}", insert);
-    let draft = records
-        .routes
+    let yaml = "format: 1\nroute: copy\nname: Copy\nnodes:\n\
+- {key: n_one, id: one, kind: action, title: One, from_route: {route: security-review, version: 1}}\n\
+- {key: n_two, id: two, kind: action, title: Two}\n";
+    let file: RouteFile = from_yaml(yaml).unwrap();
+    let graph = from_file(&file, &mut SequentialKeys::default())
+        .unwrap_or_else(|violations| panic!("{violations:#?}"));
+    let (back, ..) = round_trip(&graph);
+    assert_eq!(back.document(), graph.document());
+    let pointed: Vec<_> = back
+        .document()
+        .nodes
         .values()
-        .find_map(|route| route.draft.as_ref())
-        .unwrap();
-    let draft = Graph::new(draft.graph.clone(), &records.deployment).unwrap();
-    let (back, ..) = round_trip(&draft);
-    assert_eq!(back.document(), draft.document());
-    assert_eq!(
-        back.document()
-            .nodes
-            .values()
-            .filter(|node| node.from_route.is_some())
-            .count(),
-        1
-    );
+        .filter(|node| node.from_route.is_some())
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(pointed, ["one"]);
 }
 
 proptest! {

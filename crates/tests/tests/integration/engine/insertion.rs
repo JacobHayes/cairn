@@ -1,11 +1,11 @@
 //! Route insertion (B13, H5): the security review route inserted twice into the finished
-//! hiring journey.
+//! hiring journey, and refused into a route.
 #![cfg(test)]
 
 use crate::engine::support;
 
 use cairn_engine::Records;
-use cairn_schema::{NodeKey, ParticipationSource, Rejection, ViolationCode};
+use cairn_schema::{Domain, NodeKey, ParticipationSource, Rejection, ViolationCode};
 
 const HIRING: &str = "{journey: j_hiring}";
 
@@ -182,4 +182,72 @@ fn a_route_with_several_roots_places_each_one_kept() {
     assert_eq!(named, [ViolationCode::InsertionInvalid]);
     let none = rejected(&finished, &insert("  omit: [n_one, n_two]\n"));
     assert_eq!(none, [ViolationCode::InsertionInvalid]);
+}
+
+const REFUSAL: &str =
+    "a route takes no inserted copy of another route; insert routes into journeys";
+
+/// The violations a patch or an applied proposal is rejected with.
+fn refusal(result: Result<cairn_engine::Applied, Rejection>) -> Vec<(ViolationCode, String)> {
+    match result {
+        Err(Rejection::Invalid { violations }) => violations
+            .as_slice()
+            .iter()
+            .map(|found| (found.code, found.message.clone()))
+            .collect(),
+        other => panic!("rejected as invalid: {other:#?}"),
+    }
+}
+
+/// B13: a route takes no inserted copy of another route, whether the insert is a patch to
+/// the route (with its draft open) or a proposal for it, which is drafted, previews the
+/// refusal, and cannot be applied.
+#[test]
+fn a_route_takes_no_inserted_copy_directly_or_through_a_proposal() {
+    let records = support::with_route(support::finished("hiring-loop"), "security-review");
+    let route = "{route: hiring-loop}";
+    let opened = support::accepted_to(&records, route, "- op: open_draft\n  source: edit\n");
+    let insert = insert_review("i_one", "");
+
+    let patch = support::patch_to(&opened, route, &insert);
+    let direct = refusal(support::apply(&opened, &patch, &support::fixed_inputs()));
+    assert_eq!(
+        direct,
+        [(ViolationCode::MutationNotForTarget, REFUSAL.to_owned())]
+    );
+
+    let draft = support::draft(&format!(
+        "title: Reuse the review\ndestination_revision: {}\nmutations:\n{insert}",
+        opened
+            .revision(&Domain::Route("hiring-loop".parse().unwrap()))
+            .get(),
+    ));
+    let proposed = support::propose(&opened, "pr_reuse", "{route: hiring-loop}", &draft);
+    let held = &proposed.proposals[&"pr_reuse".parse().unwrap()].draft;
+    let shown = cairn_engine::preview(
+        &proposed,
+        &Domain::Route("hiring-loop".parse().unwrap()),
+        held,
+        &support::fixed_inputs(),
+        &support::derive_inputs_of(&proposed),
+    );
+    // Applying names the proposal's mutation before the rule; its preview states the rule.
+    let applied = refusal(support::apply_proposal(&proposed, "pr_reuse"));
+    for (shown, held) in [
+        (
+            shown
+                .violations
+                .iter()
+                .map(|found| (found.code, found.message.clone()))
+                .collect::<Vec<_>>(),
+            "previewed",
+        ),
+        (applied, "applied"),
+    ] {
+        let [(code, message)] = shown.as_slice() else {
+            panic!("{held}: one violation: {shown:#?}")
+        };
+        assert_eq!(*code, ViolationCode::MutationNotForTarget, "{held}");
+        assert!(message.ends_with(REFUSAL), "{held}: {message}");
+    }
 }

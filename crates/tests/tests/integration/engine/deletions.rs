@@ -61,14 +61,9 @@ fn delete(
     support::apply(records, &patch, &support::fixed_inputs())
 }
 
-/// The vendor route with the security review route inserted into a draft and published as
-/// version 2, and no journey on either.
-fn route_in_a_published_version() -> Records {
-    let records = support::with_route(support::seeded(VENDOR), REUSED);
-    let insert = "- op: open_draft\n  source: edit\n\
-                  - op: insert_route\n  insertion: i_review\n  route: {route: security-review, version: 1}\n  parent: n_reporting\n\
-                  - op: publish_draft\n";
-    support::accepted_to(&records, "{route: vendor-evaluation}", insert)
+/// The vendor route and the security review route, with no journey on either.
+fn two_routes() -> Records {
+    support::with_route(support::seeded(VENDOR), REUSED)
 }
 
 #[test]
@@ -141,7 +136,7 @@ fn a_journey_or_route_named_twice_or_missing_is_refused() {
 
 #[test]
 fn a_deleted_journey_or_route_id_is_never_reused() {
-    let records = route_in_a_published_version();
+    let records = two_routes();
     let records = support::accepted_to(
         &records,
         "{journey: j_two}",

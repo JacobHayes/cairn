@@ -22,8 +22,11 @@ export interface Authored {
   route: Route | undefined;
 }
 
+/** A journey's graph being authored: the only graph a route is inserted into. */
+export type JourneyAuthored = Authored & { target: { journey: string } };
+
 /** A journey as authoring sees it. */
-export function journeyAuthored(ready: Ready): Authored {
+export function journeyAuthored(ready: Ready): JourneyAuthored {
   const graph = ready.journey.graph;
   return {
     target: { journey: ready.journey.header.id },

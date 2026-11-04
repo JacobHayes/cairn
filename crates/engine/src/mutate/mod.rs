@@ -121,6 +121,8 @@ enum Scope {
     Route,
     /// A journey's graph or a route's draft.
     Graph,
+    /// A journey's graph only: a route takes no inserted copy of another route.
+    JourneyGraph,
     /// The deployment: identities, and hard deletion of journeys and routes.
     Deployment,
     /// Any domain: an identity create rides in any patch (E6).
@@ -176,8 +178,8 @@ fn scope(mutation: &Mutation) -> Scope {
         | Mutation::ClearParticipation { .. }
         | Mutation::AddResource { .. }
         | Mutation::EditResource { .. }
-        | Mutation::RemoveResource { .. }
-        | Mutation::InsertRoute { .. } => Scope::Graph,
+        | Mutation::RemoveResource { .. } => Scope::Graph,
+        Mutation::InsertRoute { .. } => Scope::JourneyGraph,
         Mutation::EditIdentity { .. }
         | Mutation::MergeIdentities { .. }
         | Mutation::DeleteIdentity { .. }
@@ -207,7 +209,7 @@ pub(crate) fn apply(session: &mut Session<'_>, mutation: &Mutation, delta: &mut 
     let writes = match scope(mutation) {
         Scope::Journey | Scope::Route => lifecycle::apply(session, mutation),
         Scope::JourneyState => journey::apply(session, mutation),
-        Scope::Graph => structure::apply(session, mutation),
+        Scope::Graph | Scope::JourneyGraph => structure::apply(session, mutation),
         Scope::Deployment | Scope::AnyDomain => deployment::apply(session, mutation),
         Scope::Apply => proposal::apply_to_destination(session, mutation, delta),
         Scope::Proposal => proposal::apply(session, mutation),
@@ -302,6 +304,19 @@ impl Session<'_> {
         }
     }
 
+    /// Why the patch's target does not take a mutation of `scope`.
+    fn not_for_target(&self, scope: Scope) -> String {
+        if scope == Scope::JourneyGraph {
+            "a route takes no inserted copy of another route; insert routes into journeys"
+                .to_owned()
+        } else {
+            format!(
+                "this mutation does not apply to {}",
+                self.patch.target.domain()
+            )
+        }
+    }
+
     /// Whether the patch's target takes this mutation at this point: the right kind of
     /// target, existing (or not, for a create), and not archived (B11).
     fn admits(&self, mutation: &Mutation) -> Result<(), (ViolationCode, String)> {
@@ -312,6 +327,7 @@ impl Session<'_> {
                 Scope::Journey
                     | Scope::JourneyState
                     | Scope::Graph
+                    | Scope::JourneyGraph
                     | Scope::AnyDomain
                     | Scope::Apply
             ),
@@ -327,10 +343,7 @@ impl Session<'_> {
             PatchTarget::Proposal { .. } => scope == Scope::Proposal,
         };
         if !fits {
-            let message = format!(
-                "this mutation does not apply to {}",
-                self.patch.target.domain()
-            );
+            let message = self.not_for_target(scope);
             return Err((ViolationCode::MutationNotForTarget, message));
         }
         // A proposal's own mutations may create its destination, so applying one does not
