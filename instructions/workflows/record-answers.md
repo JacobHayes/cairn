@@ -15,9 +15,10 @@ description: Record answers a person gives in conversation as decision answers, 
    - `days`: a whole number of days, 0 to 365;
    - `identity`: one identity key; `identity_list`: a list of identity keys.
 2. **People are identities.** An identity answer names an identity's key. If the person named
-   someone Cairn does not know, create them in the same patch: a `create_identity` with a new
-   key, then the answer naming it. A write naming identities carries the
-   `deployment_revision` the snapshot reported.
+   someone, look for them with `list_identities` (`text`, `journey`). If Cairn does not know
+   them, create them in the same patch: a `create_identity` with a new key, then the answer
+   naming it. A write naming identities carries the `deployment_revision`
+   the snapshot reported.
 3. **Record why, when the person said.** An `answer` also takes a `rationale`
    (markdown): the reason this answer was given, in the person's terms. It belongs to
    that answer alone, so repeat it when you revise an answer for the same reason, and

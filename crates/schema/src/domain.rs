@@ -317,9 +317,7 @@ pub struct Identity {
     pub emails: BTreeSet<Email>,
     // PRD: E8.
     /// The journey this person is kept to: only that journey names them, and they are deleted
-    /// with it. Leave it out to share them, so any journey or route may name them. Keep
-    /// someone to the journey they belong to unless they sign in or are named across
-    /// journeys.
+    /// with it. Leave it out to share them, so any journey or route may name them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journey: Option<JourneyId>,
 }
@@ -341,6 +339,14 @@ impl Identity {
             (None, Some(email)) => email.as_str(),
             (None, None) => unreachable!("an identity has a name, an email, or both"),
         }
+    }
+
+    // PRD: E8.
+    /// Whether a graph can name this person: `scope` is the journey the graph is, or none for
+    /// a route's graph. A shared person is named anywhere; one kept to a journey only there.
+    #[must_use]
+    pub fn nameable_in(&self, scope: Option<&JourneyId>) -> bool {
+        self.journey.is_none() || self.journey.as_ref() == scope
     }
 }
 
@@ -382,6 +388,28 @@ impl Deployment {
     #[must_use]
     pub fn alias_counts_exceeded(&self) -> Vec<(&IdentityKey, LimitExceeded)> {
         alias_counts_exceeded(&self.aliases)
+    }
+
+    /// The identities holding any of `emails`. Emails are unique across identities, so each
+    /// email names at most one.
+    ///
+    /// # Panics
+    ///
+    /// When more identities are found than emails given: the deployment holds an email twice.
+    #[must_use]
+    pub fn identities_holding<'a>(
+        &self,
+        emails: impl IntoIterator<Item = &'a Email>,
+    ) -> BTreeSet<IdentityKey> {
+        let emails: BTreeSet<&Email> = emails.into_iter().collect();
+        let found: BTreeSet<IdentityKey> = self
+            .identities
+            .values()
+            .filter(|identity| identity.emails.iter().any(|email| emails.contains(email)))
+            .map(|identity| identity.key.clone())
+            .collect();
+        assert!(found.len() <= emails.len(), "an email names one identity");
+        found
     }
 }
 

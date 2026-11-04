@@ -370,6 +370,17 @@ pub(crate) fn identities_with_emails(
     Ok(found)
 }
 
+pub(crate) fn signed_in_identities(
+    connection: &Connection,
+) -> Result<BTreeSet<IdentityKey>, StoreError> {
+    let select = "SELECT DISTINCT ie.identity FROM identity_emails ie \
+                  JOIN login_emails le ON le.email = ie.email";
+    rows(connection, select, Vec::new())?
+        .iter()
+        .map(|row| row.parse(0))
+        .collect()
+}
+
 pub(crate) fn resolve_identity(
     connection: &Connection,
     key: &IdentityKey,

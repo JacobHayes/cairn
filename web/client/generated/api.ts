@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deployment/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The identities that are users: those holding an email a login verified. */
+        get: operations["listDeploymentUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -1773,6 +1790,14 @@ export interface components {
             revision: components["schemas"]["Revision"];
         };
         /**
+         * @description The identities that are users', sorted by key: those holding an email some login
+         *     verified.
+         */
+        DeploymentUsers: {
+            /** @description The identities. */
+            identities: components["schemas"]["IdentityKey"][];
+        };
+        /**
          * @description The inputs derive takes besides the journey,
          *     supplied by the host and never read by the engine.
          */
@@ -2505,9 +2530,7 @@ export interface components {
             emails?: components["schemas"]["Email"][];
             /**
              * @description The journey this person is kept to: only that journey names them, and they are deleted
-             *     with it. Leave it out to share them, so any journey or route may name them. Keep
-             *     someone to the journey they belong to unless they sign in or are named across
-             *     journeys.
+             *     with it. Leave it out to share them, so any journey or route may name them.
              */
             journey?: components["schemas"]["JourneyId"] | null;
             /** @description The identity's key. */
@@ -7005,6 +7028,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rejection"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    listDeploymentUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentUsers"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description The server failed; the request id names it in the logs. */

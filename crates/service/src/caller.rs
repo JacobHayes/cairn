@@ -79,6 +79,16 @@ impl Service {
             .any(|login| login.verified_emails.iter().any(|e| admins.contains(e)))
     }
 
+    /// H3: the identities that are users: those holding an email some login verified. Read
+    /// from the logins each time, never stored on an identity, so a first sign-in shows on
+    /// the next read. Cost: one indexed join, bounded by the identity count.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub async fn users(&self) -> Result<BTreeSet<IdentityKey>, ServiceError> {
+        Ok(self.store.signed_in_identities().await?)
+    }
     /// H3: a user's arrival, once per request after authentication and before any handler.
     /// The user has an identity when one holds any of their verified emails; when none does,
     /// one is created holding all of them, named by the name their login gave, if it gave
@@ -235,16 +245,5 @@ pub(crate) fn identities_of(
     logins: &[LoginRecord],
     deployment: &Deployment,
 ) -> BTreeSet<IdentityKey> {
-    let verified: BTreeSet<&Email> = logins
-        .iter()
-        .flat_map(|login| &login.verified_emails)
-        .collect();
-    let found: BTreeSet<IdentityKey> = deployment
-        .identities
-        .values()
-        .filter(|identity| identity.emails.iter().any(|email| verified.contains(email)))
-        .map(|identity| identity.key.clone())
-        .collect();
-    assert!(found.len() <= verified.len(), "an email names one identity");
-    found
+    deployment.identities_holding(logins.iter().flat_map(|login| &login.verified_emails))
 }

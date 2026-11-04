@@ -20,6 +20,24 @@ mod in_process {
 
     const JOURNEY: &str = "/api/journeys/j_vendor_eval";
 
+    /// H3: the deployment's users are the identities a login verified an email for: Chen has an
+    /// email nobody signed in with, so is not one. The caller's own identity, made on
+    /// arrival, is.
+    #[tokio::test]
+    async fn the_users_are_the_identities_a_login_verified() {
+        use crate::people::keys::BEN;
+        let world = World::start().await;
+        let ann = world.vendor_after(0).await;
+        crate::fixtures::sign_in(&*world.store, "u_ben", "ben@example.org").await;
+        let caller: Caller = get(&ann, "/api/users/me").await;
+        let users: cairn_service::wire::DeploymentUsers = get(&ann, "/api/deployment/users").await;
+        let mut expected: std::collections::BTreeSet<String> =
+            caller.identities.iter().map(ToString::to_string).collect();
+        expected.insert(BEN.to_owned());
+        let listed: Vec<String> = users.identities.iter().map(ToString::to_string).collect();
+        assert_eq!(listed, expected.into_iter().collect::<Vec<_>>());
+    }
+
     /// I2: the route index lists every route in id order, a page at a time, each with its
     /// latest version and whether a draft is open.
     #[tokio::test]

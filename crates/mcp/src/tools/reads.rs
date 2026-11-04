@@ -35,7 +35,8 @@ pub(crate) const SPECS: &[Spec] = &[
     },
     Spec {
         name: "list_identities",
-        description: "People and teams, paged; `text` matches a name or email.",
+        description: "People and teams, paged, users first. `text` matches a name or email; \
+            `journey` keeps to who that journey can name.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<ListIdentities>,
@@ -148,6 +149,9 @@ pub(crate) struct ListIdentities {
     /// Matches a name or email, ignoring case.
     #[serde(default)]
     text: Option<String>,
+    /// Only who this journey can name: shared people and those kept to it.
+    #[serde(default)]
+    journey: Option<JourneyId>,
     #[serde(default)]
     cursor: Cursor,
 }
@@ -168,6 +172,9 @@ struct IdentityRow {
     identity: Identity,
     /// Keys merged into it: journeys that name one of these name this identity.
     merged: Vec<IdentityKey>,
+    /// Signs in: a login's verified email is theirs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    user: bool,
 }
 
 /// `list_routes`.
@@ -692,6 +699,7 @@ impl ToolSet {
         arguments: ListIdentities,
     ) -> Result<IdentitiesOutput, ToolError> {
         let deployment = self.service.deployment().await?;
+        let users = self.service.users().await?;
         let wanted = arguments.text.as_deref().map(str::to_lowercase);
         let matches = |identity: &Identity| {
             wanted.as_deref().is_none_or(|text| {
@@ -702,11 +710,18 @@ impl ToolSet {
                         .any(|email| email.as_str().to_lowercase().contains(text))
             })
         };
-        let rows: Vec<IdentityRow> = deployment
+        let mut rows: Vec<IdentityRow> = deployment
             .identities
             .values()
             .filter(|identity| matches(identity))
+            .filter(|identity| {
+                arguments
+                    .journey
+                    .as_ref()
+                    .is_none_or(|journey| identity.nameable_in(Some(journey)))
+            })
             .map(|identity| IdentityRow {
+                user: users.contains(&identity.key),
                 merged: deployment
                     .aliases
                     .iter()
@@ -716,6 +731,23 @@ impl ToolSet {
                 identity: identity.clone(),
             })
             .collect();
+        // Users, then other shared people, then kept people; each by name, then key.
+        rows.sort_by(|a, b| {
+            let rank = |row: &IdentityRow| match (row.user, &row.identity.journey) {
+                (true, _) => 0,
+                (false, None) => 1,
+                (false, Some(_)) => 2,
+            };
+            rank(a)
+                .cmp(&rank(b))
+                .then_with(|| {
+                    a.identity
+                        .display()
+                        .to_lowercase()
+                        .cmp(&b.identity.display().to_lowercase())
+                })
+                .then_with(|| a.identity.key.cmp(&b.identity.key))
+        });
         Ok(IdentitiesOutput {
             revision: deployment.revision,
             identities: page(rows, arguments.cursor),

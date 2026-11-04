@@ -83,8 +83,7 @@ fn out_of_scope(
         let found = deployment
             .identities
             .get(identity::resolve(deployment, key)?)?;
-        (found.journey.is_some() && found.journey.as_ref() != scope)
-            .then(|| (found.key.clone(), found.display().to_owned()))
+        (!found.nameable_in(scope)).then(|| (found.key.clone(), found.display().to_owned()))
     };
     let message = |name: &str| match scope {
         Some(_) => {

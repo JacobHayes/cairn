@@ -153,11 +153,16 @@ impl State {
     }
 
     pub(super) fn identities_with_emails(&self, emails: &BTreeSet<Email>) -> BTreeSet<IdentityKey> {
-        let identities = self.domains.deployment.identities.values();
-        identities
-            .filter(|identity| identity.emails.iter().any(|email| emails.contains(email)))
-            .map(|identity| identity.key.clone())
-            .collect()
+        self.domains.deployment.identities_holding(emails)
+    }
+
+    pub(super) fn signed_in_identities(&self) -> BTreeSet<IdentityKey> {
+        let verified = self
+            .outside
+            .logins
+            .values()
+            .flat_map(|login| &login.verified_emails);
+        self.domains.deployment.identities_holding(verified)
     }
 
     pub(super) fn resolve_identity(&self, key: &IdentityKey) -> Option<Identity> {

@@ -224,7 +224,7 @@ Optional: a server-side loop over the in-process tool set, differing from an ext
 
 Providers: a dev user (loopback only unless its override is set), OIDC, a built-in OAuth server for MCP clients that federates to OIDC and mints agent tokens, Tailscale behind trusted proxies, and Google Cloud IAP, which verifies the signed assertion on every request. Only one provider owns the OAuth endpoints.
 
-A user owns logins keyed by provider and subject. A new login whose verified email another user's login holds joins that user, else it creates one. On every request, before any handler, the caller's verified emails are matched to an identity, and one is created when none matches.
+A user owns logins keyed by provider and subject. A new login whose verified email another user's login holds joins that user, else it creates one. On every request, before any handler, the caller's verified emails are matched to an identity, and one is created when none matches. Which identities are users is read from the logins on request, never stored on an identity.
 
 ## Web UI
 

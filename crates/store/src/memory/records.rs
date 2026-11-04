@@ -21,7 +21,7 @@ use crate::records::{
 #[derive(Debug, Default)]
 pub(super) struct Outside {
     users: BTreeMap<UserId, UserRecord>,
-    logins: BTreeMap<(Slug, Title), LoginRecord>,
+    pub(super) logins: BTreeMap<(Slug, Title), LoginRecord>,
     sessions: BTreeMap<SecretHash, SessionRecord>,
     oauth: BTreeMap<SecretHash, OAuthStateRecord>,
     tokens: BTreeMap<AgentId, AgentTokenRecord>,

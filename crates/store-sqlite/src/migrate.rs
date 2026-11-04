@@ -34,7 +34,7 @@ const FIRST: u32 = 13;
 /// Every migration, numbered from [`FIRST`], in order. A migration is never edited once
 /// released; a change is a new one. It is a list of steps run in one transaction with its
 /// number.
-pub(crate) const MIGRATIONS: [(u32, &[Step]); 19] = [
+pub(crate) const MIGRATIONS: [(u32, &[Step]); 20] = [
     (
         FIRST,
         &[Step::Sql(include_str!("migrations/0013_schema.sql"))],
@@ -138,6 +138,12 @@ pub(crate) const MIGRATIONS: [(u32, &[Step]); 19] = [
     (
         31,
         &[Step::Sql(include_str!("migrations/0031_days_answers.sql"))],
+    ),
+    (
+        32,
+        &[Step::Sql(include_str!(
+            "migrations/0032_login_emails_email.sql"
+        ))],
     ),
 ];
 

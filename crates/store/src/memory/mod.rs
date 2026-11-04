@@ -436,6 +436,10 @@ impl Store for MemoryStore {
         Ok(self.state().identities_with_emails(emails))
     }
 
+    async fn signed_in_identities(&self) -> Result<BTreeSet<IdentityKey>, StoreError> {
+        Ok(self.state().signed_in_identities())
+    }
+
     async fn resolve_identity(&self, key: &IdentityKey) -> Result<Option<Identity>, StoreError> {
         Ok(self.state().resolve_identity(key))
     }

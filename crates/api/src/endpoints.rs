@@ -297,6 +297,9 @@ pub static ROUTE_VERSION: Endpoint = endpoint(
 );
 /// `GET /api/deployment`: identities and aliases at the deployment revision.
 pub static DEPLOYMENT: Endpoint = endpoint(Method::GET, "/api/deployment", "getDeployment");
+/// `GET /api/deployment/users`: the identities that are users, read from the logins (H3).
+pub static DEPLOYMENT_USERS: Endpoint =
+    endpoint(Method::GET, "/api/deployment/users", "listDeploymentUsers");
 /// `GET /api/deployment/identities/{key}/references`: the journeys and routes referring to an
 /// identity (E6).
 pub static IDENTITY_REFERENCES: Endpoint = endpoint(
@@ -386,7 +389,7 @@ pub static ASSISTANT_ROUTE_DRAFT_CONVERSATION: Endpoint = for_users(
 );
 
 /// Every endpoint, in the order the OpenAPI document lists them.
-pub static ALL: [&Endpoint; 73] = [
+pub static ALL: [&Endpoint; 74] = [
     &HEALTH,
     &CAPABILITIES,
     &PATCH_JOURNEY,
@@ -438,6 +441,7 @@ pub static ALL: [&Endpoint; 73] = [
     &ROUTE_VERSIONS,
     &ROUTE_VERSION,
     &DEPLOYMENT,
+    &DEPLOYMENT_USERS,
     &IDENTITY_REFERENCES,
     &SEARCH,
     &EVENTS,

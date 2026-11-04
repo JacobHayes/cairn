@@ -21,7 +21,8 @@ use crate::query::{
     EventQuery, JourneyQuery, PageSize, ProposalCursor, ProposalPage, ProposalQuery, ProposalScope,
     SearchHit, SearchQuery, VersionJourneys,
 };
-use crate::store::Store;
+use crate::records::{LoginRecord, UserRecord};
+use crate::store::{AuthStore, Store};
 
 fn keys(items: &[&str]) -> Vec<JourneyId> {
     items.iter().map(|item| id(item)).collect()
@@ -108,6 +109,45 @@ pub async fn aliases_resolve_to_their_identity<B: Backend>(backend: &B) {
     );
     assert_eq!(held(&["x@example.org"]).await, BTreeSet::new());
     assert_eq!(held(&[]).await, BTreeSet::new());
+    // H3: the users' identities are those holding an email some login verified. A second
+    // identity has an email nobody signed in with.
+    assert_eq!(
+        store.signed_in_identities().await.unwrap(),
+        BTreeSet::new(),
+        "no login, no user"
+    );
+    store
+        .put_user(UserRecord {
+            id: id("u_a"),
+            created_at: build::at(0),
+        })
+        .await
+        .unwrap();
+    store
+        .put_login(LoginRecord {
+            provider: id("fixture"),
+            subject: id("a"),
+            user: id("u_a"),
+            name: None,
+            verified_emails: BTreeSet::from([id("a@example.org"), id("other@example.org")]),
+            linked_at: build::at(0),
+        })
+        .await
+        .unwrap();
+    let unverified = deployment_patch("p_unverified", 1).event(
+        EventType::IdentityCreated,
+        Subject::Identity(id("who_b")),
+        vec![Write::Put(Record::Identity(identity(
+            "who_b",
+            "B",
+            &["b@example.org"],
+        )))],
+    );
+    applied(&store, unverified.commit()).await;
+    assert_eq!(
+        store.signed_in_identities().await.unwrap(),
+        BTreeSet::from([id("who_a")])
+    );
     // Any key of an identity finds every journey holding any key of it.
     for asked in ["who_a", "who_old", "who_older"] {
         let referencing = store
@@ -121,7 +161,7 @@ pub async fn aliases_resolve_to_their_identity<B: Backend>(backend: &B) {
         );
     }
 
-    let dangling = deployment_patch("p_dangling", 1).event(
+    let dangling = deployment_patch("p_dangling", 2).event(
         EventType::IdentitiesMerged,
         Subject::Identity(id("who_gone")),
         vec![Write::Put(Record::IdentityAlias {

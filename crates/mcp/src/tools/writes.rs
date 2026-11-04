@@ -356,19 +356,21 @@ pub(crate) struct ManageIdentity {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum IdentityChange {
     /// Create an identity with its key: `who_` and 16 random lowercase letters and digits, never
-    /// derived from a name.
+    /// derived from a name. Set `journey` to keep the person to that journey.
     Create {
         /// The identity.
         identity: Identity,
     },
-    /// Replace an identity's name and emails.
+    /// Replace an identity's name, emails and journey. Leaving `journey` out shares them;
+    /// setting it keeps them to that journey and is refused while anything else names them.
     Edit {
         /// The identity as it should be.
         identity: Identity,
     },
     /// Merge the `merged` identities into `survivor` in one step; each merged key becomes an
     /// alias of it and its emails move to it. Use it when an identity something refers to is a
-    /// duplicate.
+    /// duplicate. A person kept to a journey merges only into a shared one or one kept to the
+    /// same journey.
     Merge {
         /// The identity that remains.
         survivor: IdentityKey,

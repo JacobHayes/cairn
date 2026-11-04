@@ -2286,6 +2286,23 @@
         ],
         "type": "object"
       },
+      "DeploymentUsers": {
+        "additionalProperties": false,
+        "description": "The identities that are users', sorted by key: those holding an email some login\nverified.",
+        "properties": {
+          "identities": {
+            "description": "The identities.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "identities"
+        ],
+        "type": "object"
+      },
       "DeriveInputs": {
         "additionalProperties": false,
         "description": "The inputs derive takes besides the journey,\nsupplied by the host and never read by the engine.",
@@ -4643,7 +4660,7 @@
                 "type": "null"
               }
             ],
-            "description": "The journey this person is kept to: only that journey names them, and they are deleted\nwith it. Leave it out to share them, so any journey or route may name them. Keep\nsomeone to the journey they belong to unless they sign in or are named across\njourneys."
+            "description": "The journey this person is kept to: only that journey names them, and they are deleted\nwith it. Leave it out to share them, so any journey or route may name them."
           },
           "key": {
             "$ref": "#/components/schemas/IdentityKey",
@@ -16688,6 +16705,79 @@
           }
         },
         "summary": "Drafts it again on its destination as it stands, the reviewer's choices carried over; review it again before applying."
+      }
+    },
+    "/api/deployment/users": {
+      "get": {
+        "operationId": "listDeploymentUsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentUsers"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "The identities that are users: those holding an email a login verified."
       }
     },
     "/api/events": {

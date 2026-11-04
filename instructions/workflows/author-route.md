@@ -17,6 +17,8 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    - work as deliverables (an output) and actions (a step), grouped into groups (a stage
      is a group that `requires` the milestone it waits for and is `due_by` the one it ends at; skip a milestone to drop the dates it sets);
    - points in time as milestones;
+   - people as roles: a route names roles, not people: each journey fills them. Name a shared
+     person directly only when every journey from this route involves that same person;
    - "only if" as a condition on a decision's answer;
    - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`)
      measured from a milestone or a date answer;

@@ -212,6 +212,80 @@ async fn a_search_hit_on_a_resource_keeps_its_node_and_key() {
     assert_eq!(hits["total"], 1);
 }
 
+/// H3, E8: an identity is a user when a login verified one of its emails, not merely when it
+/// has an email; users list first, then shared people, then people kept to a journey; and
+/// `journey` lists only who that journey can name.
+#[tokio::test]
+async fn identities_list_users_first_and_keep_to_the_journey_asked() {
+    use crate::people::keys::{ANA, BEN, CHEN, DARA, FARID};
+    let world = World::new();
+    let ann = user("u_ann");
+    world.fixture_after("vendor-evaluation", None).await;
+    crate::fixtures::sign_in(&*world.store, "u_ana", "ana@example.org").await;
+    crate::fixtures::sign_in(&*world.store, "u_ben", "ben@example.org").await;
+    let listed = |answer: &serde_json::Value| -> Vec<(String, bool)> {
+        answer["identities"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row["key"].as_str().unwrap().to_owned(),
+                    row.get("user") == Some(&json!(true)),
+                )
+            })
+            .collect()
+    };
+
+    let raw = world.ok(&ann, "list_identities", json!({})).await;
+    let everyone = listed(&raw);
+    let flag = |key: &str| everyone.iter().find(|(k, _)| k == key).unwrap().1;
+    assert!(flag(ANA) && flag(BEN), "{everyone:?}");
+    let row = |key: &str| {
+        raw["identities"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["key"] == key)
+            .unwrap()
+    };
+    for key in [CHEN, DARA] {
+        assert!(
+            row(key).get("user").is_none(),
+            "a non-user row has no user member: {}",
+            row(key)
+        );
+    }
+    let position = |key: &str| everyone.iter().position(|(k, _)| k == key).unwrap();
+    let last_user = everyone.iter().rposition(|(_, user)| *user).unwrap();
+    assert_eq!(last_user, 1, "the two users come first: {everyone:?}");
+    assert_eq!(
+        position(FARID),
+        everyone.len() - 1,
+        "the person kept to a journey lists after every shared one: {everyone:?}"
+    );
+    assert_eq!(row(FARID)["journey"], "j_vendor_eval");
+
+    let hiring = crate::fixtures::scenario("hiring-loop").journey.to_string();
+    let for_hiring = listed(
+        &world
+            .ok(&ann, "list_identities", json!({ "journey": hiring }))
+            .await,
+    );
+    assert!(!for_hiring.iter().any(|(k, _)| k == FARID));
+    assert_eq!(for_hiring.len(), everyone.len() - 1);
+    let for_vendor = listed(
+        &world
+            .ok(
+                &ann,
+                "list_identities",
+                json!({ "journey": "j_vendor_eval" }),
+            )
+            .await,
+    );
+    assert_eq!(for_vendor, everyone);
+}
+
 /// E6: identities are listed by name or email, and journeys by the identities they refer to,
 /// directly or through a merged key.
 #[tokio::test]

@@ -289,6 +289,10 @@ impl Store for SqliteStore {
         read!(self, [emails] connection => queries::identities_with_emails(connection, &emails))
     }
 
+    async fn signed_in_identities(&self) -> Result<BTreeSet<IdentityKey>, StoreError> {
+        read!(self, [] connection => queries::signed_in_identities(connection))
+    }
+
     async fn resolve_identity(&self, key: &IdentityKey) -> Result<Option<Identity>, StoreError> {
         read!(self, [key] connection => queries::resolve_identity(connection, &key))
     }

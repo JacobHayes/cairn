@@ -14,7 +14,7 @@ use crate::error::ApiError;
 use crate::extract::{Path, segment};
 use crate::query::{self, Params};
 use cairn_service::wire::{
-    EventPage, IdentityReferences, JourneyPage, RouteDetail, RoutePage, SearchPage,
+    DeploymentUsers, EventPage, IdentityReferences, JourneyPage, RouteDetail, RoutePage, SearchPage,
 };
 
 /// `GET /api/journeys` (C16).
@@ -88,6 +88,13 @@ pub async fn route_version(
 /// `GET /api/deployment`.
 pub async fn deployment(State(api): State<Api>) -> Answer<Deployment> {
     Ok(Json(api.service.deployment().await?))
+}
+
+/// `GET /api/deployment/users` (H3).
+pub async fn deployment_users(State(api): State<Api>) -> Answer<DeploymentUsers> {
+    Ok(Json(DeploymentUsers {
+        identities: api.service.users().await?.into_iter().collect(),
+    }))
 }
 
 /// `GET /api/deployment/identities/{key}/references` (E6).

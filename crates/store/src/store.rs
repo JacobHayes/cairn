@@ -111,6 +111,10 @@ pub trait Store: AuthStore + ConversationStore + FeedbackStore + Send + Sync {
         emails: &BTreeSet<Email>,
     ) -> Result<BTreeSet<IdentityKey>, StoreError>;
 
+    /// H3: the identities holding an email some login verified: the users' identities. An
+    /// indexed join that loads no deployment; bounded by the identity count.
+    async fn signed_in_identities(&self) -> Result<BTreeSet<IdentityKey>, StoreError>;
+
     /// E6: the identity a key names, resolving a merged identity's old key through its alias.
     async fn resolve_identity(&self, key: &IdentityKey) -> Result<Option<Identity>, StoreError>;
 

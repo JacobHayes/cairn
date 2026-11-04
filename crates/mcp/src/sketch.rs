@@ -103,7 +103,7 @@ pub(crate) const GROUPS: &[(&str, &str)] = &[
     ("add_annotation", "Notes and links"),
     (
         "create_identity",
-        "Identities (create_identity also rides with a journey write)",
+        "Identities (create_identity also rides with a journey write; `journey` keeps the person to it)",
     ),
     ("delete_journey", "Deleting for good (the deployment)"),
     ("create_proposal", "Proposals"),

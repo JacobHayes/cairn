@@ -26,7 +26,8 @@ pub use reads::{
     RouteDetail, RoutePage, RouteReference, RouteSummary, SearchHit, SearchPage, VersionJourneys,
 };
 pub use users::{
-    Caller, LinkedLogin, Tour, TourExpect, TourStanding, TourWrite, TourWriteState, UserName,
+    Caller, DeploymentUsers, LinkedLogin, Tour, TourExpect, TourStanding, TourWrite,
+    TourWriteState, UserName,
 };
 
 use std::collections::BTreeMap;

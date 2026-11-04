@@ -22,11 +22,12 @@ use cairn_schema::{
     RouteId, RouteVersion, Snapshot, StatusSummary, Timeline, Trace, VersionNumber,
 };
 use cairn_service::wire::{
-    Caller, Capabilities, CreateFeedbackRequest, EventPage, FeedbackDeletedResponse,
-    FeedbackItemResponse, FeedbackList, Health, History, IdentityReferences, JourneyPage, Mine,
-    NodeDetail, PatchAnswer, PatchRequest, PatchSubmitted, Problem, Projected, ProposalAnswer,
-    ProposalApply, ProposalEdit, ProposalList, ProposalReview, ProposalStep, RouteDetail,
-    RouteImport, RoutePage, SearchPage, Tick, Tour, TourWrite, UpdateFeedbackRequest, UserName,
+    Caller, Capabilities, CreateFeedbackRequest, DeploymentUsers, EventPage,
+    FeedbackDeletedResponse, FeedbackItemResponse, FeedbackList, Health, History,
+    IdentityReferences, JourneyPage, Mine, NodeDetail, PatchAnswer, PatchRequest, PatchSubmitted,
+    Problem, Projected, ProposalAnswer, ProposalApply, ProposalEdit, ProposalList, ProposalReview,
+    ProposalStep, RouteDetail, RouteImport, RoutePage, SearchPage, Tick, Tour, TourWrite,
+    UpdateFeedbackRequest, UserName,
 };
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
@@ -448,6 +449,10 @@ fn reads() -> Vec<Operation> {
             ..read::<RouteVersion>(&at::ROUTE_VERSION, "One published route version.")
         },
         read::<Deployment>(&at::DEPLOYMENT, "The deployment: identities and aliases."),
+        read::<DeploymentUsers>(
+            &at::DEPLOYMENT_USERS,
+            "The identities that are users: those holding an email a login verified.",
+        ),
         Operation {
             path: &[("key", "The identity.", schema_of::<IdentityKey>)],
             ..read::<IdentityReferences>(

@@ -18,6 +18,7 @@ use serde_json::Value;
 pub struct World {
     pub tools: ToolSet,
     pub service: Service,
+    pub store: Arc<MemoryStore>,
     now: Arc<AtomicI64>,
 }
 
@@ -25,8 +26,9 @@ impl World {
     /// The tools over an empty deployment, at the vendor evaluation's first step.
     pub fn new() -> Self {
         let settings = crate::fixtures::settings();
+        let store = Arc::new(MemoryStore::new());
         let service = Service::new(Parts {
-            store: Arc::new(MemoryStore::new()),
+            store: Arc::<MemoryStore>::clone(&store),
             notifier: Arc::new(InProcessNotifier::new()),
             settings,
             capabilities: Capabilities {
@@ -43,6 +45,7 @@ impl World {
         let tools = Self {
             tools: ToolSet::new(service.clone(), clock),
             service,
+            store,
             now,
         };
         tools.set_clock("2026-10-01T14:00:00Z");

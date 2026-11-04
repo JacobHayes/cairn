@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use cairn_schema::{Patch, Scenario, Timestamp, from_yaml};
 use cairn_service::{DeploymentSettings, Service};
+use cairn_store::{AuthStore, LoginRecord, UserRecord};
 use jiff::tz::TimeZone;
 
 /// The repository's fixtures directory.
@@ -63,4 +64,28 @@ pub async fn play_fixture(
         .take(first.unwrap_or(steps.len()))
         .next_back()
         .map(|step| step.at)
+}
+
+/// Signs `user` in at the fixture provider with `email` verified, as the demo's fixture logins
+/// do for Ana and Ben: a login only, no identity is created.
+pub async fn sign_in(store: &impl AuthStore, user: &str, email: &str) {
+    let at: Timestamp = "2026-09-01T12:00:00Z".parse().unwrap();
+    store
+        .put_user(UserRecord {
+            id: user.parse().unwrap(),
+            created_at: at,
+        })
+        .await
+        .unwrap();
+    store
+        .put_login(LoginRecord {
+            provider: "fixture".parse().unwrap(),
+            subject: user.parse().unwrap(),
+            user: user.parse().unwrap(),
+            name: None,
+            verified_emails: [email.parse().unwrap()].into_iter().collect(),
+            linked_at: at,
+        })
+        .await
+        .unwrap();
 }

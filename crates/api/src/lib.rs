@@ -83,6 +83,7 @@ fn served(assistant: bool) -> Served {
         (&at::ROUTE_VERSIONS, get(handle::reads::route_versions)),
         (&at::ROUTE_VERSION, get(handle::reads::route_version)),
         (&at::DEPLOYMENT, get(handle::reads::deployment)),
+        (&at::DEPLOYMENT_USERS, get(handle::reads::deployment_users)),
         (
             &at::IDENTITY_REFERENCES,
             get(handle::reads::identity_references),

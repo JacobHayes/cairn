@@ -70,6 +70,16 @@ impl From<cairn_store::LoginRecord> for LinkedLogin {
 }
 
 // PRD: H3.
+/// The identities that are users', sorted by key: those holding an email some login
+/// verified.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentUsers {
+    /// The identities.
+    pub identities: Vec<IdentityKey>,
+}
+
+// PRD: H3.
 /// A user and the name people see for them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
