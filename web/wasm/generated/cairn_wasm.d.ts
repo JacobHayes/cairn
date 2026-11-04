@@ -189,16 +189,6 @@ export function removalPlan(graph: string, target: string): string;
 export function routeFileText(file: string): string;
 
 /**
- * A20: a route graph's notices: `request` is the JSON of a [`RouteNoticesRequest`]; the
- * answer is the JSON list of `Notice`s.
- *
- * # Errors
- *
- * The JSON of a [`HostError`]: an unreadable request or an invalid graph.
- */
-export function routeNotices(request: string): string;
-
-/**
  * Runs when the module is instantiated: a panic's message goes to the console, since the
  * abort that follows says only that the module trapped.
  */
@@ -238,7 +228,6 @@ export interface InitOutput {
     readonly readRouteFile: (a: number, b: number, c: number) => void;
     readonly removalPlan: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly routeFileText: (a: number, b: number, c: number) => void;
-    readonly routeNotices: (a: number, b: number, c: number) => void;
     readonly routederivation_new: (a: number, b: number, c: number) => void;
     readonly routederivation_project: (a: number, b: number, c: number, d: number) => void;
     readonly routederivation_schedule: (a: number, b: number) => void;

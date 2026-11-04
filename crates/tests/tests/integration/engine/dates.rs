@@ -195,7 +195,7 @@ fn a_child_finishes_before_its_parents_own_work() {
 /// F4: a stage with neither end anchored has no deadline, its contents still held back by
 /// today.
 #[test]
-fn an_unanchored_stage_has_no_deadline() {
+fn a_stage_nothing_dates_has_no_deadline() {
     let records = support::journey(&add(&[
         MEETING,
         "{key: n_stage, id: stage, kind: group, title: Stage}",

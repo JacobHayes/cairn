@@ -9,13 +9,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use cairn_engine::{Applied, ApplyInputs, Records, apply};
 use cairn_schema::{
-    Consequences, Domain, EventType, IdentityKey, JourneyId, Location, Markdown, Mutation, Notice,
-    Patch, PatchReceipt, PatchTarget, ProposalId, Record, Rejection, Revision, RevisionOf, Subject,
+    Consequences, Domain, EventType, IdentityKey, JourneyId, Location, Markdown, Mutation, Patch,
+    PatchReceipt, PatchTarget, ProposalId, Record, Rejection, Revision, RevisionOf, Subject,
     Violation, ViolationCode, Violations, When, Write,
 };
 use cairn_store::{Commit, CommitError, Committed, EventQuery, PageSize};
 
-use crate::{Call, Service, ServiceError, consequence, load, notices};
+use crate::{Call, Service, ServiceError, consequence, load};
 
 /// A patch to a journey, a route with its draft, or the deployment (A17), with the note its
 /// events carry (J1). A patch to a proposal goes through the proposal's own operations,
@@ -74,9 +74,6 @@ pub enum Written {
         receipt: PatchReceipt,
         /// D7, by journey.
         consequences: BTreeMap<JourneyId, Consequences>,
-        /// A20: the notices of the graph a route import or publish leaves; none for any
-        /// other patch. Advisory: the patch was accepted.
-        notices: Vec<Notice>,
     },
     /// The patch id was committed before with the same content (H5): answered from its
     /// receipt, with no consequences.
@@ -221,18 +218,16 @@ impl Service {
             }
             Err(other) => return self.rejected(patch, other).await,
         };
-        let (caused, noticed) = engine(&domain, || {
-            let caused = consequence::of(
+        let caused = engine(&domain, || {
+            consequence::of(
                 &patch.target,
                 &loaded.records,
                 applied.records(),
                 call.now,
                 &self.settings,
-            );
-            (caused, notices::of(patch, &loaded.records, &applied))
+            )
         })?;
-        self.commit(patch, &loaded, &applied, (caused, noticed))
-            .await
+        self.commit(patch, &loaded, &applied, caused).await
     }
 
     /// A time of day is stored with the deployment's offset at that moment, which the engine
@@ -361,7 +356,7 @@ impl Service {
         patch: &Patch,
         loaded: &load::Loaded,
         applied: &Applied,
-        (caused, noticed): (BTreeMap<JourneyId, Consequences>, Vec<Notice>),
+        caused: BTreeMap<JourneyId, Consequences>,
     ) -> Result<Written, WriteError> {
         let commit = Commit {
             target: patch.target.clone(),
@@ -389,7 +384,6 @@ impl Service {
                 Ok(Written::Applied {
                     receipt,
                     consequences: caused,
-                    notices: noticed,
                 })
             }
             Ok(Committed::AlreadyApplied(receipt)) => {

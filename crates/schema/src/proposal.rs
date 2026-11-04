@@ -13,7 +13,6 @@ use crate::derived::{Consequences, DomainDocument};
 use crate::domain::{Deployment, Domain, JourneyStatus, Route, RouteVersion};
 use crate::graph::Role;
 use crate::id::{AgentId, IdentityKey, NodeKey, ProposalId, RoleKey, UserId};
-use crate::notice::Notice;
 use crate::number::Revision;
 use crate::patch::{Mutation, ParticipationRef, Removal};
 use crate::refs::KeyRefs;
@@ -139,11 +138,6 @@ pub struct ProposalPreview {
     /// For a journey, what the change does to derived state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consequences: Option<Consequences>,
-    // PRD: A20.
-    /// For a route's draft, the advisory notices of the graph after; they never make
-    /// the proposal invalid.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub notices: Vec<Notice>,
     /// What the proposal as previewed (the reviewer's edits included) does, in facts.
     pub outline: ProposalOutline,
 }

@@ -11,7 +11,7 @@
 // the server host.
 import type { Schema } from "@cairn/client";
 
-import type { ApplyRequest, DerivationHandle, DerivationKey, DraftRequest, HostError, NodeFormValues, PreviewRequest, ValueCheck, ProjectionRequest, RouteApplyRequest, RouteDeriveRequest, RouteNoticesRequest } from "./types.ts";
+import type { ApplyRequest, DerivationHandle, DerivationKey, DraftRequest, HostError, NodeFormValues, PreviewRequest, ValueCheck, ProjectionRequest, RouteApplyRequest, RouteDeriveRequest } from "./types.ts";
 
 /** What the page asks the worker. */
 export type WorkerRequest =
@@ -24,7 +24,6 @@ export type WorkerRequest =
   | { op: "apply"; journey: string; request: ApplyRequest }
   | { op: "release"; handle: DerivationHandle }
   | { op: "load_route"; request: RouteDeriveRequest; slot: string }
-  | { op: "route_notices"; request: RouteNoticesRequest }
   | { op: "route_schedule"; journey: string }
   | { op: "apply_route"; request: RouteApplyRequest }
   | { op: "read_route_file"; text: string }

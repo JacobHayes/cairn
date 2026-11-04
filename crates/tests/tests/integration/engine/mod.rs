@@ -32,7 +32,6 @@ mod level;
 mod level_filters;
 mod limits;
 mod lists;
-mod notices;
 mod participation;
 mod plan;
 mod priority;

@@ -118,13 +118,6 @@ function Head({ card, collapsible, mark }: { card: Card; collapsible: boolean; m
           {statusWord(journey.state, card.kind)}
         </span>
       )}
-      {card.route?.unanchored === true ? (
-        <Tip tip="No chain links this to the final milestone, so neither priority nor dates reach it. Advisory: publishing is not blocked.">
-          <span className="node-notice" data-testid="card-notice">
-            No path to final
-          </span>
-        </Tip>
-      ) : null}
       <Control card={card} collapsible={collapsible} />
     </div>
   );

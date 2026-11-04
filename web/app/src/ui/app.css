@@ -1639,7 +1639,7 @@ button.tree-fold[aria-expanded="true"] .tree-chevron {
 }
 
 /* A fact whose only place is a tip (ui/Tip.tsx, tap) wears a dotted underline, so its words say they can be tapped; a chip or badge is cue enough in its box. */
-:is(span, mark, time, small)[data-tip-tap]:not(.badge, .chip, .node-notice) {
+:is(span, mark, time, small)[data-tip-tap]:not(.badge, .chip) {
   text-decoration: underline dotted var(--color-secondary);
   text-underline-offset: 3px;
 }

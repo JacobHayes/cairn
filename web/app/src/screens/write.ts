@@ -3,18 +3,15 @@
 // sent under version skew). The write is the manager's, found again by the screen's edit key:
 // its rejection shows inline (A15) and is counted on the sync chip until it is discarded or
 // the next write of the edit replaces it, wherever the person has gone since.
-import type { Schema } from "@cairn/client";
-
-import { noticesOf } from "../data/activity.ts";
 import type { Command } from "../data/edit-command.ts";
 import { useWrite } from "../data/react.ts";
 import type { WriteView } from "../data/write-machine.ts";
-import { isPatchAnswer, newPatchId, patchOf, type Rejection, type WriteIntent } from "../data/writes.ts";
+import { newPatchId, patchOf, type Rejection, type WriteIntent } from "../data/writes.ts";
 import type { ReceiptState } from "../ui/receipt.ts";
 
 export interface ScreenWrite {
-  /** Sends `intent`; true when it landed, in which case `onLanded` is told the advisory notices (A20) its answer carried. */
-  run: (intent: WriteIntent, onLanded?: (notices: Schema<"Notice">[]) => void) => Promise<boolean>;
+  /** Sends `intent`; true when it landed, then calls `onLanded`. */
+  run: (intent: WriteIntent, onLanded?: () => void) => Promise<boolean>;
   pending: boolean;
   /** Version skew or a write in flight: no new write starts. */
   disabled: boolean;
@@ -40,7 +37,7 @@ export function useScreenWrite(edit: string, label?: string): ScreenWrite {
     run: async (intent, onLanded) => {
       const answer = await write.submit(screenCommand(intent));
       if (answer !== undefined) {
-        onLanded?.(isPatchAnswer(answer) ? noticesOf(answer) : []);
+        onLanded?.();
       }
       return answer !== undefined;
     },

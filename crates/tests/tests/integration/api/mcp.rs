@@ -235,12 +235,7 @@ mod mcp_in_process {
         let file = exported["file"].as_str().unwrap();
         let import = json!({ "patch_id": "p_import", "file": file });
         let imported = agent.ok("import_route", import).await;
-        let notices = imported["notices"].as_array().unwrap();
-        let paths: Vec<&str> = notices
-            .iter()
-            .map(|n| n["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["purpose", "setup/workload"]);
+        assert_eq!(imported["status"], "applied");
         let route = agent.ok("get_route", json!({ "route": ROUTE })).await;
         assert_eq!(
             route["graph"]["extends"], 1,
@@ -267,6 +262,24 @@ mod mcp_in_process {
             json!({ "route": "saved-evaluation" }),
             json!({ "op": "open_draft", "source": { "save_as_route": { "journey": JOURNEY } } }),
         )];
+        // A route proposal that adds a node linked to nothing reviews clean: nothing advisory is listed.
+        let checklist = agent.ok("get_route", json!({ "route": "checklist" })).await;
+        let step = json!({ "target": { "route": "checklist" }, "patch_id": "p_step", "proposal": "pr_step", "note": "Add a step",
+            "base_revision": checklist["revision"], "mutations": [
+                { "op": "add_node", "node": { "key": "n_step", "id": "step", "kind": "action", "title": "Step" } },
+            ] });
+        agent.ok("apply_patch", step).await;
+        let review = agent
+            .ok(
+                "get_proposal",
+                json!({ "proposal": "pr_step", "review": true }),
+            )
+            .await;
+        assert_eq!(
+            review["review"],
+            json!({}),
+            "a node nothing links to the final milestone is reported by no field: {review}"
+        );
         for (arguments, destination, drafts) in drafted {
             let proposed = agent.ok("apply_patch", arguments.clone()).await;
             assert_eq!(proposed["status"], "saved", "{arguments}");

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
     Actor, AgentId, AttachmentKey, Consequences, Cursor, Domain, EventType, Identity, IdentityKey,
-    JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown, Node, NodeKey, Notice, ParticipationKind,
+    JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown, Node, NodeKey, ParticipationKind,
     PatchEvents, PatchId, Proposal, ProposalId, ProposalPreview, Revision, RevisionConflict, Role,
     RoleKey, RouteHeader, RouteId, Subject, Timestamp, Title, TouchedSet, UnresolvedItem, UserId,
     VersionNumber, Violation, Write, to_yaml,
@@ -415,16 +415,12 @@ struct Review {
     violations: Vec<Violation>,
     /// For a journey, the start of its frontier after, in rank order; once it is applied,
     /// `list_nodes` pages the whole of it.
+    #[serde(default, skip_serializing_if = "Cut::is_empty")]
     frontier: Cut<NodeKey>,
     // PRD: D7.
     /// What it would cause, by journey.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     consequences: BTreeMap<JourneyId, Consequences>,
-    // PRD: A20.
-    /// For a route's draft, advisory notices about the graph it would leave: work with
-    /// no chain to or from the final milestone. They never block applying or publishing.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    notices: Vec<Notice>,
     /// When the destination moved since it was drafted: the revisions and what changed.
     /// Refresh it (`edit_proposal` with `refresh`) and review again.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -452,7 +448,6 @@ impl From<ProposalReview> for Review {
             violations,
             frontier,
             consequences: _,
-            notices,
             outline: _,
         } = preview;
         Self {
@@ -460,7 +455,6 @@ impl From<ProposalReview> for Review {
             violations,
             frontier: Cut::of(frontier),
             consequences,
-            notices,
             stale: stale.map(
                 |StaleBase {
                      conflict,

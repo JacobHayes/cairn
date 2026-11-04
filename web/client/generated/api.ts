@@ -3846,19 +3846,6 @@ export interface components {
             /** @description The machine state. */
             state: components["schemas"]["State"];
         };
-        /** @description One advisory finding about a node of a route graph. */
-        Notice: {
-            /** @description What it is about. */
-            code: components["schemas"]["NoticeCode"];
-            /** @description A sentence for people, generated for display. */
-            message: string;
-            /** @description The node it names. */
-            node: components["schemas"]["NodeKey"];
-            /** @description The node's path, to open it by. */
-            path: components["schemas"]["Path"];
-        };
-        /** @description What a notice is about. One exists today; each later advisory finding adds a code. */
-        NoticeCode: "unanchored";
         /** @description An open decision and who owns it. */
         OpenDecision: {
             /** @description The decision. */
@@ -4022,11 +4009,6 @@ export interface components {
             consequences?: {
                 [key: string]: components["schemas"]["Consequences"];
             };
-            /**
-             * @description Advisory notices about the route graph an import or publish leaves; never a
-             *     rejection, and absent for any other patch.
-             */
-            notices?: components["schemas"]["Notice"][];
             /** @constant */
             outcome: "applied";
             /** @description The receipt: patch id, domain, content hash, and the revision produced. */
@@ -4504,11 +4486,6 @@ export interface components {
             consequences?: components["schemas"]["Consequences"] | null;
             /** @description For a journey, its frontier after, in rank order. */
             frontier?: components["schemas"]["NodeKey"][];
-            /**
-             * @description For a route's draft, the advisory notices of the graph after; they never make
-             *     the proposal invalid.
-             */
-            notices?: components["schemas"]["Notice"][];
             /** @description What the proposal as previewed (the reviewer's edits included) does, in facts. */
             outline: components["schemas"]["ProposalOutline"];
             /** @description Items that still need a choice; the preview leaves their effect out. */

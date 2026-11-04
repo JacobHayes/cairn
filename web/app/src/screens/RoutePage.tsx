@@ -14,7 +14,6 @@
 import type { RouteSchedule } from "@cairn/wasm";
 import "./screens.css";
 
-import type { Schema } from "@cairn/client";
 import { use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
@@ -25,7 +24,6 @@ import { focusForm, openMenu } from "../ui/reveal.ts";
 import { useUnsavedForms, type UnsavedForm } from "../authoring/unsaved.ts";
 import { blockedWords, DraftCard, ResultBand, RouteHeader, unsavedWords, useDraftViolations } from "../authoring/RouteDraft.tsx";
 import { DeletingRoute } from "../routes/DeleteRoute.tsx";
-import { useRouteNotices } from "../authoring/RouteNotices.tsx";
 import { StructureTools } from "../authoring/StructureTools.tsx";
 import { domainOf, routeAuthored, type Authored } from "../authoring/target.ts";
 import { RouteCanvas } from "../canvas/RouteCanvas.tsx";
@@ -72,13 +70,10 @@ interface Result {
   /** The route it is about, which is not always the page's (an import names its route). */
   route: string;
   words: string;
-  notices: Schema<"Notice">[];
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
 /** The body under the head: the view the address names, over the shown graph as derived. */
-function RouteBody({ derived, schedule, screen, selected, edge, unanchored, onPick }: { derived: ReadView<Derived<Shown>>; schedule: ReadView<RouteSchedule>; screen: Screen; selected: string | undefined; edge: string | undefined; unanchored: ReadonlySet<string>; onPick: ((key: string) => boolean) | undefined }) {
+function RouteBody({ derived, schedule, screen, selected, edge, onPick }: { derived: ReadView<Derived<Shown>>; schedule: ReadView<RouteSchedule>; screen: Screen; selected: string | undefined; edge: string | undefined; onPick: ((key: string) => boolean) | undefined }) {
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
   const frame = useFrameActions();
@@ -97,21 +92,19 @@ function RouteBody({ derived, schedule, screen, selected, edge, unanchored, onPi
   };
   switch (screen) {
     case "list":
-      return <RouteList shown={shown} state={state} picks={picks} selected={selected} unanchored={unanchored} onOpen={onOpen} />;
+      return <RouteList shown={shown} state={state} picks={picks} selected={selected} onOpen={onOpen} />;
     case "timeline":
       return <RouteTimeline shown={shown} schedule={schedule} state={state} picks={picks} selected={selected} onOpen={onOpen} />;
     default:
-      return <RouteCanvas shown={shown} view={view} selected={selected} edge={edge} unanchored={unanchored} onPick={onPick} />;
+      return <RouteCanvas shown={shown} view={view} selected={selected} edge={edge} onPick={onPick} />;
   }
 }
 
 /** What the header keeps under it: the result of an import or a publish, until dismissed. */
-function ResultOf({ result, setResult, hrefOf }: { result: Result | undefined; setResult: (result: Result | undefined) => void; hrefOf: ((node: string) => string) | undefined }) {
+function ResultOf({ result, setResult }: { result: Result | undefined; setResult: (result: Result | undefined) => void }) {
   return result === undefined ? null : (
     <ResultBand
       words={result.words}
-      notices={result.notices}
-      hrefOf={hrefOf}
       onDismiss={() => {
         setResult(undefined);
       }}
@@ -210,10 +203,8 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   const id = shown.route.header.id;
   const drawing = useEdgeDrawing(authored);
   const inserting = useInserting(`route:${id}`);
-  const { notices } = useRouteNotices(authored.graph);
   const violations = useDraftViolations(authored);
   const unsaved = useUnsavedForms(authored);
-  const unanchored = useMemo(() => new Set(notices.map((notice) => notice.node)), [notices]);
   const here = (node: string | undefined) => routePath(id, { screen, node }, search);
   const hrefOf = (key: string) => here(key);
   const titleOf = (key: string) => titleIn(authored.tree, key);
@@ -221,12 +212,12 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   const { show, onBlocked } = useShowUnsaved(unsaved, selected, here);
   const target = { route: id };
   const publish = () =>
-    void write.run({ target, baseRevision: shown.route.revision, mutations: [{ op: "publish_draft" }] }, (found) => {
-      setResult({ route: id, words: "Published.", notices: found });
+    void write.run({ target, baseRevision: shown.route.revision, mutations: [{ op: "publish_draft" }] }, () => {
+      setResult({ route: id, words: "Published." });
       void navigate(here(undefined));
     });
   const discard = () => void write.run({ target, baseRevision: shown.route.revision, mutations: [{ op: "discard_draft" }] }, () => { void navigate(here(undefined)); });
-  const card = <DraftCard route={id} violations={violations} notices={notices} hrefOf={hrefOf} write={write} blocked={blocked} unsaved={unsaved} onShow={show} titleOf={titleOf} onPublish={publish} onDiscard={discard} stages={<RouteStages shown={valueOf(derived)} schedule={schedule} />} />;
+  const card = <DraftCard route={id} violations={violations} hrefOf={hrefOf} write={write} blocked={blocked} unsaved={unsaved} onShow={show} titleOf={titleOf} onPublish={publish} onDiscard={discard} stages={<RouteStages shown={valueOf(derived)} schedule={schedule} />} />;
   const close = here(undefined);
   // The line's card is the inspector's only while no node is open and no route is being placed.
   const line = selected === undefined && inserting.at === undefined ? edge : undefined;
@@ -235,7 +226,7 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   const head = (
     <>
       <RouteHeader route={shown.route} of="draft" screen={screen} node={selected} write={write} blocked={blocked} onBlocked={onBlocked} onPublish={publish} imports={imports} />
-      <ResultOf result={result} setResult={setResult} hrefOf={hrefOf} />
+      <ResultOf result={result} setResult={setResult} />
       <div className="row route-tools">
         <StructureTools authored={authored} container={undefined} onAdded={(node) => void navigate(here(node.key))} onInsert={() => { inserting.start(undefined); }} />
       </div>
@@ -244,7 +235,7 @@ function DraftFrame({ shown, derived, schedule, authored, selected, edge, write,
   );
   const body =
     inserting.preview === undefined ? (
-      <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={line} unanchored={unanchored} onPick={drawing.pick} />
+      <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={line} onPick={drawing.pick} />
     ) : (
       <InsertionCanvas preview={inserting.preview} domain={id} />
     );
@@ -270,10 +261,10 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, result,
   const head = (
     <>
       <RouteHeader route={shown.route} of={shown.of} screen={screen} node={selected} write={write} blocked={undefined} onPublish={undefined} imports={imports} />
-      <ResultOf result={result} setResult={setResult} hrefOf={undefined} />
+      <ResultOf result={result} setResult={setResult} />
     </>
   );
-  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={edge} unanchored={NONE} onPick={undefined} />;
+  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={edge} onPick={undefined} />;
   const inspector =
     selected !== undefined ? (
       <Inspector focus={`${id}:${selected}`}>
@@ -332,7 +323,7 @@ function LayerFrame({ shown, route, selected, imports, write }: { shown: Shown; 
   const fills = screen === "graph";
   const derived = useRouteDerived(shown);
   const schedule = useRouteSchedule(valueOf(derived));
-  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={undefined} unanchored={NONE} onPick={undefined} />;
+  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={undefined} onPick={undefined} />;
   return (
     <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode} data-exit={exit}>
       <div className="ws-head stack journey-head">{head}</div>
@@ -480,8 +471,8 @@ function RouteContent({ result: kept, setResult }: { result: Result | undefined;
   useOnImported(
     imports,
     useCallback(
-      (file, notices) => {
-        setResult({ route: file.route, words: `Imported ${file.name} into the draft of ${file.route}.`, notices });
+      (file) => {
+        setResult({ route: file.route, words: `Imported ${file.name} into the draft of ${file.route}.` });
         if (file.route !== id || !drafting) {
           void navigate(routePath(file.route));
         }

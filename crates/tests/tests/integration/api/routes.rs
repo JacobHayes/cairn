@@ -54,13 +54,15 @@ mod in_process {
 
         let import = json!({"patch_id": "p_import", "file": exported});
         let target = format!("{ROUTE}/import");
-        let imported: PatchAnswer = ok(&post(&ann, &target, &import).await);
-        // A20: the import lists what the final milestone cannot see, and still applies.
-        let PatchAnswer::Applied { notices, .. } = &imported else {
-            panic!("expected an applied import, got {imported:?}");
-        };
-        let paths: Vec<String> = notices.iter().map(|n| n.path.to_string()).collect();
-        assert_eq!(paths, ["purpose", "setup/workload"]);
+        let reply = post(&ann, &target, &import).await;
+        let imported: PatchAnswer = ok(&reply);
+        assert!(
+            matches!(imported, PatchAnswer::Applied { .. }),
+            "{imported:?}"
+        );
+        // The file holds nodes nothing links to the final milestone; the answer lists no finding for them.
+        let raw: serde_json::Value = reply.json().unwrap();
+        assert_eq!(raw.get("notices"), None, "{raw}");
         let again: PatchAnswer = ok(&post(&ann, &target, &import).await);
         assert!(
             matches!(again, PatchAnswer::AlreadyApplied { .. }),
@@ -68,6 +70,31 @@ mod in_process {
         );
         let draft: RouteFile = get(&ann, &format!("{ROUTE}/export")).await;
         assert_eq!(draft, exported, "the draft is version 1, every key kept");
+        // A proposal adding one more such node previews without a finding of its own.
+        let held: serde_json::Value = get(&ann, ROUTE).await;
+        let spare = json!({
+            "patch": {
+                "id": "p_spare",
+                "target": {"route": "vendor-evaluation"},
+                "base_revision": held["revision"],
+                "mutations": [{"op": "add_node", "node": {"key": "n_spare", "id": "spare", "kind": "action", "title": "Spare"}}],
+            },
+            "note": "Add a spare node",
+            "proposal": "pr_spare",
+        });
+        saved(ok(&post(&ann, &format!("{ROUTE}/patches"), &spare).await));
+        let preview = post(
+            &ann,
+            &format!("{ROUTE}/proposals/pr_spare/preview"),
+            &json!({}),
+        )
+        .await;
+        let preview: serde_json::Value = preview.json().unwrap();
+        assert_eq!(
+            preview["preview"],
+            json!({"outline": {"nodes_added": 1}}),
+            "{preview}"
+        );
     }
 
     /// The patch that proposes saving the vendor evaluation as a draft of the new route

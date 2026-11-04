@@ -39,14 +39,12 @@ export interface RouteCanvasProps {
   selected: string | undefined;
   /** The line whose card is open, as `<from>~<to>`; the canvas draws it in the inspector. */
   edge: string | undefined;
-  /** The nodes with no path to the final milestone (A20): their cards say so. */
-  unanchored: ReadonlySet<string>;
   /** A card picked while an edge is drawn ends the edge instead of opening; true when it took the pick. */
   onPick: ((key: string) => boolean) | undefined;
 }
 
-/** The route's canvas model for one level: the cards say their date rule in words and whether the node is cut off from the final milestone. */
-function routeSide(shown: Derived<Shown>, tree: Tree, unanchored: ReadonlySet<string>): Side {
+/** The route's canvas model for one level: the cards say their date rule in words. */
+function routeSide(shown: Derived<Shown>, tree: Tree): Side {
   const nodes = nodesOf(shown);
   return {
     held: shown,
@@ -54,7 +52,7 @@ function routeSide(shown: Derived<Shown>, tree: Tree, unanchored: ReadonlySet<st
     model: (level: Level) => ({
       cards: cardsOf(level, nodes).map((card) => {
         const node = tree.byKey.get(card.key);
-        return { ...card, route: { foot: node === undefined ? undefined : ruleFoot(node, tree), unanchored: unanchored.has(card.key) } };
+        return { ...card, route: { foot: node === undefined ? undefined : ruleFoot(node, tree) } };
       }),
       lines: linesOf(level, nodes),
     }),
@@ -62,15 +60,15 @@ function routeSide(shown: Derived<Shown>, tree: Tree, unanchored: ReadonlySet<st
 }
 
 /** What the canvas draws: the shared graph hook over the route's side, and its before side under a proposal's layer. */
-function useGraph(shown: Derived<Shown>, view: GraphView, selected: string | undefined, edge: string | undefined, unanchored: ReadonlySet<string>) {
+function useGraph(shown: Derived<Shown>, view: GraphView, selected: string | undefined, edge: string | undefined) {
   const id = shown.route.header.id;
   const layer = useReviewing();
   const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
-  const side = useMemo(() => routeSide(shown, tree, unanchored), [shown, tree, unanchored]);
+  const side = useMemo(() => routeSide(shown, tree), [shown, tree]);
   // Under a proposal's layer the route as it is, at the same level, supplies what the proposal removes, put back where it was.
   const { before, waiting } = useRouteBefore();
   const wasTree = useMemo(() => (before === undefined ? undefined : treeOf(before.graph)), [before]);
-  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree, new Set())), [before, wasTree]);
+  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree)), [before, wasTree]);
   const title = useCallback((key: string) => titleIn(tree, key), [tree]);
   const domain = layer === undefined ? `route:${id}:${String(shown.of)}` : `route:${id}/proposals/${layer.id}`;
   const datesOpen = useDatesShown(selected === undefined ? undefined : tree.byKey.get(selected)?.kind, false);
@@ -110,10 +108,10 @@ function useActions(shown: Derived<Shown>, view: GraphView, selected: string | u
   }, [navigate, frame, addresses, id, version, view, search, selected, nodes, tree, onPick, proposal]);
 }
 
-export function RouteCanvas({ shown, view, selected, edge, unanchored, onPick }: RouteCanvasProps) {
+export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvasProps) {
   const navigate = useNavigate();
   const addresses = useNodeAddresses();
-  const { laidOut, overlay, layer, error, faded, badges, tree, trace, line, dates, ...graph } = useGraph(shown, view, selected, edge, unanchored);
+  const { laidOut, overlay, layer, error, faded, badges, tree, trace, line, dates, ...graph } = useGraph(shown, view, selected, edge);
   const actions = useActions(shown, view, selected, onPick, tree, layer?.id);
   const reveal = useRevealed(selected);
   const opening = useLineOpening(edge, layer !== undefined);

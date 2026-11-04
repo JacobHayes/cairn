@@ -15,7 +15,7 @@
 // route as it is now, and skips the discard when no draft is open.
 import { assign, enqueueActions, fromPromise, setup } from "xstate";
 
-import { aboutOf, deliverWrite, submitWrite, type EditsRef, type Sent } from "../data/edit-manager.ts";
+import { aboutOf, deliverWrite, type EditsRef } from "../data/edit-manager.ts";
 import type { Answer, Command } from "../data/edit-command.ts";
 import type { Route, RouteFile } from "../data/host.ts";
 import { currentAddress } from "../data/session.ts";
@@ -54,7 +54,6 @@ type ImportEvent =
 export interface Imported {
   type: "imported";
   file: RouteFile;
-  answer: Answer;
 }
 
 /** A11: the discard of a route's open draft, drafted against the revision the route was read at. */
@@ -71,15 +70,9 @@ const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown
 
 const readFile = fromPromise<RouteFile, { chosen: File; read: ImportInput["read"] }>(async ({ input }) => input.read(await input.chosen.text()));
 const readRoute = fromPromise<Route, { id: string; route: ImportInput["route"] }>(({ input }) => input.route(input.id));
-/** The import write, delivered: the file it was for, and its answer once it landed. */
-const deliverImport = fromPromise<{ file: RouteFile; answer: Answer | undefined }, { edits: EditsRef; sent: Sent; file: RouteFile }>(async ({ input, signal }) => ({
-  file: input.file,
-  answer: await submitWrite(input.edits, input.sent, signal),
-}));
-
 export const importFlow = setup({
   types: { context: {} as ImportContext, events: {} as ImportEvent, input: {} as ImportInput, emitted: {} as Imported },
-  actors: { readFile, readRoute, deliver: deliverWrite, deliverImport },
+  actors: { readFile, readRoute, deliver: deliverWrite },
   guards: {
     answered: (_, answer: Answer | undefined) => answer !== undefined,
     noDraft: (_, route: Route) => route.draft == null,
@@ -140,23 +133,22 @@ export const importFlow = setup({
       tags: ["busy"],
       entry: "mintId",
       invoke: {
-        src: "deliverImport",
+        src: "deliver",
         input: ({ context }) => {
           if (context.file === undefined) {
             throw new Error("the import has no file to deliver");
           }
           return {
             edits: context.edits,
-            file: context.file,
             sent: { id: context.id, command: importCommand(context.file, context.id), about: aboutOf(context.keys.import, context.file.name, currentAddress()) },
           };
         },
         onDone: {
           target: "idle",
           // Told only of a landing, which a person who left the screen is not around to hear.
-          actions: enqueueActions(({ event, enqueue }) => {
-            if (event.output.answer !== undefined) {
-              enqueue.emit({ type: "imported", file: event.output.file, answer: event.output.answer });
+          actions: enqueueActions(({ context, event, enqueue }) => {
+            if (event.output !== undefined && context.file !== undefined) {
+              enqueue.emit({ type: "imported", file: context.file });
             }
           }),
         },

@@ -194,8 +194,6 @@ async function answer(request: WorkerRequest): Promise<string> {
     case "release":
       release(request.handle);
       return "";
-    case "route_notices":
-      return ready().routeNoticesText(request.request);
     case "route_schedule":
       return holdingRoute(request.journey).derivation.scheduleText();
     case "apply_route":

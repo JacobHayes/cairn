@@ -13,7 +13,6 @@ mod identity;
 mod insertion;
 mod insertion_plan;
 mod mutate;
-mod notices;
 pub mod pipeline;
 pub mod project;
 pub mod proposal;
@@ -32,7 +31,6 @@ pub use derive::{Derived, check_plan, consequences, derive};
 pub use format::{export, from_file, import};
 pub use graph::{Document, Graph, Tree};
 pub use insertion_plan::plan_insertion;
-pub use notices::notices;
 pub use pipeline::{Applied, ApplyInputs, apply};
 pub use project::{DerivedJourney, DraftContext, ProjectionError, history};
 pub use proposal::{

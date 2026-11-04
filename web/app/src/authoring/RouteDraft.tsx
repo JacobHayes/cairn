@@ -1,6 +1,6 @@
 // A route draft in the frame: the one-line header with Publish as the primary and
 // the draft's `⋯`, the draft card the inspector shows while no node is open (what blocks
-// publishing, what is only advisory, Publish and Discard), what an import or a publish leaves
+// publishing, Publish and Discard), what an import or a publish leaves
 // under the header, and the List projection. A route has no state or dates, so its cards say
 // the date rule in words and no status.
 import type { Schema } from "@cairn/client";
@@ -27,7 +27,6 @@ import { RejectionView } from "../screens/RejectionView.tsx";
 import { WriteStatus } from "../screens/WriteStatus.tsx";
 import type { ScreenWrite } from "../screens/write.ts";
 import { Badge, Button } from "../ui/kit.tsx";
-import { NoticeList } from "./RouteNotices.tsx";
 import type { Authored } from "./target.ts";
 import type { UnsavedForm } from "./unsaved.ts";
 import { usePublishPreviewRead } from "./write.ts";
@@ -35,8 +34,6 @@ import { namedList } from "../ui/words.ts";
 import { RetiredBadge } from "../routes/RetiredBadge.tsx";
 import { DeleteRoute, DELETE_ROUTE_LABEL, DeletingRoute } from "../routes/DeleteRoute.tsx";
 import { Tip } from "../ui/Tip.tsx";
-
-type Notice = Schema<"Notice">;
 
 /** What publishing the draft would be refused for (A15), read as the engine would answer it on the draft as it stands. */
 export function useDraftViolations(authored: Authored): Violation[] {
@@ -57,7 +54,7 @@ export interface RouteHeaderProps {
   blocked: string | undefined;
   /** Pressing the held Publish points at what holds it, when something can be pointed at. */
   onBlocked?: (() => void) | undefined;
-  /** Publishes the draft, keeping its notices to show (A20); none for a version. */
+  /** Publishes the draft; none for a version. */
   onPublish: (() => void) | undefined;
   /** The import workflow, owned above the frames so a discard that swaps the frame does not end it. */
   imports: ImportFlow;
@@ -155,16 +152,15 @@ export function RouteHeader({ route, of, screen, node, write, blocked, onBlocked
   );
 }
 
-/** What an import or a publish left, under its own label and apart from any violation (A20). */
-export function ResultBand({ words, notices, hrefOf, onDismiss }: { words: string; notices: readonly Notice[]; hrefOf: ((node: string) => string) | undefined; onDismiss: () => void }) {
+/** What an import or a publish did, in words. */
+export function ResultBand({ words, onDismiss }: { words: string; onDismiss: () => void }) {
   return (
-    <div className={notices.length === 0 ? "callout result-line" : "callout stack"} role="status" data-testid="route-result">
+    <div className="callout result-line" role="status" data-testid="route-result">
       <span className="row">
         <strong>{words}</strong>
         <span className="spacer" />
         <Button ghost onClick={onDismiss}>Dismiss</Button>
       </span>
-      <NoticeList notices={notices} hrefOf={hrefOf} />
     </div>
   );
 }
@@ -179,7 +175,6 @@ export interface DraftCardProps {
   /** The route the draft belongs to: its description leads the card. */
   route: string;
   violations: readonly Violation[];
-  notices: readonly Notice[];
   hrefOf: (node: string) => string;
   write: ScreenWrite;
   blocked: string | undefined;
@@ -194,11 +189,10 @@ export interface DraftCardProps {
 }
 
 /**
- * The inspector's empty state on a route draft: what blocks publishing (violations, A15), what
- * is only advisory (notices, A20, apart under their own label), Publish and Discard (set aside
- * while the route's deletion is asked).
+ * The inspector's empty state on a route draft: what blocks publishing (violations, A15), Publish
+ * and Discard (set aside while the route's deletion is asked).
  */
-export function DraftCard({ route, violations, notices, hrefOf, write, blocked, unsaved, onShow, onPublish, onDiscard, titleOf, stages }: DraftCardProps) {
+export function DraftCard({ route, violations, hrefOf, write, blocked, unsaved, onShow, onPublish, onDiscard, titleOf, stages }: DraftCardProps) {
   const deleting = use(DeletingRoute);
   return (
     <aside className="detail-panel panel stack draft-card" aria-label="The draft" data-testid="draft-card">
@@ -242,7 +236,6 @@ export function DraftCard({ route, violations, notices, hrefOf, write, blocked, 
           </ul>
         </section>
       )}
-      <NoticeList notices={notices} hrefOf={hrefOf} />
       {deleting.asking ? null : (
         <span className="row">
         <Button primary disabled={write.disabled} held={write.disabled ? undefined : blocked} onHeld={() => { const first = unsaved[0]; if (first !== undefined) { onShow(first); } }} onClick={onPublish}>

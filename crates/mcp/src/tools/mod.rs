@@ -10,8 +10,7 @@ mod writes;
 use std::collections::BTreeMap;
 
 use cairn_schema::{
-    Consequences, Cursor, Date, Domain, JourneyId, Notice, Proposal, ProposalId, ProposalStatus,
-    Revision,
+    Consequences, Cursor, Date, Domain, JourneyId, Proposal, ProposalId, ProposalStatus, Revision,
 };
 use cairn_service::{Projected, ProposalWritten, Written};
 use schemars::JsonSchema;
@@ -155,6 +154,15 @@ pub(crate) struct Cut<T> {
     pub total: u32,
 }
 
+impl<T> Default for Cut<T> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            total: 0,
+        }
+    }
+}
+
 impl<T> Cut<T> {
     /// The first page of `items`.
     pub(crate) fn of(items: Vec<T>) -> Self {
@@ -186,12 +194,6 @@ pub struct WriteOutput {
     /// changes, and the frontier's movement.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     consequences: BTreeMap<JourneyId, Consequences>,
-    // PRD: A20.
-    /// Advisory notices about the route graph an import or publish leaves: work with no
-    /// chain to or from the final milestone, which neither its priority nor its dates feel.
-    /// The write was accepted; add the missing edge or date rule, or leave it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    notices: Vec<Notice>,
     // PRD: I6.
     /// A write to a proposal: its id; absent when the answer is only a receipt
     /// (`already_saved`).
@@ -265,7 +267,6 @@ impl WriteOutput {
             status,
             revision: proposal.revision,
             consequences: BTreeMap::new(),
-            notices: Vec::new(),
             destination_revision: Some(proposal.draft.destination_revision),
             state: Some(proposal.status),
             proposal: Some(proposal.id),
@@ -278,7 +279,6 @@ impl WriteOutput {
             status,
             revision,
             consequences: BTreeMap::new(),
-            notices: Vec::new(),
             proposal: None,
             destination: None,
             destination_revision: None,
@@ -293,10 +293,8 @@ impl From<Written> for WriteOutput {
             Written::Applied {
                 receipt,
                 consequences,
-                notices,
             } => Self {
                 consequences,
-                notices,
                 ..Self::receipt(WriteStatus::Applied, receipt.revision)
             },
             Written::AlreadyApplied { receipt } => {

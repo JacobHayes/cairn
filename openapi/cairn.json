@@ -9300,45 +9300,6 @@
         ],
         "type": "object"
       },
-      "Notice": {
-        "additionalProperties": false,
-        "description": "One advisory finding about a node of a route graph.",
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/NoticeCode",
-            "description": "What it is about."
-          },
-          "message": {
-            "description": "A sentence for people, generated for display.",
-            "type": "string"
-          },
-          "node": {
-            "$ref": "#/components/schemas/NodeKey",
-            "description": "The node it names."
-          },
-          "path": {
-            "$ref": "#/components/schemas/Path",
-            "description": "The node's path, to open it by."
-          }
-        },
-        "required": [
-          "code",
-          "node",
-          "path",
-          "message"
-        ],
-        "type": "object"
-      },
-      "NoticeCode": {
-        "description": "What a notice is about. One exists today; each later advisory finding adds a code.",
-        "oneOf": [
-          {
-            "const": "unanchored",
-            "description": "A node with no chain to or from the graph's `final` milestone, so neither its priority\nnor its dates feel that milestone.",
-            "type": "string"
-          }
-        ]
-      },
       "OpenDecision": {
         "additionalProperties": false,
         "description": "An open decision and who owns it.",
@@ -9933,13 +9894,6 @@
                   }
                 },
                 "type": "object"
-              },
-              "notices": {
-                "description": "Advisory notices about the route graph an import or publish leaves; never a\nrejection, and absent for any other patch.",
-                "items": {
-                  "$ref": "#/components/schemas/Notice"
-                },
-                "type": "array"
               },
               "outcome": {
                 "const": "applied",
@@ -11134,13 +11088,6 @@
             "description": "For a journey, its frontier after, in rank order.",
             "items": {
               "$ref": "#/components/schemas/NodeKey"
-            },
-            "type": "array"
-          },
-          "notices": {
-            "description": "For a route's draft, the advisory notices of the graph after; they never make\nthe proposal invalid.",
-            "items": {
-              "$ref": "#/components/schemas/Notice"
             },
             "type": "array"
           },

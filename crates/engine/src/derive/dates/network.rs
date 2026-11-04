@@ -150,23 +150,6 @@ impl Scope {
         scope
     }
 
-    /// The scope of a graph read for its structure alone: every node relevant, none skipped
-    /// or counting no days, the plan layer, and the full set of edges. What a chain through
-    /// the graph follows, whatever its answers say.
-    #[must_use]
-    pub(crate) fn structural(dependencies: &Dependencies) -> Self {
-        let nodes = dependencies.node_count();
-        Scope {
-            relevance: vec![Relevance::Relevant; nodes],
-            skipped: vec![false; nodes],
-            zero: vec![false; nodes],
-            started: vec![false; nodes],
-            underway: vec![false; nodes],
-            finished: vec![false; nodes],
-            ..Scope::empty(Layer::Plan, EdgeSet::Full)
-        }
-    }
-
     /// A scope that holds no node yet.
     fn empty(layer: Layer, edges: EdgeSet) -> Self {
         Scope {
@@ -281,10 +264,9 @@ impl Network {
         network
     }
 
-    /// The slots of a graph and the constraints between them, not yet indexed: for a reader
-    /// that follows the constraints itself. The network answers only slot questions.
+    /// The slots of a graph and the constraints between them, not yet indexed.
     #[must_use]
-    pub(crate) fn emit(
+    fn emit(
         document: &Document,
         dependencies: &Dependencies,
         scope: &Scope,

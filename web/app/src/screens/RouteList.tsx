@@ -31,8 +31,6 @@ export interface RouteListProps {
   /** How many times a depth was picked: a pick drops the viewer's folds. */
   picks: number;
   selected: string | undefined;
-  /** The nodes with no path to the final milestone (A20). */
-  unanchored: ReadonlySet<string>;
   /** Selects a node, or picks it while an edge is drawn. */
   onOpen: (key: string) => void;
 }
@@ -79,7 +77,7 @@ function useWithRemoved(shown: Derived<Shown>, own: Tree, ownLevel: Schema<"Leve
   }, [layer, was, wasRead.level, ownLevel, own, shown.graph]);
 }
 
-export function RouteList({ shown, state, picks, selected, unanchored, onOpen }: RouteListProps) {
+export function RouteList({ shown, state, picks, selected, onOpen }: RouteListProps) {
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
   const nodes = nodesOf(shown);
@@ -132,7 +130,6 @@ export function RouteList({ shown, state, picks, selected, unanchored, onOpen }:
                   {node.title}
                 </button>
                 {foot === undefined ? null : <span className="muted small">{foot}</span>}
-                {unanchored.has(node.key) ? <span className="node-notice">No path to final</span> : null}
                 <span className="node-kind">{node.kind}</span>
               </li>
             );

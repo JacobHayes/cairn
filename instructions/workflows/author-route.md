@@ -31,15 +31,16 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    `proposal` and its `proposal_revision`.
 4. **Check it.** `get_proposal` with `review` lists every violation the draft would cause
    (a cycle, an unknown reference, a date rule that contradicts another). Fix them by adding
-   corrections, or with `edit_proposal` and `replace`, against the proposal's editing revision. The review also
-   lists **notices**: work with no chain to or from the route's `final` milestone, which
-   neither its priority nor its dates feel (usually a missing edge or date rule; a decision
-   that fills a role is exempt). A notice never blocks anything: add the missing edge, or
-   tell the person it is intended.
+   corrections, or with `edit_proposal` and `replace`, against the proposal's editing revision.
+   A node counts toward the end of the route when the final milestone needs it, directly
+   or through the stage it sits in: it then holds the final date back and is ranked by what
+   rides on the end. A node nothing needs is fine for reference or for work on its own
+   timeline; it adds no wait for the end of the route, and ranks by its own weight and
+   dates (what it needs itself still holds it). Make the final milestone require a node only
+   if finishing should wait for it.
 5. **Hand it over.** Tell the person what the proposal adds and ask them to review and
    apply it. When they are happy with the draft, `apply_patch` with `publish_draft`
-   makes it the next version. Publishing and
-   `import_route` list the same notices in their result.
+   makes it the next version.
 
 A route file can also be imported whole with `import_route` (YAML), and any version
 exported with `export_route`.

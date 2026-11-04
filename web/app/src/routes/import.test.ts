@@ -56,7 +56,7 @@ describe("choosing a file", () => {
     await settled();
     expect(host.imported).toHaveLength(1);
     expect(host.imported[0]).toMatchObject({ file: { route: "r_one" } });
-    expect(imported).toEqual([{ type: "imported", file, answer: expect.objectContaining({ outcome: "applied" }) as unknown }]);
+    expect(imported).toEqual([{ type: "imported", file }]);
     expect(flow.getSnapshot().value).toBe("idle");
   });
 

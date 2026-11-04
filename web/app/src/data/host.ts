@@ -19,7 +19,6 @@ import type {
   RenderedDraft,
   RouteApplyRequest,
   RouteDeriveRequest,
-  RouteNoticesRequest,
   RouteSchedule,
   DerivationKey,
   Loaded,
@@ -163,8 +162,6 @@ export interface Deriver {
   loadRoute(request: RouteDeriveRequest, slot: string): Promise<Loaded>;
   /** C13: the route held under `slot`: its nodes' earliest days from its start. */
   routeSchedule(slot: string): Promise<RouteSchedule>;
-  /** A20: a route graph's notices, in path order. */
-  routeNotices(request: RouteNoticesRequest): Promise<Schema<"Notice">[]>;
   /** A draft patch applied to the held journey, committing nothing (ARCHITECTURE, Web UI: previews). */
   apply(journey: string, request: ApplyRequest): Promise<AppliedLocally>;
   /**

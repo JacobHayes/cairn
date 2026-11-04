@@ -7,22 +7,13 @@ import { namedList } from "../ui/words.ts";
 export type Consequences = Schema<"Consequences">;
 export type PatchAnswer = Schema<"PatchAnswer">;
 
-/**
- * One line of a save's consequences: what kind, and the nodes it names. `unanchored` is a
- * route's advisory notice (A20) rather than a journey's consequence: it has no journey, and
- * names the paths of the work no chain links to the final milestone.
- */
+/** One line of a save's consequences: what kind, and the nodes it names. */
 export interface ConsequenceLine {
-  kind: "stale" | "shortfall" | "overdue" | "undecided" | "stalled" | "unanchored";
+  kind: "stale" | "shortfall" | "overdue" | "undecided" | "stalled";
   journey: string;
   nodes: string[];
   /** For `undecided`: the open decisions the finished nodes' relevance waits on (D4). */
   unanswered?: string[];
-}
-
-/** A20: the advisory notices an applied patch answered with (an import or a publish); none for one already applied. */
-export function noticesOf(answer: PatchAnswer): Schema<"Notice">[] {
-  return answer.outcome === "applied" ? (answer.notices ?? []) : [];
 }
 
 /** D7: what an accepted patch newly caused, journey by journey, each kind that has any. */
@@ -30,9 +21,7 @@ export function consequenceLines(answer: PatchAnswer): ConsequenceLine[] {
   if (answer.outcome !== "applied") {
     return [];
   }
-  const lines = linesOf(answer.consequences ?? {});
-  const found = noticesOf(answer);
-  return found.length === 0 ? lines : [...lines, { kind: "unanchored", journey: "", nodes: found.map((notice) => notice.path) }];
+  return linesOf(answer.consequences ?? {});
 }
 
 /** D7: what a write newly caused in each journey it changed, each kind that has any. */
@@ -100,8 +89,6 @@ export function warningOf(lines: ConsequenceLine[], titleOf: TitleOf): string | 
         return `${namedList(titles)} ${many ? "are" : "is"} now stale.`;
       case "shortfall":
         return `${namedList(titles)} now ${many ? "have shortfalls" : "has a shortfall"}.`;
-      case "unanchored":
-        return `No chain to the final milestone, so neither priority nor dates feel it (advisory): ${line.nodes.join(", ")}.`;
     }
   });
   return sentences.length === 0 ? undefined : sentences.join(" ");

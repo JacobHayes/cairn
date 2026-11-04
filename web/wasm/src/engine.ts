@@ -17,7 +17,6 @@ import init, {
   insertionPlan,
   removalPlan,
   routeFileText,
-  routeNotices,
 } from "../generated/cairn_wasm.js";
 
 import type { Schema } from "@cairn/client";
@@ -39,7 +38,6 @@ import {
   type ProjectionRequest,
   type RouteApplyRequest,
   type RouteDeriveRequest,
-  type RouteNoticesRequest,
 } from "./types.ts";
 
 /** The compiled module: compiled once per page, then instantiated by the page and posted to the derive worker. */
@@ -220,16 +218,6 @@ export class Engine {
   /** A13: the file document as the canonical YAML a route file is kept in on disk. */
   routeFileText(file: Schema<"RouteFile">): string {
     return hosted(() => routeFileText(JSON.stringify(file)));
-  }
-
-    /** A20: a route graph's notices, as the module wrote them. */
-  routeNoticesText(request: RouteNoticesRequest): string {
-    return hosted(() => routeNotices(JSON.stringify(request)));
-  }
-
-  /** A20: a route graph's notices, in path order. */
-  routeNotices(request: RouteNoticesRequest): Schema<"Notice">[] {
-    return parsed<Schema<"Notice">[]>(this.routeNoticesText(request));
   }
 
   /** The module's linear memory in bytes: the peak so far, since it never shrinks. */

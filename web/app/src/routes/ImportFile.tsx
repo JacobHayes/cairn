@@ -10,20 +10,17 @@ import type { ActorRefFrom } from "xstate";
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
 
-import type { Schema } from "@cairn/client";
-
 import type { RouteFile } from "../data/host.ts";
-import { noticesOf } from "../data/activity.ts";
 import { useEdit, useSession, useSkew } from "../data/react.ts";
-import { isPatchAnswer, violates } from "../data/writes.ts";
+import { violates } from "../data/writes.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
 import { WriteStatus } from "../screens/WriteStatus.tsx";
 import { Button } from "../ui/kit.tsx";
 import { routePath } from "./address.ts";
 import { importFlow } from "./import.ts";
 
-/** What a screen does once a file is imported, in place of going to the route's page: A20, the notices the import left. */
-export type ImportedHandler = (file: RouteFile, notices: Schema<"Notice">[]) => void;
+/** What a screen does once a file is imported, in place of going to the route's page. */
+export type ImportedHandler = (file: RouteFile) => void;
 
 /** The import workflow, owned by whoever calls this: keep it above anything that remounts while an import is under way. */
 export type ImportFlow = ActorRefFrom<typeof importFlow>;
@@ -47,8 +44,8 @@ export function useImportFlow(edit: string): ImportFlow {
 /** Told of a landing only while the caller is on screen: a person who left is not taken anywhere. */
 export function useOnImported(flow: ImportFlow, onImported: ImportedHandler): void {
   useEffect(() => {
-    const subscription = flow.on("imported", ({ file, answer }) => {
-      onImported(file, isPatchAnswer(answer) ? noticesOf(answer) : []);
+    const subscription = flow.on("imported", ({ file }) => {
+      onImported(file);
     });
     return () => {
       subscription.unsubscribe();
@@ -63,11 +60,11 @@ export function ImportFile({ edit, label = "Import a route file", onImported }: 
   useOnImported(
     flow,
     useCallback(
-      (file, notices) => {
+      (file) => {
         if (onImported === undefined) {
           void navigate(routePath(file.route));
         } else {
-          onImported(file, notices);
+          onImported(file);
         }
       },
       [navigate, onImported],

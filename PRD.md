@@ -61,7 +61,6 @@ The glossary: one meaning per term, used in code and docs.
 | **Revision** | A monotonic number per domain (a journey, a route with its draft, the deployment) and per proposal. |
 | **Proposal** | A patch drafted for review, not applied. |
 | **Consequences** | What a patch newly caused in derived state. |
-| **Notice** | An advisory finding on a route graph; never a rejection. |
 | **Event** | An append-only record of one mutation. |
 
 ### The three relationships
@@ -111,12 +110,11 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **A12** Routes are authored in conversation, on the canvas, or by file import, all as patches against the draft.
 - **A13** Routes import and export one canonical file, round-trip safe.
 - **A14** Graphs are stored as structured, queryable records with constraints; the file only serializes them.
-- **A15** A patch that would break an invariant is rejected with every violation by path. Notices are the only advisory findings.
+- **A15** A patch that would break an invariant is rejected with every violation by path.
 - **A16** Completion is gated only by evidence a node asks for (an artifact, a note, a ticked checklist, a breakdown) and by its own children.
 - **A17** A patch targets one domain (a journey, a route with its draft, or the deployment), or a proposal in it, names its base revision, and commits all its mutations and events or none. Transitions are checked at each mutation's position; invariants and guards once, on the result, so a bulk change is accepted in any order. Creating a journey or route is its first patch. Creating an identity may ride in a patch to any domain, so one write can create a person and reference them; otherwise only hard deletion spans domains.
 - **A18** Removing a node removes its subtree and incident edges; any other reference to it must be rewritten or removed in the same patch. A removal names everything it removes and is refused if that set has grown, so a stale removal never widens.
 - **A19** A draft can be discarded, a route retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused.
-- **A20** The one notice: in a graph with a `final` milestone, a node with no chain to or from it (groups and role-filling decisions aside). Journeys are not checked.
 
 ### B. Starting and shaping a journey
 

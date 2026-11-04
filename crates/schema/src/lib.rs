@@ -25,7 +25,6 @@ pub mod login;
 pub mod mention;
 pub mod node;
 mod node_schema;
-pub mod notice;
 pub mod number;
 pub mod patch;
 pub mod projection;
@@ -92,7 +91,6 @@ pub use node::{
     LabeledChoice, Milestone, Node, NodeKind, NodeShapeError, ParticipationSource, Participations,
     Payload,
 };
-pub use notice::{Notice, NoticeCode};
 pub use number::{Days, NumberError, Revision, SignedDays, VersionNumber, Weight};
 pub use patch::{
     ChangeClass, DraftSource, EdgeEnd, InsertedEdge, InsertionAsk, InsertionFilled, InsertionPlan,

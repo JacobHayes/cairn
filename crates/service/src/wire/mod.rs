@@ -32,8 +32,7 @@ pub use users::{
 use std::collections::BTreeMap;
 
 use cairn_schema::{
-    Consequences, JourneyId, Markdown, Notice, Patch, PatchReceipt, ProposalId, Revision,
-    RevisionOf,
+    Consequences, JourneyId, Markdown, Patch, PatchReceipt, ProposalId, Revision, RevisionOf,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -64,6 +63,7 @@ pub struct PatchRequest {
 /// What a submitted patch answers: its own answer, or with `proposal`, the proposal's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 pub enum PatchSubmitted {
     /// The patch was applied, or answered from its receipt.
     Patch(PatchAnswer),
@@ -84,11 +84,6 @@ pub enum PatchAnswer {
         /// What it newly caused, by journey; a journey with nothing new is left out.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         consequences: BTreeMap<JourneyId, Consequences>,
-        // PRD: A20.
-        /// Advisory notices about the route graph an import or publish leaves; never a
-        /// rejection, and absent for any other patch.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        notices: Vec<Notice>,
     },
     // PRD: H5.
     /// The patch id was committed before with the same content: its receipt, and no
@@ -117,11 +112,9 @@ impl From<crate::Written> for PatchAnswer {
             crate::Written::Applied {
                 receipt,
                 consequences,
-                notices,
             } => PatchAnswer::Applied {
                 receipt,
                 consequences,
-                notices,
             },
             crate::Written::AlreadyApplied { receipt } => PatchAnswer::AlreadyApplied { receipt },
         }

@@ -19,7 +19,6 @@ mod drafting;
 mod error;
 mod feedback;
 mod load;
-mod notices;
 mod observe;
 mod play;
 mod projections;

@@ -11,7 +11,7 @@ use cairn_schema::{
 };
 use cairn_wasm::{
     Derivation, HostError, Projection, RouteApplyRequest, RouteDerivation, RouteDeriveRequest,
-    RouteNoticesRequest, apply_route_locally, read_document, route_notices,
+    apply_route_locally, read_document,
 };
 
 /// The graph of a fixture route, built as published.
@@ -94,21 +94,6 @@ fn hidden_actions_roll_up_into_their_deliverable() {
         .unwrap();
     let rolled: Vec<String> = plan.rolled_up.iter().map(ToString::to_string).collect();
     assert_eq!(rolled, ["n_plan_draft", "n_plan_review"]);
-}
-
-/// A20: the notices of a route graph as the authoring view reads them.
-#[test]
-fn a_route_graph_lists_the_work_its_final_milestone_cannot_see() {
-    let request = RouteNoticesRequest {
-        graph: vendor_evaluation(),
-    };
-    let answer = route_notices(&serde_json::to_string(&request).unwrap()).unwrap();
-    let listed: Vec<cairn_schema::Notice> = serde_json::from_str(&answer).unwrap();
-    let paths: Vec<String> = listed
-        .iter()
-        .map(|notice| notice.path.to_string())
-        .collect();
-    assert_eq!(paths, ["purpose", "setup/workload"]);
 }
 
 /// C2, C9: a route's level takes the query a journey's does: a hidden relevance class and a

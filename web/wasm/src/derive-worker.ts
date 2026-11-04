@@ -27,7 +27,6 @@ import {
   type RenderedDraft,
   type RouteApplyRequest,
   type RouteDeriveRequest,
-  type RouteNoticesRequest,
   type RouteSchedule,
 } from "./types.ts";
 
@@ -157,11 +156,6 @@ export class DeriveWorker {
   /** A draft patch applied to a route locally, committing nothing: the route as it would leave it. */
   async applyRoute(request: RouteApplyRequest): Promise<Schema<"Route">> {
     return parsed<Schema<"Route">>(await this.#ask({ op: "apply_route", request }));
-  }
-
-  /** A20: a route graph's notices (nothing is held). */
-  async routeNotices(request: RouteNoticesRequest): Promise<Schema<"Notice">[]> {
-    return parsed<Schema<"Notice">[]>(await this.#ask({ op: "route_notices", request }));
   }
 
   /**

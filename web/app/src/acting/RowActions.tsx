@@ -3,7 +3,7 @@
 // Decide, Break down and Mark atomic, which open or finish in the inspector), and who owns it (You, or an inline Assign when nobody does). Each is
 // one patch through the shell's write path, its rejection shown under the row (A15, D4).
 // Anything more is one click away in the inspector. The write's feedback is the shell's
-// notices; this is the one place a row sends from.
+// feedback; this is the one place a row sends from.
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 

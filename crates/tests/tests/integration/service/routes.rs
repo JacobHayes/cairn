@@ -154,20 +154,10 @@ async fn an_export_imported_back_is_a_new_draft_matching_by_path(store: Arc<dyn 
     );
 }
 
-/// The paths a write's notices list.
-fn noticed(written: &Written) -> Vec<String> {
-    match written {
-        Written::Applied { notices, .. } => notices.iter().map(|n| n.path.to_string()).collect(),
-        Written::AlreadyApplied { .. } => panic!("expected a write applied now"),
-    }
-}
-
-/// A20, A15: a proposal's review lists the notices of the draft it would leave, and a draft edit
-/// lists none; every write is applied regardless, and a requirement added to the draft clears
-/// that node's notice from the publish that follows, applied from a proposal. (Import and
-/// seeded-publish notices are the transports' tests'.)
+/// A11, C14: a proposal whose only change is to publish the route's open draft, applied, makes
+/// the draft the route's next version and leaves no draft open.
 #[test]
-fn a_proposal_review_and_a_publish_list_notices_and_a_draft_edit_lists_none() {
+fn a_proposal_that_publishes_the_open_draft_makes_it_the_next_version() {
     support::run(async {
         let (service, _) = service_over(Arc::new(cairn_store::MemoryStore::new()));
         let author = call("u_author", AT);
@@ -177,7 +167,6 @@ fn a_proposal_review_and_a_publish_list_notices_and_a_draft_edit_lists_none() {
                 .await,
         );
         let route = vendor_route();
-        // The import opens the draft the proposal and the edit are made against.
         let file = service
             .export_route(&route, Some(VersionNumber::FIRST))
             .await
@@ -189,44 +178,21 @@ fn a_proposal_review_and_a_publish_list_notices_and_a_draft_edit_lists_none() {
                 .await,
         );
         let held = service.route(&route).await.unwrap().unwrap();
-        let spare: ProposalDraft = from_yaml(&format!(
-            "title: Spare\ndestination_revision: {}\nmutations:\n- op: add_node\n  node: {{key: n_spare, id: spare, kind: action, title: Spare}}\n",
-            held.revision.get()
-        ))
-        .unwrap();
-        let destination = Domain::Route(route.clone());
-        let proposal: ProposalId = id("pr_spare");
-        service
-            .create_proposal(&author, id("p_spare"), &destination, &proposal, spare)
-            .await
-            .unwrap();
-        let review = service
-            .preview_proposal(&author, &destination, &proposal)
-            .await
-            .unwrap();
-        let reviewed: Vec<String> = review
-            .preview
-            .notices
-            .iter()
-            .map(|n| n.path.to_string())
-            .collect();
-        assert_eq!(reviewed, ["purpose", "setup/workload", "spare"]);
-        let edit = patch(
-            "p_edit",
-            "{route: vendor-evaluation}",
-            held.revision.get(),
-            "- op: add_edge\n  edge: {node: n_decision_meeting, requires: n_purpose}\n",
+        assert!(held.draft.is_some(), "the import opened the draft");
+        assert!(
+            service
+                .route_version(&route, version(2))
+                .await
+                .unwrap()
+                .is_none()
         );
-        let edited = applied(service.patch(&author, &domain(edit)).await);
-        assert_eq!(noticed(&edited), Vec::<String>::new());
-        // Publishing from an applied proposal lists them too.
-        let held = service.route(&route).await.unwrap().unwrap();
         let publish: ProposalDraft = from_yaml(&format!(
             "title: Publish\ndestination_revision: {}\nmutations:\n- op: publish_draft\n",
             held.revision.get()
         ))
         .unwrap();
         let publishing: ProposalId = id("pr_publish");
+        let destination = Domain::Route(route.clone());
         service
             .create_proposal(
                 &author,
@@ -237,8 +203,17 @@ fn a_proposal_review_and_a_publish_list_notices_and_a_draft_edit_lists_none() {
             )
             .await
             .unwrap();
-        let published = apply(&service, &author, "p_publish", &destination, &publishing, 1).await;
-        assert_eq!(noticed(&applied(published)), ["setup/workload"]);
+        applied(apply(&service, &author, "p_publish", &destination, &publishing, 1).await);
+        let after = service.route(&route).await.unwrap().unwrap();
+        assert!(after.draft.is_none(), "publishing closed the draft");
+        assert!(
+            service
+                .route_version(&route, version(2))
+                .await
+                .unwrap()
+                .is_some(),
+            "the draft became version 2"
+        );
     });
 }
 

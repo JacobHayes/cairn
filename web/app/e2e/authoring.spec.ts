@@ -1,5 +1,5 @@
 // Authoring on cairn demo: a small route
-// authored by hand from an empty draft, with an edge drawn on the canvas and a refusal (A3), a notice cleared by a requirement (A20),
+// authored by hand from an empty draft, with an edge drawn on the canvas and a refusal (A3), a requirement added through the form drawn without a reload,
 // published, exported, and imported back to the same graph (A12, A1a, A13); and, on a fixture
 // journey, a local node added and a route-copied title edited and reset (B4). The forms'
 // own rules (fields, violations, removal, conditions, breakdowns) are vitest's.
@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./test.ts";
 
+import { lineBetween } from "./canvas.ts";
 import { importIntoDraft, openRoute, publishDraft, routeMenuItem, savedText, versionSelect } from "./around.ts";
 import { addNode, addRole, formField, newRoute, nodeForm, openEditing, openForm, pickByTitle, routeName, saveForm, section, structure } from "./authoring.ts";
 import { nodeCard, open, openFromCanvas, openJourney, readable, whenSettled } from "./shell.ts";
@@ -21,29 +22,18 @@ async function openNode(page: Page, key: string): Promise<void> {
 async function authorRoute(page: Page): Promise<Record<string, string>> {
   await addRole(page, "Lead");
   const keys: Record<string, string> = {};
-  keys["Kickoff"] = await addNode(page, "milestone", "Kickoff");
   keys["Who leads"] = await addNode(page, "decision", "Who leads");
   await formField(page, "answer_type").getByLabel("Answer type").selectOption("identity");
   await pickByTitle(formField(page, "fills_role").getByLabel("Fills the role"), "Lead");
   await saveForm(page);
   keys["Include training"] = await addNode(page, "decision", "Include training");
   keys["Setup"] = await addNode(page, "group", "Setup");
-  const waits = await section(page, "author-edges");
-  await pickByTitle(waits.getByLabel("Require"), "Kickoff");
-  await waits.getByRole("button", { name: "Add the requirement" }).click();
   keys["Training plan"] = await addNode(page, "deliverable", "Training plan", "Setup");
   await openForm(page, "relevance");
   await formField(page, "relevant_when").getByRole("button", { name: "Add a condition" }).click();
   await pickByTitle(formField(page, "relevant_when").getByLabel("Decision"), "Include training");
   await saveForm(page);
   keys["Handbook"] = await addNode(page, "deliverable", "Handbook", "Setup");
-  await openForm(page, "dates");
-  await formField(page, "due_by").getByRole("button", { name: "Add a rule" }).click();
-  await pickByTitle(formField(page, "due_by").getByLabel("Also measure from"), "Kickoff");
-  await formField(page, "due_by").getByRole("button", { name: /^Stop measuring from When the journey started/ }).click();
-  await formField(page, "due_by").getByLabel("Offset in days").fill("10");
-  await formField(page, "due_by").getByLabel("Before or after").selectOption("after");
-  await saveForm(page);
   keys["Accounts"] = await addNode(page, "deliverable", "Accounts", "Setup");
   keys["Launch"] = await addNode(page, "milestone", "Launch");
   await formField(page, "final").getByRole("checkbox").check();
@@ -57,7 +47,6 @@ test("A12, A1a: a route authored by hand from an empty draft, published, exporte
   await expect(nodeCard(page, keys["Training plan"] ?? "")).toBeVisible();
   // A requirement is drawn on the canvas by clicking cards, and one on its own container is refused with the engine's reason (A3).
   const [handbook, setup, accounts] = [keys["Handbook"] ?? "", keys["Setup"] ?? "", keys["Accounts"] ?? ""];
-  await expect(nodeCard(page, handbook).getByTestId("card-notice")).toBeVisible();
   await openNode(page, handbook);
   await (await section(page, "author-edges")).getByRole("button", { name: "Draw it on the canvas" }).click();
   const banner = page.getByTestId("drawing-edge");
@@ -67,15 +56,15 @@ test("A12, A1a: a route authored by hand from an empty draft, published, exporte
   await nodeCard(page, accounts).getByTestId("card-open").click();
   await expect(page.getByTestId("drawing-edge")).toHaveCount(0);
   await expect(structure(page).locator(`[data-testid="requirement"][data-node="${accounts}"]`)).toBeVisible();
-  // A deliverable no chain links to the final milestone carries a notice; a requirement from the final milestone clears it, and what it requires, without a reload (A20).
+  // A requirement added through the form is drawn on the canvas without a reload: the line runs from what is required to the node that requires it.
   await openNode(page, keys["Launch"] ?? "");
   const edges = await section(page, "author-edges");
   await pickByTitle(edges.getByLabel("Require"), "Handbook");
   await edges.getByRole("button", { name: "Add the requirement" }).click();
-  await expect(nodeCard(page, handbook).getByTestId("card-notice")).toHaveCount(0);
-  await expect(nodeCard(page, accounts).getByTestId("card-notice")).toHaveCount(0);
+  await expect(lineBetween(page, handbook, keys["Launch"] ?? "")).toBeVisible();
   await openRoute(page, route);
   await publishDraft(page);
+  await expect(page.getByTestId("route-result")).toHaveText(/^Published\.\s*Dismiss$/);
   const exported = await savedText(page, () => routeMenuItem(page, "menu-export"));
   expect(exported).toContain(`route: ${route}`);
   await importIntoDraft(page, { name: `${route}.yaml`, mimeType: "text/yaml", buffer: Buffer.from(exported) });
@@ -209,4 +198,22 @@ test("A1a, A15: Publish waits for every form holding input not yet sent, a blank
   const id = await whenSettled(page, () => violation.getAttribute("id"));
   expect(id).not.toBeNull();
   await expect(formField(page, "final").getByRole("checkbox")).toHaveAttribute("aria-describedby", new RegExp(`(^| )${id ?? ""}( |$)`));
+});
+
+test("A15: a date rule's sources are picked and removed, and the saved rule shows them when the form is opened again", async ({ page }) => {
+  await newRoute(page, routeName("Sources"));
+  await addNode(page, "milestone", "Kickoff");
+  const report = await addNode(page, "deliverable", "Report");
+  await openForm(page, "dates");
+  await formField(page, "due_by").getByRole("button", { name: "Add a rule" }).click();
+  await formField(page, "due_by").getByLabel("Offset in days").fill("3");
+  await pickByTitle(formField(page, "due_by").getByLabel("Also measure from"), "Kickoff");
+  await formField(page, "due_by").getByRole("button", { name: /^Stop measuring from When the journey started/ }).click();
+  await saveForm(page);
+  await nodeCard(page, report).getByTestId("card-open").click();
+  await openForm(page, "dates");
+  const sources = formField(page, "due_by").getByTestId("rule-source");
+  await expect(sources).toHaveCount(1);
+  await expect(sources).toContainText("Kickoff");
+  await expect(formField(page, "due_by").getByLabel("Offset in days")).toHaveValue("3");
 });

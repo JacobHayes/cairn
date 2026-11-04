@@ -5,8 +5,7 @@
 //! ([`Projection`]), a draft patch applied locally to a journey ([`apply`]) or a route
 //! ([`apply_route`]), a proposal previewed ([`preview`]), route files read and written
 //! ([`read_route_file`], [`route_file_text`]), a route graph derived once ([`RouteDerivation`]) and
-//! projected as a journey is (its level, its trace, its schedule in days from its start), and
-//! its notices ([`route_notices`]). Every input and output is the schema's JSON, so each value
+//! projected as a journey is (its level, its trace, its schedule in days from its start). Every input and output is the schema's JSON, so each value
 //! is the server's byte for byte.
 //!
 //! A failure is thrown to JavaScript as the JSON of a [`HostError`]. A panic aborts the
@@ -27,9 +26,7 @@ pub use local::{
     draft_written, insertion_plan, node_form_problems_text, preview, preview_locally, removal_plan,
     value_problems_text,
 };
-pub use route::{
-    RouteDerivation, RouteDeriveRequest, RouteNoticesRequest, route_notices, route_notices_of,
-};
+pub use route::{RouteDerivation, RouteDeriveRequest};
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
