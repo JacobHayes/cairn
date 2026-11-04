@@ -78,7 +78,7 @@ export function routePath(route: string, spot: RouteSpot = {}, search = ""): str
   if (spot.proposal !== undefined) {
     params.delete("version");
     const proposal = spot.proposal;
-    const path = spot.node === undefined ? pathTo("routeProposal", { route, proposal }) : pathTo("routeProposalNode", { route, proposal, key: spot.node });
+    const path = spot.node !== undefined ? pathTo("routeProposalNode", { route, proposal, key: spot.node }) : spot.edge !== undefined ? pathTo("routeProposalEdge", { route, proposal, edge: spot.edge }) : pathTo("routeProposal", { route, proposal });
     const text = params.toString();
     return `${path}${text === "" ? "" : `?${text}`}`;
   }

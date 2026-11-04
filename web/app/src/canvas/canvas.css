@@ -739,29 +739,40 @@
 
 /* A proposal's removal: the card stays where it was, ghosted, its title struck. */
 .node-ghost {
-  opacity: 0.65;
+  --content-fade: 0.65;
 }
 
 .node-ghost .node-title {
   text-decoration: line-through;
 }
 
-/* Opacity is one hierarchy and the lowest that applies wins, never a product: 1 open and in focus, .5 done, .3 out of focus (a trace, a filter, Frontier, Depth's Fade) whatever the state. Later rules win at equal weight, so the lowest is last. A container fades its own head and frame only: its children are separate nodes. */
+/* Opacity is one hierarchy and the lowest that applies wins, never a product: 1 open and in focus, .5 done, .3 out of focus (a trace, a filter, Frontier, Depth's Fade) whatever the state. Every level fades the content only (DESIGN: fading touches content, never selection, hover, focus or controls): the paper, the border, a change's mark, the toggle and the title button stay at full strength. Later rules win at equal weight, so the lowest is last. A container fades its own head only: its children are separate nodes. */
 .node-done {
-  opacity: 0.5;
+  --content-fade: 0.5;
 }
 
 .node-done :is(.node-title, .node-kind, .node-foot, .node-owner, .node-body-line) {
   color: var(--color-muted);
 }
 
-/* Snoozed is "not now": the node is off the acting frontier but still blocks, so it stays, its title and owner (not the kind label, the chip or the foot date, which stay at the contrast floor) at --opacity-snoozed, as on a List row and a Timeline label. The content only, and not under an out-of-focus fade, so the lowest opacity wins and none multiplies. */
-.node-snoozed:not(.node-faded) :is(.node-title, .node-owner) {
+/* Snoozed is "not now": the node is off the acting frontier but still blocks, so it stays, its title's words and owner (not the title button, the kind label, the chip or the foot date, which stay at the contrast floor) at --opacity-snoozed, as on a List row and a Timeline label. The content only, and not under an out-of-focus fade, so the lowest opacity wins and none multiplies. */
+.node-snoozed:not(.node-faded) :is(.node-title-text, .node-owner) {
   opacity: var(--opacity-snoozed);
 }
 
+/* Out of focus is the lowest level. */
 .node-faded {
-  opacity: 0.3;
+  --content-fade: 0.3;
+}
+
+/* One level per branch: a chip inside a tile line takes the line's fade, and a line holding the hidden-prerequisite button stays clear. */
+:is(.node-done, .node-ghost, .node-faded) :is(.node-title-text, .node-kind, .node-current, .node-state, .node-head-chip, .node-body-line:not(:has(button)), .node-foot, .node-tile-line) {
+  opacity: var(--content-fade);
+  transition: opacity var(--motion-duration) var(--motion-easing);
+}
+
+:is(.node-done, .node-ghost, .node-faded) .node-tile-line .node-state {
+  opacity: 1;
 }
 
 /* The Signals chip is tinted on the neutral ramp by quartile of the range shown. */
@@ -802,18 +813,13 @@
   background: var(--paper);
 }
 
-/* A ghosted container (conditional, ruled out, skipped) keeps its sheet opaque, so the second sheet never shows through; the whole stack is faded instead. */
+/* A ghosted container (conditional, ruled out, skipped) keeps its sheet opaque, so the second sheet never shows through; its border, ink and chip say its state, and opacity is left to focus. */
 .node.node-tile:is(.node-conditional, .node-not-relevant, .node-skipped) {
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
-  opacity: 0.6;
 }
-
-.node.node-tile.node-faded {
-  opacity: 0.3;
-}
-
 .node-tile::before {
+
   content: "";
   position: absolute;
   z-index: -1;
@@ -1072,6 +1078,16 @@
   fill: var(--color-accent);
 }
 
+/* The selected line keeps its accent when a focus lights it in ink. */
+.line-selected.line-lit-ink .react-flow__edge-path,
+.line-selected.line-lit-ink .line-marker {
+  stroke: var(--color-accent);
+}
+
+.line-selected.line-lit-ink.line-requires .line-marker {
+  fill: var(--color-accent);
+}
+
 /* A diff's added requirement is drawn in the Add tag's success hairline, a removed one in the Remove tag's error. */
 .line-lit-add .react-flow__edge-path,
 .line-lit-add .line-marker {
@@ -1093,15 +1109,20 @@
   fill: var(--color-error);
 }
 
+/* A selected added or removed line stays clearly selected with a thicker stroke. */
+.line-selected:is(.line-lit-add, .line-lit-remove) .react-flow__edge-path {
+  stroke-width: 2.5px;
+}
+
 
 /* A faded line stays readable (a thin line loses more to the fade than a card does), but subordinate. */
 .line-faded {
   opacity: 0.5;
 }
 
-/* C14: what a proposal changes is the subject of the review, so a card it marks is never faded for being done or out of focus (a removed one stays ghosted). */
-.node-diff:not(.node-ghost):is(.node-done, .node-faded) {
-  opacity: 1;
+/* C14: what a proposal changes is the subject of the review, so a card it marks is never faded for being done (a removed one stays ghosted); out of focus it is faded like any card, its change still drawn. */
+.node-diff:not(.node-ghost, .node-faded).node-done {
+  --content-fade: 1;
 }
 
 /* A card the proposal changes is what is being reviewed: its words stay at full ink however finished it is (the Done chip says that). */
@@ -1133,7 +1154,28 @@
   display: block;
 }
 
+/* The ends of a line in the order its sentence reads: the dependent, then what it waits on. */
+.line-ends {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: 0;
+}
+
+.line-ends dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .line-sample {
   flex: none;
   color: var(--color-secondary);
+}
+
+/* Focus comes and goes as a fade, under the motion tokens (off under reduced motion, in base.css). */
+.node,
+.line {
+  transition: opacity var(--motion-duration) var(--motion-easing);
 }

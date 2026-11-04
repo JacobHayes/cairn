@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
-import { LineCard, LINKS_FIRST } from "./LineCard.tsx";
+import type { Graph } from "../authoring/graph.ts";
+import { graphDiff } from "../proposals/model.ts";
+import { namesOf } from "../proposals/words.ts";
+import { LayerLine, LineCard, LINKS_FIRST } from "./LineCard.tsx";
 import { lineOf, type Line, type LineLink } from "./model.ts";
 
 const link = (index: number, extra: Partial<LineLink> = {}): LineLink => ({ requirement: `a${String(index)}`, dependent: `b${String(index)}`, kind: "requires", holds: false, sentence: "", ...extra });
@@ -22,10 +25,14 @@ describe("a line's card", () => {
     expect(few).not.toContain("edge-links-all");
   });
 
-  it("says state exactly where the edges carry it", () => {
-    expect(html(lineWith([link(1), link(2)]))).not.toContain("data-waits");
-    const stateful = html(lineWith([link(1, { waits: true }), link(2, { waits: false })]));
-    expect([count(stateful, 'data-waits="true"'), count(stateful, 'data-waits="false"')]).toEqual([1, 1]);
+  it("links the decision a condition names, so a line between cards still opens it", () => {
+    const markup = html(lineWith([link(1, { kind: "condition", clause: ["only if \"", { decision: "a1", title: "a1" }, "\" is yes"] })]));
+    expect(markup).toContain(">a1</a>");
+    expect(markup).toContain(">b1</a>");
+    // Every name is a link to its own node, so a value that happens to read like another decision's title is not one.
+    const twice = html(lineWith([link(1, { kind: "condition", clause: ["only if \"", { decision: "x", title: "Same" }, "\" is \"Same\" and \"", { decision: "y", title: "Same" }, "\" is yes"] })]));
+    expect(twice).toMatch(/data-node="x"[^>]*>Same<\/a>.*&quot; is &quot;Same&quot; and &quot;<a data-node="y"/);
+    expect(twice).not.toContain("&quot;&quot;");
   });
 
   it("says the view draws no line, and offers the ends the graph has, when the line is gone", () => {
@@ -33,9 +40,29 @@ describe("a line's card", () => {
     expect(missing).toContain("edge-missing");
     expect(count(missing, "<a ")).toBe(1);
   });
+});
 
-  it("only reads while the canvas is still drawing", () => {
-    expect(html(undefined)).not.toContain("edge-card");
-    expect(html(undefined)).not.toContain("edge-missing");
+describe("a line's card in the review rail", () => {
+  // The proposal removes the requirement and the node that was required: the graph after has no title for it.
+  const before: Graph = { nodes: [{ key: "n_old", id: "old", kind: "action", title: "Old check" }, { key: "n_next", id: "next", kind: "action", title: "Next step", requires: ["n_old"] }] };
+  const after: Graph = { nodes: [{ key: "n_next", id: "next", kind: "action", title: "Next step" }] };
+  const model = { names: namesOf([before, after], { revision: 1 }), diff: graphDiff(before, after) };
+  const removed = lineOf("n_old->n_next", "n_old", "n_next", [{ requirement: "n_old", dependent: "n_next", kind: "requires", holds: false, sentence: "" }]);
+  const markup = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LayerLine, { line: removed, ends: { from: "n_old", to: "n_next" }, has: (key: string) => key === "n_next", model })));
+
+  it("names an end the proposal removes by the title the graph before gives it, in the head, the sentence and the way to it", () => {
+    expect(markup).toContain("Next step waits on Old check");
+    expect(markup).toContain(">Old check</a>");
+    expect(markup).not.toContain("n_old<");
+  });
+
+  it("words the removal of a condition line restored with a removed node, though the proposal's requirements do not name it", () => {
+    const edge: LineLink = { requirement: "n_old", dependent: "n_next", kind: "condition", holds: false, sentence: "", clause: [] };
+    const condition = lineOf("n_old->n_next", "n_old", "n_next", [{ ...edge, removed: true }]);
+    const quiet = { names: model.names, diff: { ...model.diff, edgesRemoved: [] } };
+    const restored = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LayerLine, { line: condition, ends: { from: "n_old", to: "n_next" }, has: () => true, model: quiet })));
+    expect(restored).toContain('layer-word-removed">Removed</span>');
+    const surviving = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LayerLine, { line: { ...condition, edges: [edge] }, ends: { from: "n_old", to: "n_next" }, has: () => true, model: quiet })));
+    expect(surviving).not.toContain("layer-word-removed");
   });
 });

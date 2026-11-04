@@ -8,12 +8,12 @@
 // `capture`, which writes the picture only when they pass and no tip is open.
 import { writeFileSync } from "node:fs";
 
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { ariaOf } from "./aria.ts";
 
 import { expectStructure, type Observed } from "./structure.ts";
-import { expectNoClosedTipDrawn, expectNoTipOpen } from "./tips.ts";
+import { expectNoClosedTipDrawn, expectNoTipOpen, openTip } from "./tips.ts";
 
 /**
  * The invariants (the structural rules over Chrome's layout snapshot: containment, no internal key shown, no native tooltip, touch-sized controls on a touch screen, the type and contrast floors, the window's edges; and no closed tip drawn) on `page` as it is now. They run once at the
@@ -33,10 +33,15 @@ export async function checkpoint(page: Page, where = "the page"): Promise<Observ
  * passed, and what came near a rule) and `.aria.yml` (the trimmed accessibility snapshot). They
  * are build output, never committed.
  */
-export async function capture(page: Page, path: string, options: { fullPage?: boolean; structure?: boolean; dry?: boolean } = {}): Promise<void> {
+export async function capture(page: Page, path: string, options: { fullPage?: boolean; structure?: boolean; dry?: boolean; tip?: boolean } = {}): Promise<void> {
   const seen = await checkpoint(page, path);
-  await expectNoTipOpen(page);
-  const { structure, dry, ...shot } = options;
+  const { structure, dry, tip, ...shot } = options;
+  // A state that is a tip shows one; every other picture shows none.
+  if (tip === true) {
+    await expect(openTip(page)).toBeVisible();
+  } else {
+    await expectNoTipOpen(page);
+  }
   // `dry`: the checks have run, and the picture and its files are not wanted.
   if (dry === true) {
     return;

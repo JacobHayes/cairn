@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 
 import { rolledLine, lineOf, type Card, type DateLine, type Line, type LineLink, type CanvasModel } from "./model.ts";
-import type { CanvasOverlay } from "./overlay.ts";
-import { OPEN_CHILD_PX, TILE_ZOOM, TILE_STACK_MIN_PX, TILE_TICKS_MIN_PX, bandOf, drawnZoomOf, rolledRoute, standsBehind, tileLayoutOf, tileLinesOf, tileOverlay, tilePiecesOf, tileTableOf, tiledDates, tilingIn, type TilePieces } from "./tiles.ts";
+import { combined, lineOverlay, type CanvasOverlay } from "./overlay.ts";
+import { OPEN_CHILD_PX, TILE_ZOOM, TILE_STACK_MIN_PX, TILE_TICKS_MIN_PX, bandOf, drawnLinesOf, drawnZoomOf, rolledRoute, standsBehind, tileLayoutOf, tileLinesOf, tileOverlay, tilePiecesOf, tileTableOf, tiledDates, tilingIn, type TilePieces } from "./tiles.ts";
 
 const card = (key: string, parent?: string): Card => ({ key, kind: "action", title: key, parent, stage: false, collapsed: false, rolledUp: [], hiddenPrerequisites: [], matched: false, journey: undefined });
 const edge = (requirement: string, dependent: string, extra: Partial<LineLink> = {}): LineLink => ({ requirement, dependent, kind: "requires", holds: false, sentence: "", ...extra });
@@ -77,6 +77,25 @@ describe("tiles at a zoom", () => {
     expect(standsBehind(middle, "stage")).toBe("stage");
   });
 
+  it("says where a relationship is drawn: the line between the tiles or cards its ends are drawn as, or why there is none", () => {
+    // a2 is rolled up into a1, as a coarser depth or a search draws it; group_a holds a1 and is drawn whole when nothing is a tile.
+    const rolled = cards.filter((each) => each.key !== "a2").map((each) => (each.key === "a1" ? { ...each, rolledUp: ["a2"] } : each));
+    const routes = {};
+    const boxes = new Map<string, { x: number; y: number; width: number; height: number }>();
+    const lines = [line("a1", "b1"), line("loose", "a1")];
+    const tiling = tilingIn(table, bandOf(table, 0.2));
+    const tiled = drawnLinesOf(rolled, tiling, tileLinesOf(lines, tiling, routes, boxes).lines);
+    expect(tiled("a2", "b1")).toEqual({ kind: "line", from: "group_a", to: "group_b" });
+    expect(tiled("a1", "a2")).toEqual({ kind: "inside", card: "group_a" });
+    expect(tiled("elsewhere", "b1")).toEqual({ kind: "none" });
+    const open = drawnLinesOf(rolled, tilingIn(table, bandOf(table, 0.7)), lines);
+    expect(open("a2", "b1")).toEqual({ kind: "line", from: "a1", to: "b1" });
+    expect(open("a2", "group_a")).toEqual({ kind: "inside", card: "group_a" });
+    expect(open("group_a", "a2")).toEqual({ kind: "inside", card: "group_a" });
+    expect(open("loose", "b1")).toEqual({ kind: "none" });
+    expect(drawnLinesOf(rolled, tilingIn(table, bandOf(table, 0.7)), [{ ...line("a1", "b1"), selectable: false }])("a1", "b1").kind).toBe("none");
+  });
+
   it("is the same for every zoom in a band, so the canvas re-renders only when a container opens", () => {
     expect(bandOf(table, 0.18)).toBe(bandOf(table, 0.25));
     expect(bandOf(table, 0.1)).not.toBe(bandOf(table, 0.2));
@@ -137,6 +156,17 @@ describe("lines drawn to tiles", () => {
     const found = rolledLine(model, { from: "group_a", to: "group_b" });
     expect(found?.edges).toHaveLength(2);
     expect(rolledLine(model, { from: "group_b", to: "group_a" })).toBeUndefined();
+    // A node the view draws no card for names no drawn line: the card that stands for it does.
+    expect(rolledLine(model, { from: "folded", to: "group_b" })).toBeUndefined();
+  });
+});
+
+describe("a line between a card and one it holds", () => {
+  it("is found as the model's own line, so a removal kept to review a requirement on a parent can still be inspected and focused", () => {
+    const parentToChild = line("group_a", "a1");
+    const model: CanvasModel = { cards, lines: [parentToChild] };
+    expect(rolledLine(model, { from: "group_a", to: "a1" })).toBe(parentToChild);
+    expect(rolledLine(model, { from: "a1", to: "group_a" })).toBeUndefined();
   });
 });
 
@@ -158,6 +188,43 @@ describe("the overlay and the date lines at a tiling", () => {
     expect(lit?.marks["group_a"]?.label).toBe("needs \u00b7 unblocks");
     expect(lit?.marks["group_a"]?.contributor).toBeUndefined();
     expect(lit?.marks["group_b"]?.quiet).toBe(true);
+  });
+
+  it("keeps a selected or rested line between two tiles in focus through the lines it joins, and the change outside the focus out of it", () => {
+    const members = [line("a1", "b1"), line("a2", "b1"), line("loose", "a1")];
+    const model: CanvasModel = { cards, lines: members };
+    const joined = rolledLine(model, { from: "group_a", to: "group_b" });
+    if (joined === undefined) {
+      throw new Error("the model has no line between the groups");
+    }
+    // A proposal adds the card beside them and its line into the first group.
+    const marks: CanvasOverlay = { title: "Proposal", marks: { loose: { tone: "good", label: "Added", diff: "added" } }, lines: { "loose->a1": "add" }, dim: false, outside: [] };
+    const drawn = tileLinesOf(members, tiling, {}, new Map());
+    const lit = tileOverlay(combined(marks, lineOverlay(joined, model, "A to B")), tiling, drawn);
+    expect([lit?.marks["group_a"], lit?.marks["group_b"]].map((mark) => mark !== undefined && mark.unfocused !== true)).toEqual([true, true]);
+    expect(lit?.lines["group_a->group_b"]).toBe("ink");
+    expect(lit?.marks["loose"]?.unfocused).toBe(true);
+    expect(lit?.lines["loose->group_a"]).toBe("add");
+    expect(lit?.unfocused?.has("loose->group_a")).toBe(true);
+    expect(lit?.unfocused?.has("group_a->group_b")).toBe(false);
+  });
+
+  it("keeps the added look of a line between tiles that joins an added requirement with an unchanged one, focused or not", () => {
+    const members = [line("a1", "b1"), line("a2", "b1")];
+    const model: CanvasModel = { cards, lines: members };
+    const joined = rolledLine(model, { from: "group_a", to: "group_b" });
+    const marks: CanvasOverlay = { title: "Proposal", marks: {}, lines: { "a1->b1": "add", "a2->b1": "lit" }, dim: false, outside: [] };
+    const drawn = tileLinesOf(members, tiling, {}, new Map());
+    expect(tileOverlay(marks, tiling, drawn)?.lines["group_a->group_b"]).toBe("add");
+    expect(tileOverlay(combined(marks, lineOverlay(joined ?? line("a1", "b1"), model, "A to B")), tiling, drawn)?.lines["group_a->group_b"]).toBe("add");
+  });
+
+  it("does not bring a tile into focus for a changed card inside it that the focus leaves out", () => {
+    const model: CanvasModel = { cards, lines: [line("a1", "b1")] };
+    const marks: CanvasOverlay = { title: "Proposal", marks: { a2: { tone: "good", label: "Added", diff: "added" } }, lines: {}, dim: false, outside: [] };
+    const joined = rolledLine(model, { from: "group_b", to: "loose" }) ?? line("b1", "loose");
+    const lit = tileOverlay(combined(marks, lineOverlay(joined, model, "B to loose")), tiling, tiled);
+    expect(lit?.marks["group_a"]).toBeUndefined();
   });
 
   it("runs a date line to the tile and merges what lands between the same two cards", () => {

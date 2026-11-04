@@ -8,6 +8,9 @@ import {
   COMBINATORS,
   appendAt,
   combinator,
+  conditionClause,
+  conditionNames,
+  conditionWords,
   decisionsIn,
   firstValue,
   leaf,
@@ -102,5 +105,65 @@ describe("editing the tree", () => {
     const tree = treeOf({ nodes: [group, inside, outside] });
     expect(referableDecisions(tree, "n_group").map((node) => node.key)).toEqual([outside.key, inside.key]);
     expect(referableDecisions(tree, undefined).map((node) => node.key).sort()).toEqual([inside.key, outside.key].sort());
+  });
+});
+
+describe("conditionWords and conditionClause (A5)", () => {
+  const decisions: GraphNode[] = ANSWER_TYPES.map((answer) => ({ ...decision(answer), title: "D" }));
+  const nodes = new Map(decisions.map((node) => [node.answer_type ?? "boolean", node]));
+  const nameOf = (answer: AnswerType) => conditionNames((key) => (key === `n_${answer}` ? nodes.get(answer) : undefined), (key) => (key === "who_lead" ? "Lead Person" : key));
+  const said = (answer: AnswerType, clause: Clause) => conditionWords(clause, nameOf(answer));
+  /** Each leaf the engine accepts for an answer type, said with the first value the editor offers: a new operator or answer type fails here until it has words. */
+  const WORDS: Record<string, string> = {
+    "boolean:equals": '"D" is yes',
+    "boolean:not_equals": '"D" is not yes',
+    "boolean:in": '"D" is yes',
+    "boolean:answered": '"D" has an answer',
+    "single_choice:equals": '"D" is "first"',
+    "single_choice:not_equals": '"D" is not "first"',
+    "single_choice:in": '"D" is "first"',
+    "single_choice:answered": '"D" has an answer',
+    "multi_choice:contains": '"D" includes "first"',
+    "multi_choice:answered": '"D" has an answer',
+    "text:equals": '"D" is "abc"',
+    "text:not_equals": '"D" is not "abc"',
+    "text:in": '"D" is "abc"',
+    "text:contains": '"D" contains the text "abc"',
+    "text:answered": '"D" has an answer',
+    "date:equals": '"D" is Oct 6, 2026',
+    "date:not_equals": '"D" is not Oct 6, 2026',
+    "date:in": '"D" is Oct 6, 2026',
+    "date:answered": '"D" has an answer',
+    "identity:equals": '"D" is Lead Person',
+    "identity:not_equals": '"D" is not Lead Person',
+    "identity:in": '"D" is Lead Person',
+    "identity:answered": '"D" has an answer',
+    "identity_list:contains": '"D" includes Lead Person',
+    "identity_list:answered": '"D" has an answer',
+  };
+  const cases = ANSWER_TYPES.flatMap((answer) => leavesFor(answer).map((operator) => ({ answer, operator, id: `${answer}:${operator}` })));
+
+  it.each(cases)("says $id with a decision's name in quotes and the value as its type is written", ({ answer, operator, id }) => {
+    const asked = decisions.find((node) => node.answer_type === answer) ?? subject;
+    const clause = leaf(operator, asked.key, [answer === "text" ? "abc" : firstValue(valueInput(asked), "2026-10-06", "who_lead")]);
+    expect(said(answer, clause)).toBe(WORDS[id]);
+  });
+
+  it("lists several values, and says a yes-or-no list as what it is", () => {
+    expect(said("single_choice", leaf("in", "n_single_choice", ["first", "second", "third"]))).toBe('"D" is one of "first", "Second" or "third"');
+    expect(said("single_choice", leaf("in", "n_single_choice", ["first", "second"]))).toBe('"D" is one of "first" or "Second"');
+    expect(said("boolean", leaf("in", "n_boolean", [true, false]))).toBe('"D" is answered yes or no');
+  });
+
+  it("parenthesises a combinator only inside another one, and reads a top-level not as unless", () => {
+    const [yes, no] = [leaf("equals", "n_boolean", [true]), leaf("equals", "n_boolean", [false])];
+    const names = nameOf("boolean");
+    expect(conditionWords(combinator("all", [yes, no]), names)).toBe('"D" is yes and "D" is no');
+    expect(conditionWords(combinator("any", [yes, combinator("all", [yes, no])]), names)).toBe('"D" is yes or ("D" is yes and "D" is no)');
+    expect(conditionWords(combinator("all", [yes, combinator("not", [no])]), names)).toBe('"D" is yes and not ("D" is no)');
+    expect(conditionClause(yes, names)).toBe('only if "D" is yes');
+    expect(conditionClause(combinator("any", [yes, no]), names)).toBe('only if "D" is yes or "D" is no');
+    expect(conditionClause(combinator("not", [yes]), names)).toBe('unless "D" is yes');
+    expect(conditionClause(combinator("all", [combinator("not", [yes]), no]), names)).toBe('only if not ("D" is yes) and "D" is no');
   });
 });

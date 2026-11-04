@@ -4,8 +4,8 @@
 // else in the app writes or splits a path by hand. A proposal lives under its destination, so a proposal has
 // no address of its own: `/journeys/<journey>/proposals/<proposal>`, `/routes/<route>/proposals/<proposal>`,
 // or `/identities/proposals/<proposal>` for the deployment. Each is the destination's own page with the
-// proposal layer on (proposals/layer.ts); a journey's and a route's have `/nodes/<key>` below them, the
-// deployment has no nodes.
+// proposal layer on (proposals/layer.ts); a journey's and a route's have `/nodes/<key>` and `/edges/<from>~<to>` below them, the
+// deployment has neither.
 import { createContext, useContext, useMemo } from "react";
 import { generatePath, matchPath, useParams } from "react-router";
 
@@ -25,6 +25,7 @@ export const ADDRESSES = [
   { name: "journeyProposals", path: "/journeys/:journey/proposals", section: "journeys" },
   { name: "journeyProposal", path: "/journeys/:journey/proposals/:proposal", section: "journeys" },
   { name: "journeyProposalNode", path: "/journeys/:journey/proposals/:proposal/nodes/:key", section: "journeys" },
+  { name: "journeyProposalEdge", path: "/journeys/:journey/proposals/:proposal/edges/:edge", section: "journeys" },
   { name: "routes", path: "/routes", section: "routes" },
   { name: "routeNew", path: "/routes/new", section: "routes" },
   { name: "route", path: "/routes/:route", section: "routes" },
@@ -33,6 +34,7 @@ export const ADDRESSES = [
   { name: "routeProposals", path: "/routes/:route/proposals", section: "routes" },
   { name: "routeProposal", path: "/routes/:route/proposals/:proposal", section: "routes" },
   { name: "routeProposalNode", path: "/routes/:route/proposals/:proposal/nodes/:key", section: "routes" },
+  { name: "routeProposalEdge", path: "/routes/:route/proposals/:proposal/edges/:edge", section: "routes" },
   { name: "identities", path: "/identities", section: "identities" },
   { name: "newIdentity", path: "/identities/new", section: "identities" },
   { name: "identity", path: "/identities/:key", section: "identities" },

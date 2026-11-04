@@ -179,6 +179,8 @@ describe("opening a drawn line", () => {
     ["from another line", page("journeyEdge", { ...J, edge: "n_a~n_b" }), "?lens=rank", "/journeys/j_a/edges/n_x~n_y?lens=rank"],
     ["from a route's List, keeping the version", page("routeNode", { route: "r", key: "n_a" }), "?version=2&view=list&depth=stages", "/routes/r/edges/n_x~n_y?version=2&depth=stages"],
     ["from a route's draft", page("route", { route: "r" }), "?q=a", "/routes/r/edges/n_x~n_y?q=a"],
+    ["under a journey's proposal, keeping the layer", page("journeyProposalNode", { ...J, proposal: "p_1", key: "n_a" }), "?depth=stages", "/journeys/j_a/proposals/p_1/edges/n_x~n_y?depth=stages"],
+    ["under a route's proposal, keeping the layer", page("routeProposal", { route: "r", proposal: "p_1" }), "", "/routes/r/proposals/p_1/edges/n_x~n_y"],
   ])("writes the line's address %s", (_, at, search, expected) => {
     expect(edgeAddress(at, search, "n_x", "n_y")).toBe(expected);
   });
@@ -188,6 +190,17 @@ describe("opening a drawn line", () => {
     expect(nodeAddress(at, "?version=2&view=list", "n_x")).toBe("/routes/r/nodes/n_x?version=2");
     expect(nodeAddress(at, "?version=2", undefined)).toBe("/routes/r?version=2");
     expect(nodeAddress(at, "", undefined)).toBe("/routes/r");
+  });
+});
+
+describe("closing a line under a proposal's layer", () => {
+  it("returns to the layer, and a node opened from the line keeps it", () => {
+    const journey = page("journeyProposalEdge", { ...J, proposal: "p_1", edge: "n_x~n_y" });
+    expect(nodeAddress(journey, "", undefined)).toBe("/journeys/j_a/proposals/p_1");
+    expect(nodeAddress(journey, "", "n_y")).toBe("/journeys/j_a/proposals/p_1/nodes/n_y");
+    const route = page("routeProposalEdge", { route: "r", proposal: "p_1", edge: "n_x~n_y" });
+    expect(nodeAddress(route, "", undefined)).toBe("/routes/r/proposals/p_1");
+    expect(nodeAddress(route, "", "n_y")).toBe("/routes/r/proposals/p_1/nodes/n_y");
   });
 });
 

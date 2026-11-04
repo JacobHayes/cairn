@@ -232,6 +232,8 @@ export function decisionsIn(clause: Clause): string[] {
 export interface ConditionNames {
   title: (decision: string) => string;
   value: (decision: string, value: Value) => string;
+  /** Whether the decision's answer is free text, which a condition reads with "contains the text". */
+  text: (decision: string) => boolean;
 }
 
 /**
@@ -240,17 +242,21 @@ export interface ConditionNames {
  * in words, an identity by name), never an id.
  */
 export function conditionNames(lookup: (decision: string) => GraphNode | undefined, identity: (key: string) => string): ConditionNames {
+  const inputOf = (decision: string) => {
+    const node = lookup(decision);
+    return node === undefined ? undefined : valueInput(node);
+  };
   return {
     title: (decision) => nodeTitle(lookup(decision)?.title),
+    text: (decision) => inputOf(decision)?.input === "text",
     value: (decision, value) => {
       if (typeof value === "boolean") {
         return value ? "yes" : "no";
       }
-      const node = lookup(decision);
-      const input = node === undefined ? undefined : valueInput(node);
+      const input = inputOf(decision);
       switch (input?.input) {
         case "choice":
-          return `"${choiceNamed(node?.choices, value)}"`;
+          return `"${choiceNamed(lookup(decision)?.choices, value)}"`;
         case "identity":
           return identity(value);
         case "date":
@@ -262,20 +268,85 @@ export function conditionNames(lookup: (decision: string) => GraphNode | undefin
   };
 }
 
-const LEAF_WORDS: Record<Leaf, string> = { equals: "is", not_equals: "is not", in: "is", contains: "includes", answered: "is answered" };
+/** A list of words in a sentence: `A`, `A or B`, `A, B or C`. */
+function orList(items: readonly string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1] ?? ""}`;
+}
+
+/** One part of a condition in words: plain text, or a decision mentioned by its title, which a screen may link. */
+export type ClausePiece = string | { decision: string; title: string };
+
+/** The text of `pieces`, a decision as its title. */
+export function piecesText(pieces: readonly ClausePiece[]): string {
+  return pieces.map((piece) => (typeof piece === "string" ? piece : piece.title)).join("");
+}
+
+/** What a leaf says after its decision's name (A5): how the answer is compared. */
+function leafRest(clause: Clause, decision: string, names: ConditionNames): string {
+  const values = valuesOf(clause);
+  const said = values.map((value) => names.value(decision, value));
+  switch (operatorOf(clause)) {
+    case "answered":
+      return " has an answer";
+    case "equals":
+      return ` is ${said.join("")}`;
+    case "not_equals":
+      return ` is not ${said.join("")}`;
+    case "contains":
+      return names.text(decision) ? ` contains the text ${said.join("")}` : ` includes ${said.join("")}`;
+    default: {
+      if (values.length === 1) {
+        return ` is ${said.join("")}`;
+      }
+      if (values.length > 0 && values.every((value) => typeof value === "boolean") && values.includes(true) && values.includes(false)) {
+        return " is answered yes or no";
+      }
+      return ` is one of ${orList(said)}`;
+    }
+  }
+}
+
+/** `parts` one after another, with `separator` between. */
+function joined(parts: readonly (readonly ClausePiece[])[], separator: string): ClausePiece[] {
+  return parts.flatMap((part, index) => (index === 0 ? [...part] : [separator, ...part]));
+}
+
+/** A condition in pieces; a combinator is wrapped in parentheses only where it sits inside another one. */
+function clausePieces(clause: Clause, names: ConditionNames, nested: boolean): ClausePiece[] {
+  const decision = decisionOf(clause);
+  if (decision !== undefined) {
+    return ['"', { decision, title: names.title(decision) }, `"${leafRest(clause, decision, names)}`];
+  }
+  const operator = operatorOf(clause);
+  if (operator === "not") {
+    return ["not (", ...joined(childrenOfClause(clause).map((child) => clausePieces(child, names, false)), ""), ")"];
+  }
+  const parts = childrenOfClause(clause).map((child) => clausePieces(child, names, true));
+  if (parts.length === 0) {
+    return ["(nothing)"];
+  }
+  const all = joined(parts, operator === "all" ? " and " : " or ");
+  return nested && parts.length > 1 ? ["(", ...all, ")"] : all;
+}
 
 /** A condition as a sentence, for display only (ARCHITECTURE: rendered, never parsed back): the one place every surface says one. */
 export function conditionWords(clause: Clause, names: ConditionNames): string {
-  const operator = operatorOf(clause);
-  const decision = decisionOf(clause);
-  if (decision !== undefined) {
-    const subject = `"${names.title(decision)}"`;
-    const values = valuesOf(clause).map((value) => names.value(decision, value));
-    return operator === "answered" ? `${subject} ${LEAF_WORDS.answered}` : `${subject} ${LEAF_WORDS[operator as Leaf]} ${values.join(" or ")}`;
-  }
-  const parts = childrenOfClause(clause).map((child) => conditionWords(child, names));
-  if (operator === "not") {
-    return `not (${parts.join("")})`;
-  }
-  return parts.length === 0 ? "(nothing)" : `(${parts.join(operator === "all" ? " and " : " or ")})`;
+  return piecesText(clausePieces(clause, names, false));
+}
+
+/**
+ * The words after "applies" for a node's condition, in pieces that name each decision by its key:
+ * `only if <words>`, or `unless <words>` when the whole condition is a `not`.
+ */
+export function conditionClausePieces(clause: Clause, names: ConditionNames): ClausePiece[] {
+  return "not" in clause ? ["unless ", ...clausePieces(clause.not, names, false)] : ["only if ", ...clausePieces(clause, names, false)];
+}
+
+/**
+ * The words after "applies" for a node's condition: `only if <words>`, or `unless <words>` when
+ * the whole condition is a `not`. Every surface that says when a node applies uses it, so the
+ * editor, the inspector, the cards and the lines read alike.
+ */
+export function conditionClause(clause: Clause, names: ConditionNames): string {
+  return piecesText(conditionClausePieces(clause, names));
 }

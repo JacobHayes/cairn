@@ -16,39 +16,43 @@ export function dateIdOf(from: string, to: string): string {
 }
 
 /**
- * One relationship in words, as pieces: the node whose dates it is, then the node it reads. The
- * pieces are whatever the caller passes (plain titles for a hover, a link for the inspector), so
- * the two say the same thing. A decision's rule says "decide" for "due".
+ * One relationship in words, as pieces, in the grammar every line uses: the node whose dates it
+ * is first, then the node it reads. The pieces are whatever the caller passes (quoted titles for
+ * a hover), so the surfaces say the same thing. A decision's rule says "to be decided" for "due".
  */
 export function dateLinkSentence<T>(link: DateLink, node: T, source: T, options: { decision: boolean }): (T | string)[] {
   switch (link.kind) {
     case "fed_date":
-      return [node, ": its answer sets the date of ", source];
+      return ["the answer to ", node, " sets the date of ", source];
     case "rule": {
       const read: (T | string)[] = link.answer === true ? ["the answer to ", source] : [source];
       const days = link.days === 0 ? undefined : daysWords(link.days);
       if (link.rule === "due_by") {
-        const verb = options.decision ? "decide" : "due";
-        return days === undefined ? [node, `: ${verb} by `, ...read] : [node, `: ${verb} no later than ${days} ${link.direction} `, ...read];
+        const verb = options.decision ? "is to be decided" : "is due";
+        return days === undefined ? [node, ` ${verb} by `, ...read] : [node, ` ${verb} no later than ${days} ${link.direction} `, ...read];
       }
-      return days === undefined ? [node, ": no sooner than ", ...read] : [node, `: no sooner than ${days} ${link.direction} `, ...read];
+      return days === undefined ? [node, " starts no sooner than ", ...read] : [node, ` starts no sooner than ${days} ${link.direction} `, ...read];
     }
   }
 }
+
+const quoted = (title: string) => `"${title}"`;
 
 /**
  * A relationship as the line under its other node's link in the inspector: when the other node is
  * the one whose dates these are, the link already says so, so the sentence starts at the rule.
  */
 export function dateLinkRowWords(link: DateLink, other: string, node: string, source: string, options: { decision: boolean }): string {
-  const lead = link.node === other ? "" : node;
-  const words = dateLinkSentence(link, lead, source, options).join("");
-  return lead === "" ? words.replace(/^: /, "").replace(/^./, (first) => first.toUpperCase()) : words;
+  const lead = link.node === other ? "" : quoted(node);
+  if (lead === "" && link.kind === "fed_date") {
+    return `its answer sets the date of ${quoted(source)}`;
+  }
+  return dateLinkSentence(link, lead, quoted(source), options).join("").trim();
 }
 
-/** A relationship as one string, for a hover. */
+/** A relationship as one string, for a hover: every node name in quotes. */
 export function dateLinkWords(link: DateLink, titles: { title(key: string): string; decision(key: string): boolean }): string {
-  return dateLinkSentence(link, nodeTitle(titles.title(link.node)), nodeTitle(titles.title(link.source)), { decision: titles.decision(link.node) }).join("");
+  return dateLinkSentence(link, quoted(nodeTitle(titles.title(link.node))), quoted(nodeTitle(titles.title(link.source))), { decision: titles.decision(link.node) }).join("");
 }
 
 /** One relationship a date line stands for, with its words. */

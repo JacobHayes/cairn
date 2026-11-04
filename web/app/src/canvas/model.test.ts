@@ -3,21 +3,23 @@
 // and the Signals lens puts on a card.
 import { describe, expect, test } from "vitest";
 
+import { conditionNames } from "../authoring/condition.ts";
 import { canvasView, actionsAndDecisionsHidden, wholeLevel } from "./canvas.test-support.ts";
 import { journeyLooks } from "./journey.ts";
 import { dueWords } from "../status/when.ts";
 import { lensChips } from "./lens.ts";
 import { DOTTED, hereWords, lineLook, nodeClasses } from "./look.ts";
-import { cardsOf, linesOf, type CanvasModel, type Card, type Level } from "./model.ts";
-import { TRACE_LABELS, traceOverlay } from "./overlay.ts";
+import { cardsOf, lineOf, linesOf, type CanvasModel, type Card, type Level } from "./model.ts";
+import { combined, lineOverlay, marksOverlay, TRACE_LABELS, traceOverlay } from "./overlay.ts";
 
 const view = canvasView();
 const graph = view.journey.graph.nodes ?? [];
+const names = conditionNames((decision) => graph.find((node) => node.key === decision), (key) => key);
 
 function model(level: Level, ranked = ["n_choose", "n_check"], mine: string[] = [], ready = view): CanvasModel {
   const ranking = { ...ready, derived: { ...ready.derived, acting_frontier: ranked } };
   const looks = journeyLooks(ranking, { mine, owned: mine });
-  return { cards: cardsOf(level, graph, looks), lines: linesOf(level, graph, (edge) => looks.waiting(edge)) };
+  return { cards: cardsOf(level, graph, looks), lines: linesOf(level, graph, names, looks) };
 }
 
 function card(model: CanvasModel, key: string): Card {
@@ -66,7 +68,7 @@ describe("C1: what a card says", () => {
     expect(card(model(wholeLevel(), [], [], decided), "n_choose").journey?.body).toEqual({ kind: "answer", text: "yes", rationale: "It is the cheaper one." });
     expect(card(whole, "n_choose").journey?.body).toBeUndefined();
     expect(card(whole, "n_stage").journey?.body).toEqual({ kind: "progress", done: 0, total: 2, badge: undefined });
-    expect(card(whole, "n_option").journey?.body).toEqual({ kind: "depends", text: "If \"Approach\" is answered" });
+    expect(card(whole, "n_option").journey?.body).toEqual({ kind: "depends", text: "Applies only if \"Approach\" has an answer" });
     expect(card(whole, "n_old").journey?.body).toBeUndefined();
   });
 
@@ -148,7 +150,7 @@ describe("C1: lines", () => {
       edge("n_choose", "n_option"),
     ];
     // The line stands for the two edges that landed on it, each still between its own ends.
-    expect(linesOf(level, graph).map((line) => [line.id, line.edges.map((each) => [each.requirement, each.dependent])])).toEqual([["n_option->n_build", [["n_option", "n_build"], ["n_option", "n_check"]]]]);
+    expect(linesOf(level, graph, names).map((line) => [line.id, line.edges.map((each) => [each.requirement, each.dependent])])).toEqual([["n_option->n_build", [["n_option", "n_build"], ["n_option", "n_check"]]]]);
   });
 
   test("a stand-in for a requirement and a condition is solid and says how many it stands for", () => {
@@ -164,7 +166,7 @@ describe("C1: lines", () => {
         ],
       },
     ];
-    const [line] = linesOf(level, graph);
+    const [line] = linesOf(level, graph, names);
     expect([line?.kind, line?.count]).toEqual(["requires", 2]);
     expect(line && lineLook(line).dash).toBeUndefined();
     // The requirement is listed first, the condition after it.
@@ -189,6 +191,22 @@ describe("C1: what a line waits on and holds", () => {
     expect(waits(other, "n_choose->n_option")).toEqual([false]);
   });
 
+  test("a condition counts its decision answered only while it is decided and relevant: a stored answer of one ruled out or skipped is not one", () => {
+    const answered = (ready: ReturnType<typeof canvasView>) => journeyLooks(ready, { mine: [], owned: [] }).answered("n_choose");
+    // Approach has an answer stored; the kickoff milestone is the fixture's done and relevant node.
+    const stored = (each: ReturnType<typeof canvasView>, change: object) => {
+      each.journey.graph.state = { ...each.journey.graph.state, answers: { n_choose: { boolean: true } } };
+      each.derived.nodes["n_choose"] = { ...derivedOf(each, "n_kick"), ...change };
+    };
+    const decided = changed((each) => { stored(each, {}); });
+    const ruledOut = changed((each) => { stored(each, { relevance: { value: "not_relevant" } }); });
+    const skipped = changed((each) => { stored(each, { display_state: "skipped" }); });
+    expect([answered(decided), answered(ruledOut), answered(skipped)]).toEqual([true, false, false]);
+    // The edge says so: it is told apart from one that is answered.
+    const answers = (ready: ReturnType<typeof canvasView>) => model(wholeLevel(), undefined, [], ready).lines.flatMap((each) => each.edges).find((each) => each.requirement === "n_choose")?.answered;
+    expect([answers(decided), answers(skipped)]).toEqual([true, false]);
+  });
+
   test("a line is satisfied exactly when no edge it stands for waits", () => {
     const lines = model(wholeLevel(), undefined, [], view).lines;
     const satisfied = (id: string) => lines.find((each) => each.id === id)?.satisfied;
@@ -196,7 +214,7 @@ describe("C1: what a line waits on and holds", () => {
   });
 
   test("a route's lines carry no state", () => {
-    const [line] = linesOf(wholeLevel(), graph);
+    const [line] = linesOf(wholeLevel(), graph, names);
     expect([line?.edges.map((each) => each.waits), line?.satisfied]).toEqual([[undefined], undefined]);
   });
 
@@ -206,7 +224,7 @@ describe("C1: what a line waits on and holds", () => {
       { from: "n_kick", to: "n_stage", underlying: [{ requirement: "n_kick", dependent: "n_stage", origin: "explicit" }] },
       { from: "n_kick", to: "n_choose", underlying: [{ requirement: "n_kick", dependent: "n_choose", origin: "explicit" }] },
     ];
-    expect(linesOf(level, graph).map((line) => [line.id, line.edges[0]?.holds])).toEqual([["n_kick->n_stage", true], ["n_kick->n_choose", false]]);
+    expect(linesOf(level, graph, names).map((line) => [line.id, line.edges[0]?.holds])).toEqual([["n_kick->n_stage", true], ["n_kick->n_choose", false]]);
   });
 
 });
@@ -308,6 +326,91 @@ describe("C7: the trace of a selected node", () => {
     level.shown = [...level.shown, "action"];
     const overlay = traceOverlay({ ...trace, node: "n_check", upstream: [], downstream: [] }, model(level), "Check the build");
     expect(overlay.marks["n_build"]?.label).toBe(TRACE_LABELS.traced);
+  });
+});
+
+describe("C7, C14: the focus under a proposal's layer", () => {
+  const trace = { node: "n_option", upstream: ["n_choose"], downstream: ["n_build", "n_check", "n_stage"], gravity_contributors: [] };
+  const built = whole.lines.find((each) => each.id === "n_option->n_build");
+  if (built === undefined) {
+    throw new Error("the fixture has no line");
+  }
+  const marks = marksOverlay("changes", { n_choose: { kind: "changed" }, n_check: { kind: "added" }, n_kick: { kind: "removed" } }, whole);
+
+  test("every mark keeps its kind, the trace's tags hang beside the changes, and the removed card outside the trace is faded", () => {
+    const overlay = combined(marks, traceOverlay(trace, whole, "Optional extra"));
+    expect(Object.fromEntries(Object.entries(overlay.marks).filter(([, mark]) => mark.diff !== undefined).map(([key, mark]) => [key, mark.diff]))).toEqual({ n_choose: "changed", n_check: "added", n_kick: "removed" });
+    expect(overlay.marks["n_choose"]?.tag?.label).toBe(TRACE_LABELS.needs);
+    expect(overlay.marks["n_check"]?.tag?.label).toBe(TRACE_LABELS.unblocks);
+    expect(overlay.marks["n_kick"]?.tag).toBeUndefined();
+    expect(overlay.dim).toBe(true);
+    const classes = (key: string) => nodeClasses(card(whole, key), { overlay });
+    expect(classes("n_kick")).toContain("node-faded");
+    expect(classes("n_kick")).toContain("node-ghost");
+    expect(classes("n_check")).not.toContain("node-faded");
+    expect(classes("n_stage")).not.toContain("node-faded");
+  });
+
+  test("a card the trace leaves out is faded whether a change marks it or not, its change still drawn", () => {
+    const overlay = combined(marks, traceOverlay({ node: "n_kick", upstream: [], downstream: ["n_stage"], gravity_contributors: [] }, whole, "Kickoff"));
+    expect(nodeClasses(card(whole, "n_option"), { overlay })).toContain("node-faded");
+    expect(nodeClasses(card(whole, "n_check"), { overlay })).toEqual(expect.arrayContaining(["node-faded", "node-diff-added"]));
+    expect(nodeClasses(card(whole, "n_stage"), { overlay })).not.toContain("node-faded");
+  });
+
+  test("a condition line restored with a removed node is drawn as removed, and a surviving condition is not", () => {
+    const edge = { requirement: "n_a", dependent: "n_b", kind: "condition" as const, holds: false, sentence: "" };
+    const model: CanvasModel = { cards: whole.cards, lines: [lineOf("n_a->n_b", "n_a", "n_b", [{ ...edge, removed: true }]), lineOf("n_c->n_d", "n_c", "n_d", [edge])] };
+    const overlay = marksOverlay("changes", {}, model, { edgesAdded: [], edgesRemoved: [] });
+    expect(overlay.lines).toEqual({ "n_a->n_b": "remove" });
+  });
+
+  test("a line folding many changed requirements is classified in one pass over them", () => {
+    const [prerequisites, dependents] = [64, 250];
+    const pairs = Array.from({ length: prerequisites * dependents }, (_, index) => ({ node: `b${String(index % dependents)}`, requires: `a${String(Math.floor(index / dependents))}` }));
+    const edges = pairs.map((pair) => ({ requirement: pair.requires, dependent: pair.node, kind: "requires" as const, holds: false, sentence: "" }));
+    const model: CanvasModel = { cards: whole.cards, lines: [lineOf("n_a->n_b", "n_a", "n_b", edges)] };
+    const started = performance.now();
+    expect(marksOverlay("changes", {}, model, { edgesAdded: pairs, edgesRemoved: [] }).lines["n_a->n_b"]).toBe("add");
+    // The scan per edge took seconds at this size; one pass takes milliseconds.
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test("a line a change adds keeps its look under the trace, and the trace lights the rest", () => {
+    const edges = marksOverlay("changes", {}, whole, { edgesAdded: [{ node: "n_build", requires: "n_option" }], edgesRemoved: [] });
+    const overlay = combined(edges, traceOverlay(trace, whole, "Optional extra"));
+    expect(overlay.lines["n_option->n_build"]).toBe("add");
+    expect(overlay.lines["n_choose->n_option"]).toBe("ink");
+    // A line the trace leaves out keeps its change and fades.
+    const outside = combined(edges, traceOverlay({ node: "n_kick", upstream: [], downstream: [], gravity_contributors: [] }, whole, "Kickoff"));
+    expect(lineLook(built, { overlay: outside }).classes).toEqual(expect.arrayContaining(["line-lit-add", "line-faded"]));
+  });
+});
+
+describe("C7: the focus of a selected line", () => {
+  const line = whole.lines.find((each) => each.id === "n_option->n_build");
+  if (line === undefined) {
+    throw new Error("the fixture has no line");
+  }
+
+  test("keeps the line and its two end cards in focus and fades every other card and line", () => {
+    const overlay = lineOverlay(line, whole, "Optional extra to Build it");
+    const classes = (key: string) => nodeClasses(card(whole, key), { overlay });
+    expect(["n_option", "n_build"].map((key) => classes(key).includes("node-faded"))).toEqual([false, false]);
+    expect(["n_choose", "n_kick"].map((key) => classes(key).includes("node-faded"))).toEqual([true, true]);
+    // A card inside an end is in focus with it.
+    expect(classes("n_check")).not.toContain("node-faded");
+    expect(lineLook(line, { overlay }).classes).toContain("line-lit-ink");
+    const other = whole.lines.find((each) => each.id === "n_choose->n_option");
+    expect(other === undefined ? [] : lineLook(other, { overlay }).classes).toContain("line-faded");
+  });
+
+  test("keeps what the end cards hold and the frames around them in focus", () => {
+    const stage = whole.lines.find((each) => each.id === "n_kick->n_stage");
+    const overlay = lineOverlay(stage ?? line, whole, "Kickoff to Build stage");
+    // The stage is an end: the cards inside it are in focus with it.
+    expect(["n_stage", "n_build", "n_check", "n_kick"].map((key) => overlay.marks[key] !== undefined)).toEqual([true, true, true, true]);
+    expect(overlay.marks["n_option"]).toBeUndefined();
   });
 });
 

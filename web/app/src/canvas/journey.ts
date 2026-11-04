@@ -5,7 +5,7 @@
 // its local derive; the words are words.ts's.
 import type { Schema } from "@cairn/client";
 
-import { conditionNames } from "../authoring/condition.ts";
+import { conditionClause, conditionNames } from "../authoring/condition.ts";
 import { type GraphNode, isStage, type NodeDerived, nodeOf, rankPlaces, type Ready, titleOf } from "../detail/model.ts";
 import { answerText, identityName, NO_OWNER, ownersOf, ownerWords, YOU } from "../detail/sections.tsx";
 import { currentStagesOf } from "../journeys/requests.ts";
@@ -13,7 +13,7 @@ import { isFinished } from "../status/state.ts";
 import type { DisplayState } from "../status/words.ts";
 import type { CardBadge, CardBody, CardState, JourneyExtras, LevelNode, Looks } from "./model.ts";
 import { plainText } from "../ui/markdown.tsx";
-import { dependsWords, footWords } from "./words.ts";
+import { footWords } from "./words.ts";
 import { snoozeWords } from "../status/snooze.ts";
 
 /** A node's display state (D8): the engine's one state, which the canvas shows as it is. */
@@ -56,17 +56,19 @@ interface Context {
   children: Map<string, string[]>;
 }
 
-/** What a conditional node depends on, as one sentence: `If Who runs testing? = Partner, once Budget is answered`. */
+/** What a conditional node depends on, as one sentence: `Applies only if "Who runs testing?" is "Partner", once "Budget" is answered`. */
 function dependsBody(context: Context, node: GraphNode, derived: NodeDerived): CardBody | undefined {
   const { view } = context;
   const source = derived.relevance.condition_on == null ? node : (nodeOf(view, derived.relevance.condition_on) ?? node);
   const pending = (derived.relevance.pending_on ?? []).map((key) => titleOf(view, key));
   const reads = (derived.relevance.decisions ?? []).map((key) => titleOf(view, key));
-  const words = dependsWords(source, conditionNames((key) => nodeOf(view, key), (key) => identityName(view, key))) ?? (reads.length === 0 ? undefined : reads.join(" and "));
+  const condition = source.relevant_when;
+  const words = condition == null ? (reads.length === 0 ? undefined : `depends on ${reads.map((read) => `"${read}"`).join(" and ")}`) : `applies ${conditionClause(condition, conditionNames((key) => nodeOf(view, key), (key) => identityName(view, key)))}`;
   if (words === undefined) {
     return undefined;
   }
-  return { kind: "depends", text: pending.length === 0 ? `If ${words}` : `If ${words}, once ${pending.join(" and ")} ${pending.length === 1 ? "is" : "are"} answered` };
+  const once = pending.map((title) => `"${title}"`).join(" and ");
+  return { kind: "depends", text: `${words.charAt(0).toUpperCase()}${words.slice(1)}${pending.length === 0 ? "" : `, once ${once} ${pending.length === 1 ? "is" : "are"} answered`}` };
 }
 
 function bodyOf(context: Context, node: GraphNode, derived: NodeDerived, at: LevelNode, state: DisplayState): CardBody | undefined {
@@ -170,8 +172,15 @@ export function journeyLooks(view: Ready, extras: JourneyExtras): Looks {
   };
   return {
     card: (node, at) => cardState(context, node, at),
+    answered: (decision) => answersCondition(view, decision),
     waiting: (edge) => (view.derived.nodes[edge.dependent]?.blocked_by ?? []).some((blocker) => blocker.node === edge.requirement && holdsEdge(blocker.via, edge)),
   };
+}
+
+/** Whether a condition reads `decision` as answered: it is decided and relevant (a decision ruled out or skipped keeps its stored answer but is unanswered to a condition). */
+function answersCondition(view: Ready, decision: string): boolean {
+  const derived = view.derived.nodes[decision];
+  return derived?.display_state === "done" && derived.relevance.value === "relevant" && view.journey.graph.state?.answers?.[decision] !== undefined;
 }
 
 /** Whether a blocker's origin is the edge's own: an explicit requirement or the dependent's condition. */

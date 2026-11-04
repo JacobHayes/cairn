@@ -1,8 +1,9 @@
 // What a graph canvas draws, for a journey and for a route alike (C1 to C7, C14, C15): the view's
 // level read from the derivation the worker holds, turned into the canvas model by the side that
 // owns the cards' looks, laid out in the layout worker, and the overlay over it: the proposal
-// layer's marks, else the selected node's trace. A node selected is traced (a card standing for
-// hidden nodes traces what they trace), Reveal draws the traced nodes the view hides, and
+// layer's marks, and the focus of what is selected, which combine. A node selected is traced (a
+// card standing for hidden nodes traces what they trace) and a line selected keeps its two ends in
+// focus, both under a proposal's layer too; Reveal draws the traced nodes the view hides, and
 // Frontier and Depth's Fade fade the rest. The two canvases (JourneyCanvas.tsx, RouteCanvas.tsx)
 // supply their side, their actions and their chrome; nothing of this is written twice.
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,8 +18,10 @@ import type { Reveal } from "./GraphCanvas.tsx";
 import { useLaidOut, useLevel, useProjected, type Held } from "./hooks.ts";
 import { ancestorsOf } from "./ladder.ts";
 import { datesAround, dateLinesOf } from "./dates.ts";
-import { endsOf, joinLines, lineIdOf, rolledLine, type CanvasModel, type DateLine, type Level } from "./model.ts";
-import { marksOverlay, standsFor, traceOverlay } from "./overlay.ts";
+import { nodeTitle } from "../ui/gone.ts";
+import { endsOf, joinLines, rolledLine, type CanvasModel, type DateLine, type Level } from "./model.ts";
+import { focusedOver, useTraceOf, type FocusSource, type FocusTarget } from "./focus.ts";
+import { marksOverlay, standsFor } from "./overlay.ts";
 import type { GraphView } from "./settings.ts";
 import { useViewLevel } from "./viewLevel.ts";
 
@@ -50,7 +53,7 @@ export function onlyTraced(model: CanvasModel, traced: ReadonlySet<string>, draw
     }
     return at?.key;
   };
-  const lines = joinLines(model.lines, standIn).map((joined) => joined.line);
+  const lines = joinLines(model.lines, standIn, (key) => nodeTitle(byKey.get(key)?.title)).map((joined) => joined.line);
   return { cards: model.cards.filter((card) => !out.has(card.key)), lines };
 }
 
@@ -70,18 +73,16 @@ export function outsideOf(trace: { upstream: string[]; downstream: string[] } | 
  * trace (C2, C7), so the line that leaves it is followed; what the card stands for is learned from
  * the drawn canvas, once it is.
  */
-function useSelectionTrace(held: Held, selected: string | undefined) {
-  const own = useProjected(held, selected === undefined ? undefined : { projection: "trace", key: selected });
+function useSelectionTrace(source: FocusSource, selected: string | undefined) {
   const [stands, setStands] = useState<{ node: string | undefined; keys: string[] }>({ node: undefined, keys: [] });
-  const standing = stands.node === selected ? stands.keys : [];
-  // One walk from the card's node and every node it stands for; until it arrives, or if it fails, the node's own trace stands.
-  const joinedRead = useProjected(held, selected === undefined || standing.length === 0 ? undefined : { projection: "trace", key: selected, standing });
-  const joined = joinedRead.status === "current" ? joinedRead.value : undefined;
+  const trace = useTraceOf(source, selected, stands.node === selected ? stands.keys : NO_NODE_KEYS);
   const learn = useCallback((rolledUp: string[]) => {
     setStands((was) => (was.node === selected && was.keys.join() === rolledUp.join() ? was : { node: selected, keys: rolledUp }));
   }, [selected]);
-  return { trace: joined ?? valueOf(own), learn };
+  return { trace, learn };
 }
+
+const NO_NODE_KEYS: readonly string[] = [];
 
 export interface CanvasGraphArgs {
   view: GraphView;
@@ -128,13 +129,13 @@ function useComposed(args: { side: Side; was: Side | undefined; wait: boolean; l
     }
     const drawn = build(shown);
     const kept = revealed === undefined ? drawn : onlyTraced(drawn, revealed, new Set(level.nodes.map((node) => node.key)));
-    // A line opens its card only where the view's own level draws it; under a proposal's layer none does.
-    const selectable = layer !== undefined ? new Set<string>() : own === shown && revealed === undefined ? undefined : new Set((own === undefined ? [] : build(own).lines).map((line) => line.id));
+    // A line opens its card only where the view's own level draws it; a line the proposal removes is drawn from the level before, and opens its card too.
+    const selectable = own === shown && revealed === undefined ? undefined : new Set((own === undefined ? [] : build(own).lines).map((line) => line.id));
     if (layer?.model === undefined || wasBuild === undefined || wasLevel === undefined) {
       return { model: withSelectable(kept, selectable), removedLines: new Set(), shrunk: new Map() };
     }
     const composed = withRemoved(kept, wasBuild(wasLevel), layer.removed, layer.model.diff.edgesRemoved);
-    return { ...composed, model: withSelectable(composed.model, selectable) };
+    return { ...composed, model: withSelectable(composed.model, selectable === undefined ? undefined : new Set([...selectable, ...composed.removedLines])) };
   }, [build, level, own, whole, revealed, was, wait, wasBuild, wasLevel, wasFailed, layer]);
   return { composed, error: errorWords(wholeRead) };
 }
@@ -142,8 +143,9 @@ function useComposed(args: { side: Side; was: Side | undefined; wait: boolean; l
 /** What the canvas draws: the view's level laid out, the selected node's trace over it, what the highlights light, and what Reveal asks for. */
 export function useCanvasGraph({ view, side, was, wait = false, layer, ready, selected, address, domain, title, edge, datesOpen }: CanvasGraphArgs) {
   const { nodes } = side;
-  // The trace and the diff never show at once: under a proposal's layer a pick is for the rail.
-  const { trace, learn } = useSelectionTrace(side.held, layer === undefined ? selected : undefined);
+  // What a focus is read from; a node the proposal removes is traced in the graph before, where it still is.
+  const rest = useMemo<FocusSource>(() => ({ held: side.held, was: layer === undefined ? undefined : was?.held, nodes, title }), [side.held, was, layer, nodes, title]);
+  const { trace, learn } = useSelectionTrace(rest, selected);
   // A node the proposal removes has no card in the graph after; its address is drawn from the level before, so the level after is asked for no node.
   const asked = layer !== undefined && address !== undefined && !nodes.some((node) => node.key === address) ? undefined : address;
   // Reveal is a moment, not an address: it ends when something else is selected.
@@ -172,9 +174,8 @@ export function useCanvasGraph({ view, side, was, wait = false, layer, ready, se
   const laidOut = valueOf(laidRead);
   // The line is the one the canvas draws: none when the view draws no such line, nothing yet before the first layout or when the level failed.
   const ends = edge === undefined ? undefined : endsOf(edge);
-  const wanted = ends === undefined ? undefined : lineIdOf(ends.from, ends.to);
   // A line between two cards that hold others (two tiles) stands for every line between what they hold, so its card lists all of them.
-  const line = edge === undefined || laidOut === undefined || levelError !== undefined ? undefined : ((ends === undefined ? undefined : rolledLine(laidOut.model, ends)) ?? laidOut.model.lines.find((each) => each.id === wanted) ?? null);
+  const line = edge === undefined || laidOut === undefined || levelError !== undefined ? undefined : ((ends === undefined ? undefined : rolledLine(laidOut.model, ends)) ?? null);
   const rolledUp = laidOut?.model.cards.find((card) => card.key === selected)?.rolledUp;
   useEffect(() => {
     if (rolledUp !== undefined) {
@@ -186,12 +187,11 @@ export function useCanvasGraph({ view, side, was, wait = false, layer, ready, se
     if (laidOut === undefined) {
       return undefined;
     }
-    if (layer?.model !== undefined) {
-      const { diff, marks } = layer.model;
-      return marksOverlay("What the proposal changes", marks, laidOut.model, { added: diff.edgesAdded, removed: diff.edgesRemoved }, composed);
-    }
-    return selected !== undefined && trace !== undefined ? traceOverlay(trace, laidOut.model, title(trace.node), farEnds) : undefined;
-  }, [selected, trace, laidOut, layer, composed, title, farEnds]);
+    const marks = layer?.model === undefined ? undefined : marksOverlay("What the proposal changes", layer.model.marks, laidOut.model, layer.model.diff, composed);
+    // The focus: the selected node's trace, else the selected line's ends; the marks stay under either.
+    const target: FocusTarget | undefined = selected !== undefined ? { kind: "node" } : line === undefined || line === null ? undefined : { kind: "line", line };
+    return focusedOver(marks, target, { trace, model: laidOut.model, title, dated: farEnds });
+  }, [selected, trace, line, laidOut, layer, composed, title, farEnds]);
   return {
     depth,
     trace,
@@ -200,6 +200,7 @@ export function useCanvasGraph({ view, side, was, wait = false, layer, ready, se
     line,
     dates,
     overlay,
+    rest,
     lit,
     badges,
     layer,

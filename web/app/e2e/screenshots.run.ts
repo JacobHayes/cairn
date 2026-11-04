@@ -35,7 +35,7 @@ for (const [viewport, size] of Object.entries(WALK_VIEWPORTS)) {
         const failed = await walkStates(page, viewport === "phone", async (address, state, reach) => {
           await reach();
           const file = `${address}-${state.name}-${viewport}-${theme}.png`;
-          await capture(page, join(dir ?? "", file), { structure: true, ...(dir === undefined ? { dry: true } : {}) });
+          await capture(page, join(dir ?? "", file), { structure: true, ...(state.tip === true ? { tip: true } : {}), ...(dir === undefined ? { dry: true } : {}) });
           const url = new URL(page.url());
           await checkState(page, `${address} ${state.name}`, { axe: viewport === (state.only ?? "desktop") && theme === "light", darkToo: theme === "light" });
           taken.push({ file, checks: file.replace(/\.png$/, ".checks.json"), aria: file.replace(/\.png$/, ".aria.yml"), address, state: state.name, viewport, theme, url: url.pathname + url.search });

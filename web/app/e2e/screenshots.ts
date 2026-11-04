@@ -21,15 +21,18 @@ import { JOURNEY_OFFERS, ROUTE_OFFERS } from "../src/journeys/view.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { reviewOpen } from "./proposals.ts";
 import { openEditing, openForm, saveForm, section as authoringSection } from "./authoring.ts";
+import { lineBetween, pointOn } from "./canvas.ts";
 import { section } from "./detail.ts";
-import { holdToday, nodeCard, nodePanel, open, openAt, openFromCanvas, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
+import { openTip } from "./tips.ts";
+import { holdToday, nodeCard, nodePanel, open, openAt, ownJourney, openFromCanvas, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
 
-/** What the walk reaches states of: the journey and the route it opens, a node and an edge both have, an identity, and two open proposals. */
+/** What the walk reaches states of: the journey and the route it opens, a node both have, a condition line both have, an identity, and two open proposals. */
 export interface Subject {
   journey: string;
   route: string;
   node: string;
-  edge: string;
+  /** A condition line of a route and of its journey: the node the answer is read from, and the one that applies under it. */
+  condition: { route: string; journey: string; from: string; to: string };
   identity: string;
   proposals: Proposals;
 }
@@ -45,10 +48,27 @@ export const FIXTURE_SUBJECT: Subject = {
   journey: "j_vendor_eval",
   route: "vendor-evaluation",
   node: "n_access",
-  edge: "n_access~n_plan",
+  condition: { route: "hiring-loop", journey: "j_hiring", from: "n_make_offer", to: "n_offer" },
   identity: "who_k3d7qm2xw5tn6pfa",
   proposals: { journey: { journey: "j_hiring", proposal: "pr_offer_draft", node: "n_offer_draft" }, route: { route: "platform-hiring", proposal: "pr_save_hiring", node: "n_offer" } },
 };
+
+/** What the layers' picked-line and traced-node states open: a line and a node of the fixtures' proposals, which the proposals do not change at their ends, so the trace has something to fade. */
+const PROPOSED_LINE = { journey: "n_loop~n_make_offer", route: "n_loop~n_make_offer", node: "n_make_offer" } as const;
+
+/** A node of a journey started fresh from the route that applies only under an answer not given yet: its inspector says when it applies. */
+const CONDITIONAL = "n_partner_led";
+
+/** The pointer resting on the line from `from` to `to` of the fitted graph, with its tip open. */
+async function hoverLine(page: Page, from: string, to: string): Promise<void> {
+  await settled(page);
+  const at = await pointOn(lineBetween(page, from, to));
+  await page.mouse.move(at.x, at.y);
+  await expect(openTip(page)).toBeVisible();
+}
+
+/** The card the rested state's pointer is on, in the hiring journey: drawn whole in the fitted graph, its title uncut, so no tip opens over the picture. */
+const REST_ON = "n_make_offer";
 
 /** One state of one address: how to reach it from anywhere, and the sign that it is drawn. */
 export interface State {
@@ -57,6 +77,8 @@ export interface State {
   reach: (page: Page, on: Subject) => Promise<void>;
   /** What is visible once the state is fully drawn. */
   ready: (page: Page, on: Subject) => Locator;
+  /** The state is a tooltip: the picture shows one open, where every other shows none. */
+  tip?: true;
   /** Narrows it to one width: a phone's Controls menu is not on a desktop. */
   only?: "desktop" | "phone";
 }
@@ -99,6 +121,20 @@ export async function openCardMenu(page: Page, node: string): Promise<void> {
 /** A phone's Controls menu, opened on the page as it is. */
 export async function openControlsMenu(page: Page): Promise<void> {
   await page.getByTestId("controls-button").click();
+}
+
+/** The pointer resting on card `node` of the fitted graph, as long as a tooltip waits, with nothing selected: the cards outside its trace are faded. */
+async function restOn(page: Page, node: string): Promise<void> {
+  await nodeCard(page, node).hover();
+  await expect(page.locator(".node-faded").first()).toBeAttached();
+}
+
+/** A layer's page with a node or a line picked, and the graph fitted: the rail's body for it, and the focus over the cards. */
+async function layerAt(page: Page, path: string, ready: Locator): Promise<void> {
+  await indexAt(page, path);
+  await reviewOpen(page);
+  await fitGraph(page);
+  await expect(ready).toBeVisible();
 }
 
 /** The sign that a journey screen is drawn: its content, not only its frame. */
@@ -265,9 +301,10 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "card-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "graph"); await fitGraph(page); await openCardMenu(page, "n_kickoff"); }, ready: (page) => page.getByTestId("context-menu"), only: "desktop" },
     { name: "header-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "graph"); await page.getByTestId("journey-menu").click(); }, ready: (page) => page.getByTestId("menu-insert-route"), only: "desktop" },
     { name: "controls-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "list"); await openControlsMenu(page); }, ready: (page) => page.getByTestId("controls-panel-phone"), only: "phone" },
+    { name: "rested", reach: async (page, on) => { await journeyAt(page, on.proposals.journey.journey, "graph"); await fitGraph(page); await restOn(page, REST_ON); }, ready: (page) => page.locator(".node-faded").first(), only: "desktop" },
   ],
   journeyNode: [
-    { name: "list", reach: (page, on) => journeyAt(page, on.journey, "list", on.node), ready: (page) => inspector(page).getByTestId("detail-header") },
+    { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "connections"); }, ready: (page) => inspector(page).getByTestId("detail-header") },
     { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on, { editing: false }), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
     { name: "kept-item-editor", reach: (page, on) => keptForPerson(page, on, { editing: true }), ready: (page) => page.getByLabel(`Only a person ticks ${KEPT_ITEMS[0]}`), only: "desktop" },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
@@ -277,23 +314,28 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "answered-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.answer), ready: (page) => nodePanel(page, TIMED.answer) },
     { name: "snoozed-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.snooze), ready: (page) => nodePanel(page, TIMED.snooze) },
   ],
-  journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.journey, `graph/edges/${on.edge}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
+  journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
+  journeyProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/edges/${PROPOSED_LINE.journey}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card") }],
   journeyProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   journeyProposal: [{ name: "review", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band") }],
-  journeyProposalNode: [{ name: "item", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/nodes/${on.proposals.journey.node}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("item-editor") }],
+  journeyProposalNode: [
+    { name: "item", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/nodes/${on.proposals.journey.node}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("item-editor") },
+  ],
   routes: [{ name: "index", reach: (page) => indexAt(page, "/routes"), ready: (page) => page.getByTestId("routes") }],
   routeNew: [{ name: "form", reach: (page) => indexAt(page, "/routes/new"), ready: (page) => page.getByTestId("new-route") }],
   route: [
     ...nonEmpty(viewsOf(ROUTE_OFFERS.screens, async (page, on, view) => { await routeAt(page, on.route, view); if (view === "graph") { await fitGraph(page); } }, routeReady)),
+    { name: "line-hover", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph"); await fitGraph(page); await hoverLine(page, on.condition.from, on.condition.to); }, ready: (page) => openTip(page), tip: true, only: "desktop" },
     { name: "draft-palette", reach: async (page, on) => { await routeAt(page, on.route, "graph"); await page.getByTestId("open-draft-button").click(); await page.getByTestId("add-menu").click(); }, ready: (page) => page.getByTestId("add-node"), only: "desktop" },
   ],
   routeNode: [
     { name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${LINKED}`), ready: (page) => page.getByTestId("route-node") },
   ],
-  routeEdge: [{ name: "edge-card", reach: async (page, on) => { await routeAt(page, on.route, "graph", `/edges/${on.edge}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
+  routeEdge: [{ name: "edge-card", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph", `/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
+  routeProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/edges/${PROPOSED_LINE.route}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card") }],
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [{ name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") }],
-  routeProposalNode: [{ name: "item", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("item-editor") }],
+  routeProposalNode: [{ name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("item-editor") }],
   identities: [{ name: "index", reach: (page) => indexAt(page, "/identities"), ready: (page) => page.getByTestId("identity-list") }],
   newIdentity: [{ name: "form", reach: (page) => indexAt(page, "/identities/new"), ready: (page) => page.getByTestId("create-identity") }],
   identity: [{ name: "detail", reach: (page, on) => indexAt(page, `/identities/${on.identity}`), ready: (page) => page.getByTestId("identity-detail") }],
@@ -317,7 +359,7 @@ export const WALK_VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { 
  * three seconds a visit, and every state or width added multiplies; this holds them to about what
  * the step spends on them now, so growth fails a check instead of slowing every one.
  */
-export const MAX_STATE_VISITS = 266;
+export const MAX_STATE_VISITS = 286;
 
 /** The states of `address` a walk visits at a phone's width or a desktop's. */
 export function statesFor(address: AddressName, phone: boolean): State[] {

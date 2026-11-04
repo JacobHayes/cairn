@@ -11,7 +11,10 @@
 import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { conditionNames, type ConditionNames } from "../authoring/condition.ts";
 import { ruleFoot } from "../authoring/dates.ts";
+import { useDeployment } from "../data/react.ts";
+import { identityNamed } from "../detail/sections.tsx";
 import { titleIn, type Tree, treeOf } from "../authoring/graph.ts";
 import { useDatesShown } from "../detail/datesShown.ts";
 import { useNodeAddresses } from "../journeys/address.ts";
@@ -44,7 +47,7 @@ export interface RouteCanvasProps {
 }
 
 /** The route's canvas model for one level: the cards say their date rule in words. */
-function routeSide(shown: Derived<Shown>, tree: Tree): Side {
+function routeSide(shown: Derived<Shown>, tree: Tree, names: ConditionNames): Side {
   const nodes = nodesOf(shown);
   return {
     held: shown,
@@ -54,7 +57,7 @@ function routeSide(shown: Derived<Shown>, tree: Tree): Side {
         const node = tree.byKey.get(card.key);
         return { ...card, route: { foot: node === undefined ? undefined : ruleFoot(node, tree) } };
       }),
-      lines: linesOf(level, nodes),
+      lines: linesOf(level, nodes, names),
     }),
   };
 }
@@ -64,11 +67,14 @@ function useGraph(shown: Derived<Shown>, view: GraphView, selected: string | und
   const id = shown.route.header.id;
   const layer = useReviewing();
   const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
-  const side = useMemo(() => routeSide(shown, tree), [shown, tree]);
+  const deployment = useDeployment();
+  const names = useMemo(() => conditionNames((decision) => tree.byKey.get(decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key))), [tree, deployment]);
+  const side = useMemo(() => routeSide(shown, tree, names), [shown, tree, names]);
   // Under a proposal's layer the route as it is, at the same level, supplies what the proposal removes, put back where it was.
   const { before, waiting } = useRouteBefore();
   const wasTree = useMemo(() => (before === undefined ? undefined : treeOf(before.graph)), [before]);
-  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree)), [before, wasTree]);
+  const wasNames = useMemo(() => conditionNames((decision) => wasTree?.byKey.get(decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key))), [wasTree, deployment]);
+  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree, wasNames)), [before, wasTree, wasNames]);
   const title = useCallback((key: string) => titleIn(tree, key), [tree]);
   const domain = layer === undefined ? `route:${id}:${String(shown.of)}` : `route:${id}/proposals/${layer.id}`;
   const datesOpen = useDatesShown(selected === undefined ? undefined : tree.byKey.get(selected)?.kind, false);
@@ -101,7 +107,7 @@ function useActions(shown: Derived<Shown>, view: GraphView, selected: string | u
         const node = holding ? key : selected;
         void navigate(routePath(id, { version, node, screen: "graph", proposal }, graphSearch(withExpanded(view, key, expanded), search)), { state: { reveal: { key, how: expanded ? "expanded" : "collapsed" } } });
       },
-      trace: proposal === undefined ? select : undefined,
+      trace: select,
       title: (key) => titleIn(tree, key),
       menu: undefined,
     };
@@ -114,7 +120,7 @@ export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvas
   const { laidOut, overlay, layer, error, faded, badges, tree, trace, line, dates, ...graph } = useGraph(shown, view, selected, edge);
   const actions = useActions(shown, view, selected, onPick, tree, layer?.id);
   const reveal = useRevealed(selected);
-  const opening = useLineOpening(edge, layer !== undefined);
+  const opening = useLineOpening(edge);
   // The line's card is the shell's inspector's, drawn from the line this canvas draws; a canvas that failed has nothing to say about one.
   const card = edge === undefined || error !== undefined ? null : <LineInspector focus={`${shown.route.header.id}:${edge}`} line={line} ends={opening.ends} title={(key) => titleIn(tree, key)} has={(key) => tree.byKey.has(key)} />;
   const controls = <ViewControls subject={routeSubject(nodesOf(shown))} screen="graph" badges={badges} />;
@@ -140,6 +146,7 @@ export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvas
       model={laidOut.model}
       layout={laidOut.layout}
       overlay={overlay}
+      rest={graph.rest}
       firstFit={layer === undefined ? undefined : changedKeys(layer)}
       lens={undefined}
       faded={faded}

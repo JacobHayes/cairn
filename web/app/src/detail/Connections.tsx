@@ -27,7 +27,7 @@ function relevanceWords(view: Ready, detail: NodeDetail): React.ReactNode {
   return (
     <>
       {from === undefined ? "Its own condition: " : <>The condition on <NodeLink view={view} node={from} />: </>}
-      {applies === undefined ? "none" : `applies if ${applies}`}.
+      {applies === undefined ? "none" : `applies ${applies}`}.
     </>
   );
 }

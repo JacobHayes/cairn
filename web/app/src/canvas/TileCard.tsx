@@ -15,7 +15,7 @@ import { CARD_GEOMETRY_VARS, CHIP_VARS } from "./cards.ts";
 import { nodeClasses } from "./look.ts";
 import { MarkNote } from "./MarkNote.tsx";
 import type { Card } from "./model.ts";
-import type { CanvasOverlay } from "./overlay.ts";
+import { tagOf, type CanvasOverlay } from "./overlay.ts";
 import { TILE_BODY_ROW, TILE_GAP_PX, TILE_PAD_PX, tileLayoutOf, type TileLayout, type TilePieces } from "./tiles.ts";
 
 /** What the tile reads of its node's data. */
@@ -111,7 +111,7 @@ export function TileCard({ card, pieces, overlay, faded, selected, picked, edgeE
         data-tile=""
         data-state={journey?.state}
         data-relevance={journey?.relevance}
-        data-trace={mark?.diff === undefined ? mark?.label : undefined}
+        data-trace={tagOf(mark)?.label}
         data-diff={mark?.diff}
         data-parent={card.parent}
         data-x={place.x}

@@ -16,7 +16,7 @@ import { choiceLabel } from "../status/answer.ts";
 import { Markdown } from "../ui/markdown.tsx";
 import type { Held } from "../canvas/hooks.ts";
 import { AuthoringPanel } from "./AuthoringPanel.tsx";
-import { conditionNames, conditionWords } from "./condition.ts";
+import { conditionClause, conditionNames } from "./condition.ts";
 import { ruleWords } from "./dates.ts";
 import { LinkedDates } from "./LinkedDates.tsx";
 import { ancestorsOf, childrenOf, pathOf, titleIn, type GraphNode, type Tree } from "./graph.ts";
@@ -41,7 +41,7 @@ function Linked({ title, testId, tree, keys, item }: { title: string; testId: st
 function VersionNode({ tree, node }: { tree: Tree; node: GraphNode }) {
   const deployment = useDeployment();
   const names = conditionNames((decision) => tree.byKey.get(decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key)));
-  const conditions = [...ancestorsOf(tree, node.key), node].flatMap((holder) => (holder.relevant_when == null ? [] : [{ holder, words: conditionWords(holder.relevant_when, names) }]));
+  const conditions = [...ancestorsOf(tree, node.key), node].flatMap((holder) => (holder.relevant_when == null ? [] : [{ holder, words: conditionClause(holder.relevant_when, names) }]));
   const requires = node.requires ?? [];
   const holds = childrenOf(tree, node.key).map((child) => child.key);
   const rules = [
@@ -70,7 +70,7 @@ function VersionNode({ tree, node }: { tree: Tree; node: GraphNode }) {
             <ul className="detail-list">
               {conditions.map(({ holder, words }) => (
                 <li key={holder.key} data-node={holder.key}>
-                  {`If ${words}`}
+                  {`Applies ${words}`}
                   {holder.key === node.key ? "." : <> (from <NodeLink node={holder.key} title={holder.title} />).</>}
                 </li>
               ))}

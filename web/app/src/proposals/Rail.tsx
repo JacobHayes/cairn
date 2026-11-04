@@ -20,8 +20,11 @@ import { Markdown } from "../ui/markdown.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
 import { Additions, ChangeList } from "./Changes.tsx";
 import { Problem } from "./Entries.tsx";
+import { RailLine, useDrawnAs } from "./lineSlot.tsx";
+import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
 import { identityDiff, useLayer, type Layer, type LayerModel } from "./layer.ts";
+import type { RequirementEdge } from "../canvas/overlay.ts";
 import { ADD_NODE_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type DiffKind, type DiffMark, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
@@ -102,11 +105,6 @@ function BeforeAfter({ node, mark, model }: { node: string; mark: DiffMark | und
 }
 
 const STATE_WORDS: Record<string, string> = { nodes: "progress", answers: "answer", rationales: "reason", overrides: "override", pins: "pin", snoozes: "snooze", ticks: "ticked items" };
-
-/** The change's word, in the tone its kind takes. */
-function MarkWord({ mark }: { mark: DiffMark }) {
-  return <span className={`layer-word layer-word-${mark.kind}`}>{DIFF_LABELS[mark.kind]}</span>;
-}
 
 /** A15, F5: the candidate's violations; a contradictory chain offers the inspector's resolution moves, each added to the proposal. */
 function Violations({ layer, model }: { layer: Layer; model: LayerModel }) {
@@ -255,7 +253,7 @@ function ChangeKey({ counts }: { counts: Record<DiffKind, number> }) {
 }
 
 /** The marked nodes, grouped by what the proposal does to them, then the requirements and the header and other changes in words. */
-function ChangesFold({ model, onPick }: { model: LayerModel; onPick: (key: string) => void }) {
+function ChangesFold({ model, onPick, onLine }: { model: LayerModel; onPick: (key: string) => void; onLine: (edge: RequirementEdge) => void }) {
   const counts = { added: 0, changed: 0, removed: 0 };
   for (const mark of Object.values(model.marks)) {
     counts[mark.kind] += 1;
@@ -290,9 +288,9 @@ function ChangesFold({ model, onPick }: { model: LayerModel; onPick: (key: strin
         {edges.map(({ edge, kind }) => (
           <li key={`${kind}:${edge.node}>${edge.requires}`} className="route-list-row" data-testid="diff-edge" data-status={kind}>
             <MarkWord mark={{ kind }} />
-            <span className="route-list-title">
+            <button type="button" className="link route-list-title" onClick={() => { onLine(edge); }}>
               {names.node(edge.node)} {kind === "added" ? "now requires" : "no longer requires"} {names.node(edge.requires)}
-            </span>
+            </button>
           </li>
         ))}
         {others.map((mutation, at) => (
@@ -370,8 +368,20 @@ function NodeEditor({ layer, model, node, back }: { layer: Layer; model: LayerMo
   );
 }
 
+/** The line picked: its card, which the canvas draws in the slot, read only, under the way back to the proposal. */
+function LineBody({ back }: { back: string }) {
+  return (
+    <div className="stack item-editor" data-testid="line-editor">
+      <Link to={back} data-testid="back-to-proposal">
+        {"‹"} The proposal
+      </Link>
+      <RailLine />
+    </div>
+  );
+}
+
 /** What the rail holds while no node is picked: the description, what still needs a choice, the changes, what can be acted on after, and every change. */
-function ProposalBody({ layer, model, onPick }: { layer: Layer; model: LayerModel; onPick: (key: string) => void }) {
+function ProposalBody({ layer, model, onPick, onLine }: { layer: Layer; model: LayerModel; onPick: (key: string) => void; onLine: (edge: RequirementEdge) => void }) {
   const contexts = useContexts(layer, model);
   const proposal = layer.review?.proposal;
   const added = rolesAddedBy(model);
@@ -385,7 +395,7 @@ function ProposalBody({ layer, model, onPick }: { layer: Layer; model: LayerMode
       )}
       <div className="detail-folds">
         <ChoicesFold model={model} contexts={contexts} onPick={onPick} />
-        <ChangesFold model={model} onPick={onPick} />
+        <ChangesFold model={model} onPick={onPick} onLine={onLine} />
         {layer.kind !== "journey" || model.preview.frontier === undefined || !model.known ? null : (
           <Section title="What can be acted on after" testId="frontier-section">
             <FrontierAfter layer={layer} model={model} />
@@ -433,11 +443,12 @@ function Closed({ layer }: { layer: Layer }) {
   );
 }
 
-/** C14: the review rail of the layer on the page; `selected` is the node picked, if any, whose item editor replaces the proposal's folds. */
-export function Rail({ selected }: { selected: string | undefined }) {
+/** C14: the review rail of the layer on the page; `selected` is the node picked, if any, whose item editor replaces the proposal's folds, and `edge` the line picked (`<from>~<to>`), whose card does. */
+export function Rail({ selected, edge }: { selected: string | undefined; edge?: string | undefined }) {
   const layer = useLayer();
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
+  const drawnAs = useDrawnAs();
   if (layer === undefined || layer.review === undefined) {
     return null;
   }
@@ -451,11 +462,14 @@ export function Rail({ selected }: { selected: string | undefined }) {
     );
   }
   const onPick = (key: string) => void navigate(addresses.open(key), { state: { reveal: { key, how: "centre" } } });
+  // A requirement the proposal adds or removes opens the line between the cards the view draws for its ends.
+  const onLine = (each: RequirementEdge) => void navigate(addresses.line(drawnAs(each.requires), drawnAs(each.node)));
+  const lined = selected === undefined && edge !== undefined && layer.kind !== "deployment";
   const holds = holdsWords(reviewing.blockers, reviewing.invalid);
   const body: ReactNode =
-    selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : <ProposalBody layer={layer} model={model} onPick={onPick} />;
+    selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} onPick={onPick} onLine={onLine} />;
   return (
-    <Inspector focus={`proposal:${layer.id}:${selected ?? ""}`} reveal={selected !== undefined}>
+    <Inspector focus={`proposal:${layer.id}:${selected ?? edge ?? ""}`} reveal={selected !== undefined || lined}>
       <aside className="detail-panel panel stack rail" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>
         <div className="stack rail-lead">
           <Head

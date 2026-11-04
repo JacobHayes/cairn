@@ -46,13 +46,15 @@ test("C9, B6: a bulk snooze is one patch; the snoozed leave the frontier and an 
   await page.keyboard.press("Shift+F");
   const opacityOf = (target: Locator) => whenSettled(page, () => target.evaluate((element) => Number(getComputedStyle(element).opacity)));
   const snoozed = nodeCard(page, "n_docs");
-  const onCard = await opacityOf(snoozed.locator(".node-title"));
+  const onCard = await opacityOf(snoozed.locator(".node-title-text"));
   expect(onCard).toBeLessThan(1);
   expect(onCard).toBeGreaterThan(0.5);
+  // The words fade, the title button holding them does not.
+  expect(await opacityOf(snoozed.locator(".node-title"))).toBe(1);
   expect(await opacityOf(snoozed.getByTestId("card-state"))).toBe(1);
   expect(await opacityOf(snoozed.getByTestId("card-foot"))).toBe(1);
   await expect(snoozed.getByTestId("card-foot")).toHaveText(/^Until /);
-  expect(await opacityOf(nodeCard(page, "n_beta_end").locator(".node-title"))).toBe(1);
+  expect(await opacityOf(nodeCard(page, "n_beta_end").locator(".node-title-text"))).toBe(1);
   await expectStructure(page);
   const footWords = await whenSettled(page, () => snoozed.getByTestId("card-foot").innerText());
   await goTo(page, "list");

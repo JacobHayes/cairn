@@ -4,7 +4,9 @@
 // after alone: a trimmed canvas that reads the level and lays it out, with no state and no actions.
 import { useMemo } from "react";
 
+import { conditionNames } from "../authoring/condition.ts";
 import type { Graph } from "../authoring/graph.ts";
+import { identityNamed } from "../detail/sections.tsx";
 import type { LevelRequest } from "../journeys/requests.ts";
 import { derivedSource } from "../screens/route-reads.ts";
 import { KINDS, type GraphNode } from "../detail/model.ts";
@@ -38,11 +40,12 @@ export function InsertionCanvas({ preview, domain }: { preview: InsertPreview; d
   const derivedRead = useKeyedRead(PREVIEW_DERIVED, deployment === undefined ? undefined : { of: [reads], freshness: [preview.after, deployment.revision], args: { deriver, subject, deployment, reads } }).view;
   const derived = valueOf(derivedRead);
   const nodes = preview.after.nodes ?? NO_NODES;
+  const names = useMemo(() => conditionNames((decision) => nodes.find((node) => node.key === decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key))), [nodes, deployment]);
   const { level, error: levelError } = useLevel(derived, nodes, derived === undefined ? undefined : EVERYTHING);
-  const model = useMemo<CanvasModel | undefined>(() => (level === undefined ? undefined : { cards: cardsOf(level, nodes), lines: linesOf(level, nodes) }), [level, nodes]);
+  const model = useMemo<CanvasModel | undefined>(() => (level === undefined ? undefined : { cards: cardsOf(level, nodes), lines: linesOf(level, nodes, names) }), [level, nodes, names]);
   const laid = useLaidOut(`insert:${domain}`, "diff", model);
   const laidOut = valueOf(laid);
-  const overlay = useMemo(() => (laidOut === undefined ? undefined : marksOverlay("What the route adds", marks, laidOut.model, { added: diff.edgesAdded, removed: diff.edgesRemoved })), [laidOut, marks, diff]);
+  const overlay = useMemo(() => (laidOut === undefined ? undefined : marksOverlay("What the route adds", marks, laidOut.model, diff)), [laidOut, marks, diff]);
   const actions = useMemo<CardActions>(
     () => ({ open: undefined, expand: undefined, trace: undefined, title: (key) => (preview.after.nodes ?? []).find((node) => node.key === key)?.title ?? NODE_GONE, menu: undefined }),
     [preview.after],

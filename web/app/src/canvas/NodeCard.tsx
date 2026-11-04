@@ -18,7 +18,7 @@ import { isNear } from "./gestures.ts";
 import type { LensChip } from "./lens.ts";
 import { hereWords, nodeClasses } from "./look.ts";
 import { RANK_TAG_COUNT, type Card, type CardBody } from "./model.ts";
-import type { CanvasOverlay, OverlayMark } from "./overlay.ts";
+import { tagOf, type CanvasOverlay, type OverlayMark } from "./overlay.ts";
 import { MarkNote } from "./MarkNote.tsx";
 import { TileCard } from "./TileCard.tsx";
 import type { TilePieces } from "./tiles.ts";
@@ -287,7 +287,7 @@ const CONTRIBUTOR_WORDS = "Adds to the selected node's gravity";
 /** What hangs outside a card: its rank tag (C5), the trace's tag (C7), and the Signals chip. */
 function Hanging({ data }: { data: CardData }) {
   const { card, overlay, lens } = data;
-  const mark = overlay?.marks[card.key];
+  const mark = tagOf(overlay?.marks[card.key]);
   const rank = card.journey?.rank;
   return (
     <>
@@ -296,7 +296,7 @@ function Hanging({ data }: { data: CardData }) {
           {rank}
         </span>
       )}
-      {mark === undefined || mark.quiet === true || mark.diff !== undefined ? null : (
+      {mark === undefined || mark.quiet === true ? null : (
         <Tip tip={mark.contributor === true ? CONTRIBUTOR_WORDS : mark.note}>
           <span className={`node-mark hang-tag top node-mark-${mark.tone}`} data-overhang="" data-testid="card-mark" data-status={mark.label} data-contributor={mark.contributor === true ? "" : undefined}>
             {mark.contributor === true ? <span className="node-mark-dot" aria-hidden="true" /> : null}
@@ -373,7 +373,7 @@ export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
       data-state={journey?.state}
       data-relevance={journey?.relevance}
       data-here={here.join(", ") || undefined}
-      data-trace={mark?.diff === undefined ? mark?.label : undefined}
+      data-trace={tagOf(mark)?.label}
       data-diff={mark?.diff}
       data-parent={card.parent}
       data-x={data.place.x}

@@ -143,7 +143,7 @@ async function draftTraces(page: Page): Promise<void> {
   await selectCard(page, "n_plan_review");
   await expect(nodeCard(page, "n_plan_draft")).toHaveAttribute("data-trace", "needs");
   await expect(nodeCard(page, "n_baseline")).toHaveAttribute("data-trace", "unblocks");
-  await expect(nodeCard(page, "n_who_owns")).toHaveCSS("opacity", "0.3");
+  await expect(nodeCard(page, "n_who_owns")).toHaveClass(/node-faded/);
   // A node that adds to the selected node's gravity says so on its tag; a group, which weighs nothing, does not.
   await expect(nodeCard(page, "n_baseline").getByTestId("card-mark")).toHaveAttribute("data-contributor", "");
   await expect(nodeCard(page, "n_testing").getByTestId("card-mark")).not.toHaveAttribute("data-contributor", "");
@@ -221,7 +221,7 @@ test("C7, C19: a node of a published version is selected like a draft's: its add
   await putAwayInspectorReturns(page);
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_partner_results?version=1");
   // Its own node has no condition; the one it follows is its container's, named and linked.
-  await expect(page.getByTestId("version-applies").locator('li[data-node="n_partner_led"]')).toContainText("If ");
+  await expect(page.getByTestId("version-applies").locator('li[data-node="n_partner_led"]')).toContainText("Applies only if ");
   // A top-level group is a stage here as on the canvas; a nested one stays a group.
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_testing?version=1");
   await expect(page.getByTestId("route-node")).toContainText("stage");

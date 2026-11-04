@@ -37,6 +37,9 @@ export function lineLook(line: Line, options: { overlay?: CanvasOverlay | undefi
   const lit = overlay?.lines[line.id];
   if (lit !== undefined) {
     classes.push(`line-lit-${lit}`);
+    if (overlay?.unfocused?.has(line.id) === true) {
+      classes.push("line-faded");
+    }
   } else if (overlay?.dim === true || (overlay === undefined && faded)) {
     classes.push("line-faded");
   }
@@ -81,8 +84,9 @@ export function nodeClasses(card: Card, options: { overlay?: CanvasOverlay | und
     }
   }
   // Out of focus is outside the trace or outside the highlight: the lowest opacity wins, so a
-  // trace never lifts a card the highlight left unlit (it keeps its mark at 0.3).
-  if (faded || (mark === undefined && overlay?.dim === true)) {
+  // trace never lifts a card the highlight left unlit. A change's mark stays at full strength on a
+  // card the focus leaves out: only its content fades.
+  if (faded || ((mark === undefined || mark.unfocused === true) && overlay?.dim === true)) {
     classes.push("node-faded");
   }
   return classes;

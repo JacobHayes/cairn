@@ -14,8 +14,8 @@ import { CHIP_EXTRA_PX, CHIP_LETTER_PX } from "./cards.ts";
 import type { Point, Routes } from "./layout.ts";
 import { wrappedLines } from "./measure.ts";
 import { mergeDateParts } from "./dates.ts";
-import { joinLines, STRENGTH, type Card, type DateLine, type Line } from "./model.ts";
-import { DATED_MARK, type CanvasOverlay, type LineMark, type OverlayMark } from "./overlay.ts";
+import { inside as within, joinLines, lineIdOf, STRENGTH, type Card, type DateLine, type Line } from "./model.ts";
+import { DATED_MARK, leadingMark, standsFor, type CanvasOverlay, type LineMark, type OverlayMark } from "./overlay.ts";
 import { markedDoneWords, progressWords } from "./words.ts";
 
 /** Below this zoom a container is a tile: far enough out that its frame's cards are specks, so its title and progress say more. */
@@ -129,6 +129,46 @@ export function tilingIn(table: TileTable, band: number): Tiling {
 /** The card that stands for `key` on screen: the tile it is inside or is, else itself. */
 export function standsBehind(tiling: Tiling, key: string): string {
   return tiling.hidden.get(key) ?? key;
+}
+
+/** Where the view draws a relationship from one node to another: the selectable line between the cards that draw its ends, or why there is none. */
+export type DrawnLine =
+  | { kind: "line"; from: string; to: string }
+  /** Both ends are drawn inside one card: as that card, or one end as the card and the other inside it. */
+  | { kind: "inside"; card: string }
+  /** An end has no card in the view, or no line the view lets you select runs between their cards. */
+  | { kind: "none" };
+
+/**
+ * Where the view draws a relationship from `requirement` to `dependent` at a tiling, from the cards
+ * of its level and the lines it draws: each end is drawn as the tile its card is inside, else as the
+ * card that draws it (itself, or the card it is rolled up into). The canvas says so, so a list beside
+ * it never offers a line that is not drawn.
+ */
+export function drawnLinesOf(cards: readonly Card[], tiling: Tiling, lines: readonly Line[]): (requirement: string, dependent: string) => DrawnLine {
+  const drawing = new Map(cards.flatMap((card) => standsFor(card).map((key): [string, string] => [key, card.key])));
+  const parents = new Map(cards.map((card) => [card.key, card.parent]));
+  const selectable = new Set(lines.filter((line) => line.selectable).map((line) => line.id));
+  const drawnAs = (key: string) => {
+    const card = drawing.get(key);
+    return card === undefined ? undefined : standsBehind(tiling, card);
+  };
+  return (requirement, dependent) => {
+    const [from, to] = [drawnAs(requirement), drawnAs(dependent)];
+    if (from === undefined || to === undefined) {
+      return { kind: "none" };
+    }
+    if (selectable.has(lineIdOf(from, to))) {
+      return { kind: "line", from, to };
+    }
+    if (from === to || within(parents, to, from)) {
+      return { kind: "inside", card: from };
+    }
+    if (within(parents, from, to)) {
+      return { kind: "inside", card: to };
+    }
+    return { kind: "none" };
+  };
 }
 
 // ---- what a tile says ---------------------------------------------------------------------
@@ -373,14 +413,14 @@ function chosenOf(members: readonly Line[], routes: Routes): Line | undefined {
  * lines between the same two drawn ends are one, in the strongest member's style, which keeps
  * every edge its members stand for. With no tile every line is as it was. `boxes` are the cards' boxes on the canvas.
  */
-export function tileLinesOf(lines: readonly Line[], tiling: Tiling, routes: Routes, boxes: ReadonlyMap<string, Rect>): TiledLines {
+export function tileLinesOf(lines: readonly Line[], tiling: Tiling, routes: Routes, boxes: ReadonlyMap<string, Rect>, title?: (key: string) => string): TiledLines {
   if (tiling.tiles.size === 0) {
     return { lines: [...lines], routes, members: new Map() };
   }
   const drawn: Line[] = [];
   const out: Routes = {};
   const members = new Map<string, Line[]>();
-  for (const { line, members: standing } of joinLines(lines, (key) => standsBehind(tiling, key))) {
+  for (const { line, members: standing } of joinLines(lines, (key) => standsBehind(tiling, key), title)) {
     drawn.push(line);
     members.set(line.id, standing);
     const [from, to] = [boxes.get(line.from), boxes.get(line.to)];
@@ -397,7 +437,7 @@ export function tileLinesOf(lines: readonly Line[], tiling: Tiling, routes: Rout
 /**
  * The overlay at a tiling: a tile that stands for a card the overlay marks is in focus as that
  * card would be, and hangs the tag it would (needs, unblocks), and a line between tiles is lit as its strongest
- * member is (ink over accent over the rest), so a trace, a proposal's layer or Frontier read the
+ * member is (a proposal's change first, then ink over accent over the rest), so a trace, a proposal's layer or Frontier read the
  * one mapping and nothing under a tile is left dimmed.
  */
 export function tileOverlay(overlay: CanvasOverlay | undefined, tiling: Tiling, tiled: TiledLines): CanvasOverlay | undefined {
@@ -408,7 +448,8 @@ export function tileOverlay(overlay: CanvasOverlay | undefined, tiling: Tiling, 
   const held = new Map<string, OverlayMark[]>();
   for (const [key, tile] of tiling.hidden) {
     const mark = overlay.marks[key];
-    if (mark !== undefined && overlay.marks[tile] === undefined) {
+    // A member the focus leaves out does not bring its tile into focus.
+    if (mark !== undefined && mark.unfocused !== true && overlay.marks[tile] === undefined) {
       held.set(tile, [...(held.get(tile) ?? []), mark]);
     }
   }
@@ -419,14 +460,19 @@ export function tileOverlay(overlay: CanvasOverlay | undefined, tiling: Tiling, 
     marks[tile] = first === undefined ? DATED_MARK : { tone: first.tone, label: [...new Set(tagged.map((mark) => mark.label))].join(" \u00b7 "), ...(tagged.every((mark) => mark.contributor === true) ? { contributor: true as const } : {}) };
   }
   const lines: Record<string, LineMark> = {};
-  const order: LineMark[] = ["ink", "accent", "lit", "add", "remove"];
+  const unfocused = new Set<string>();
+  // A change the proposal draws on a line leads, so focusing a line that joins an added requirement with unchanged ones keeps its added look.
   for (const [id, standing] of tiled.members) {
-    const lit = standing.flatMap((member) => (overlay.lines[member.id] === undefined ? [] : [overlay.lines[member.id] as LineMark])).sort((one, other) => order.indexOf(one) - order.indexOf(other))[0];
+    const lit = leadingMark(standing.flatMap((member) => (overlay.lines[member.id] === undefined ? [] : [overlay.lines[member.id] as LineMark])));
     if (lit !== undefined) {
       lines[id] = lit;
+      // A drawn line out of focus when every member that is lit is.
+      if (standing.every((member) => overlay.lines[member.id] === undefined || overlay.unfocused?.has(member.id) === true)) {
+        unfocused.add(id);
+      }
     }
   }
-  return { ...overlay, marks, lines };
+  return { ...overlay, marks, lines, unfocused };
 }
 
 /** C1: the selected node's date lines at a tiling: a line to a card inside a tile runs to the tile, lines inside one tile are not drawn, and lines between the same two drawn cards are one that keeps every relationship. */

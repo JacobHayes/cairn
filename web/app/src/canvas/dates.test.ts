@@ -104,6 +104,22 @@ describe("the words under a linked date", () => {
   });
 });
 
+describe("dateLinkWords (C1)", () => {
+  const titles = { title: (key: string) => ({ n_a: "A", n_b: "B", n_d: "D", n_m: "M" })[key] ?? key, decision: (key: string) => key === "n_d" };
+  const words = (link: DateLink) => dateLinkWords(link, titles);
+  const start = (days: number, direction: "before" | "after"): DateLink => ({ node: "n_a", source: "n_b", kind: "rule", rule: "not_before", direction, days });
+
+  test("say every relationship in the sentence the lines use: the node first, both titles in quotes", () => {
+    expect(words(rule("n_a", "n_b", "before", 0))).toBe('"A" is due by "B"');
+    expect(words(rule("n_a", "n_b", "before", 3))).toBe('"A" is due no later than 3 days before "B"');
+    expect(words(start(0, "after"))).toBe('"A" starts no sooner than "B"');
+    expect(words(start(2, "after"))).toBe('"A" starts no sooner than 2 days after "B"');
+    expect(words(rule("n_d", "n_b", "before", 0))).toBe('"D" is to be decided by "B"');
+    expect(words({ node: "n_a", source: "n_d", kind: "rule", rule: "due_by", direction: "before", days: 0, answer: true })).toBe('"A" is due by the answer to "D"');
+    expect(words({ node: "n_d", source: "n_m", kind: "fed_date" })).toBe('the answer to "D" sets the date of "M"');
+  });
+});
+
 describe("mergeDateParts", () => {
   test("keeps the direction of a part that fixes the order, whichever comes first", () => {
     const entry = { link: rule("n_b", "n_a"), words: "b" };

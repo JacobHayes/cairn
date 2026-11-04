@@ -70,7 +70,7 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 - **Selection.** A 2px accent line on the left edge plus the tint; a selected container, a 2px accent frame. Focus is a 2px accent outline on every interactive element.
 - **Status.** A mono uppercase word in a hairline chip with a dot. The word is always there, and no two states share a dot shape (blocked is a square; skipped is hollow and struck). Done and decided show a check.
 - **One status language: fill says state, opacity says focus, and the lowest opacity wins.**
-  - Levels: 1 in focus; 0.7 snoozed; 0.5 done or decided; 0.3 out of focus (outside a trace, unlit by Frontier, faded by depth). Never multiplied.
+  - Levels: 1 in focus; 0.7 snoozed; 0.5 done or decided; 0.3 out of focus (outside a trace, unlit by Frontier, faded by depth). A line out of focus is 0.5, since a 1px line at 0.3 disappears. Never multiplied.
   - Blocked and scheduled work is never dimmed.
   - Fading touches content, never selection, hover, focus, or controls.
   - Lists read for finished work keep done rows at full opacity.
@@ -88,7 +88,7 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 - **Guidance** appears when needed, is dismissible, and never returns once seen; the tour is the guided first run.
 - **Multi-select.** Selection is one set shared by the graph and the list; one member is inspected and traced, several are listed and acted on together in the inspector. No select mode.
 - **Deleting for good** asks once, naming what goes and how many; no typed name.
-- **Proposal layer.** Reviewing a proposal is the destination's own page with a layer on, never a separate screen. Changes are marked by fill, a styled edge (solid added, dotted changed, dashed removed), and a leading word, so colour is never the only cue. Under the layer the page offers no live write.
+- **Proposal layer.** Reviewing a proposal is the destination's own page with a layer on, never a separate screen. Changes are marked by fill, a styled edge (solid added, dotted changed, dashed removed), and a leading word, so colour is never the only cue. Selection and focus work as on every graph, lines included. Under the layer the page offers no live write.
 - **Rank tag and hanging tag.** Small labels off a card's corners for rank and transient lens information; each slot has one owner.
 - **Nothing spills out of its box.** Every box holds its content; text is never cut without an ellipsis or clamp mark. Only tags, badges, handles, popovers, menus and tooltips overhang, each marked `data-overhang`. Text yields before controls: controls and chips never shrink. Browser tests enforce it on every screen, and the stress journey holds the worst content the limits allow.
 - **Names, not keys.** No screen, tooltip or error prints an internal key, digest, or revision number where a name belongs. What is gone is said in words ("someone no longer here"). Browser tests enforce it.
@@ -101,8 +101,8 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 - **Graph cards** show kind, status, title, and one foot line with the date and, only when it is the viewer or missing, the owner. A body line only for a decided answer, a container's progress, or a leaf's checklist.
 - **The graph zoomed out shows its structure, not its cards.** Zoomed far out, below the tile zoom, a container is a tile showing its title, state, and progress, dropping detail as it shrinks. Zoom alone decides; nothing moves.
 - **Group frame.** A group draws as a frame around its members, with a head showing its title, state and progress.
-- **Edges** are 1px steel at every zoom; kind is line style and end marker, never a label. A line to a hidden node is drawn to what stands for it.
-- **Tracing.** Selecting a node draws what it needs in ink and what it unblocks in accent; everything else goes out of focus.
+- **Edges** are 1px steel at every zoom; kind is line style and end marker, never a label. A line to a hidden node is drawn to what stands for it. A line's tip and card say what it stands for in one sentence, its subject first, names in quotes, and for a condition the answer it applies under, in the words the condition is written everywhere else.
+- **Focus.** Selecting a node, or resting the pointer on one as long as a tooltip waits, draws what it needs in ink and what it unblocks in accent, and everything else goes out of focus. Selecting or resting on a line keeps its two ends in focus. The same holds on every graph, a proposal's layer included, where the change marks stay. Leaving a rested thing brings everything back at once, and crossing several never fades anything; while something is selected, resting only shows its tip.
 - **Date lines** are not edges: dashed, drawn only for the selected node while its dates are open.
 - **The view controls** are one row on every drawn view (Depth, Frontier, Filter, Search), folded into one Controls menu on a phone, either way up; the Summary has none, and a route has no Frontier. What a view cannot honour stays set, disabled with its reason. A count badge says what the settings hide. When nothing is drawn, the view says so and offers to reset.
 - **Fits clear the controls.** Fit shows the whole drawn graph. A view opens on it where it reads, else on the work ranked first at a readable zoom, with as much around it as still reads.

@@ -1,9 +1,8 @@
 // What a card says in plain words (the density call): the one date in its foot, a
 // condition's "if" sentence, a snooze's target, a container's progress. Pure and apart from the
 // components, so the unit tests read the same sentences the canvas draws.
-import { conditionWords, decisionOf, decisionsIn, type ConditionNames } from "../authoring/condition.ts";
 import { isLeaf } from "../authoring/graph.ts";
-import type { GraphNode, NodeKind } from "../detail/model.ts";
+import type { NodeKind } from "../detail/model.ts";
 import { dateWords, daysUntil, dueWords, isSoon, lateWords, NEAR_DAYS, SOON_DAYS } from "../status/when.ts";
 import type { DisplayState } from "../status/words.ts";
 import type { Line, LineKind, LineLink, Tone } from "./model.ts";
@@ -66,55 +65,64 @@ export function checklistWords(ticked: number, total: number): string {
   return `${String(ticked)} of ${String(total)} ticked`;
 }
 
-/**
- * What a conditional node depends on, as the words after "If": the comparison
- * (`"Who runs testing?" is Partner`) when it is a plain one, else the decisions it reads
- * (`Who runs testing? and Budget`).
- */
-export function dependsWords(node: GraphNode, names: ConditionNames): string | undefined {
-  const condition = node.relevant_when;
-  if (condition == null) {
-    return undefined;
-  }
-  return decisionOf(condition) === undefined ? decisionsIn(condition).map((decision) => names.title(decision)).join(" and ") : conditionWords(condition, names);
-}
-
 /** What each kind of line is called, and how the Key says to tell it apart: one table, for the Key and for a line's card. */
 export const LINE_KIND_WORDS: Record<LineKind, { label: string; key: string }> = {
   requires: { label: "Needs", key: "the line ends in an arrow." },
-  condition: { label: "Applies only if", key: "the line ends in a hollow diamond." },
+  condition: { label: "Condition", key: "the line ends in a hollow diamond." },
 };
 
 /** What the Key says of a date relationship, which is drawn for the selected node only and is not a kind of edge. */
 export const DATE_LINE_KEY = "Dates: a dashed line, shown for the selected node; an open arrowhead marks the later end when the order is fixed.";
 
 /**
- * C1: what one edge says, in words: why the dependent waits on the requirement. The ends are whatever the caller passes (plain titles for a
- * hover, links for a card), so the two say the same thing.
+ * C1: what one edge says, in words, subject first: the dependent, then what it needs of the
+ * requirement, or the answer it applies under. The ends are whatever the caller passes (quoted
+ * titles for a hover, links for a card, which a link already sets off), so the two say the same
+ * thing. A line drawn to a card that stands for the dependent says which (`inside`).
  */
-export function edgeSentence<T>(edge: Pick<LineLink, "kind" | "holds">, dependent: T, requirement: T): (T | string)[] {
+export function edgeSentence<T>(edge: Pick<LineLink, "kind" | "holds" | "clause">, ends: { dependent: T; requirement: T; inside?: T | undefined; decision: (piece: { decision: string; title: string }) => T }): (T | string)[] {
+  const { dependent, requirement, inside, decision } = ends;
+  const subject: (T | string)[] = inside === undefined ? [dependent] : [dependent, " (inside ", inside, ")"];
   switch (edge.kind) {
     case "requires":
-      return edge.holds ? [dependent, " needs ", requirement, ", and so does everything inside it"] : [dependent, " needs ", requirement];
+      return edge.holds ? [...subject, " needs ", requirement, ", and so does everything inside it"] : [...subject, " needs ", requirement];
     case "condition":
-      return [dependent, " applies only depending on ", requirement, ", and waits for it"];
+      if (edge.clause === undefined) {
+        throw new Error("a condition line carries the condition it says");
+      }
+      return [...subject, " applies ", ...edge.clause.map((piece) => (typeof piece === "string" ? piece : decision(piece))), ", and waits for that answer"];
   }
 }
 
-/** The edge's sentence as one string, for a hover. */
-export function edgeWords(edge: Pick<LineLink, "kind" | "holds">, dependent: string, requirement: string): string {
-  return edgeSentence(edge, dependent, requirement).join("");
+const quoted = (title: string) => `"${title}"`;
+
+/** The edge's sentence as one string, for a hover: every node name in quotes. */
+export function edgeWords(edge: Pick<LineLink, "kind" | "holds" | "clause">, dependent: string, requirement: string, inside?: string): string {
+  return edgeSentence(edge, { dependent: quoted(dependent), requirement: quoted(requirement), inside: inside === undefined ? undefined : quoted(inside), decision: (piece) => piece.title }).join("");
 }
 
-/** Whether a line still holds anything back, in words; none where there is no state. */
-export function lineWaitWords(line: Pick<Line, "satisfied">): string | undefined {
-  return line.satisfied === undefined ? undefined : line.satisfied ? "holds nothing back now" : "still waiting";
+/** What a still-waiting or settled edge of `kind` is called: a requirement waits, a condition waits for its answer. */
+const WAIT_WORDS: Record<LineKind, { waiting: string; settled: string }> = {
+  requires: { waiting: "still waiting", settled: "holds nothing back now" },
+  condition: { waiting: "waiting for the answer", settled: "answered" },
+};
+
+/** A condition that stops gating without an answer (its decision was skipped or ruled out) is not "answered". */
+const UNANSWERED_SETTLED = "no longer waiting";
+
+/** Whether a line still holds anything back, in the words of its strongest kind; none where there is no state. */
+export function lineWaitWords(line: Pick<Line, "satisfied" | "kind"> & { edges?: readonly Pick<LineLink, "kind" | "answered">[] }): string | undefined {
+  if (line.satisfied === undefined) {
+    return undefined;
+  }
+  const unanswered = line.kind === "condition" && (line.edges ?? []).some((edge) => edge.kind === "condition" && edge.answered === false);
+  return line.satisfied ? (unanswered ? UNANSWERED_SETTLED : WAIT_WORDS[line.kind].settled) : WAIT_WORDS[line.kind].waiting;
 }
 
 /** Whether an edge still holds its dependent back, in words; none where there is no state. */
-export function waitWords(edge: Pick<LineLink, "waits">): string | undefined {
+export function waitWords(edge: Pick<LineLink, "waits" | "kind" | "answered">): string | undefined {
   if (edge.waits === undefined) {
     return undefined;
   }
-  return edge.waits ? "still waiting" : "holds nothing back now";
+  return edge.waits ? WAIT_WORDS[edge.kind].waiting : edge.kind === "condition" && edge.answered === false ? UNANSWERED_SETTLED : WAIT_WORDS[edge.kind].settled;
 }

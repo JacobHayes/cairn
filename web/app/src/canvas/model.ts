@@ -13,6 +13,7 @@ import type { DisplayState } from "../status/words.ts";
 
 import { nodeTitle } from "../ui/gone.ts";
 import { isStage } from "../detail/model.ts";
+import { conditionClausePieces, type ClausePiece, type ConditionNames } from "../authoring/condition.ts";
 import { edgeWords } from "./words.ts";
 
 export type Level = Schema<"Level">;
@@ -141,8 +142,18 @@ export interface LineLink {
   holds: boolean;
   /** The edge still holds its dependent back, by the engine's own rule; none where there is no state (a route's). */
   waits?: boolean;
-  /** What the edge says, in words with plain titles: the line's hover. */
+  /** For a condition: its decision has an answer. A decision skipped or ruled out stops gating without one. None where there is no state. */
+  answered?: boolean;
+  /** The plain titles of the two ends, so the sentence can be said again when the line is drawn to other cards. */
+  titles?: { dependent: string; requirement: string };
+  /** A condition's words after "applies" (`only if ...`, `unless ...`): the dependent's own whole condition, with each decision it names by key. */
+  clause?: ClausePiece[];
+  /** The card that stands for the dependent when the line is drawn to a card around it (a collapsed container). */
+  inside?: string | undefined;
+  /** What the edge says, in words with quoted titles: the line's hover. */
   sentence: string;
+  /** A proposal removes the edge, of any kind: a line restored with a removed node carries its edges so. */
+  removed?: true;
 }
 
 /** One line on the canvas: the graph's edges between two cards (C1), kept so its card can list each. */
@@ -240,7 +251,7 @@ function standIn(level: Level, nodes: Nodes): (key: string) => string | undefine
 }
 
 /** Whether card `inner` sits somewhere inside card `outer`, given each card's parent. */
-function inside(parents: Map<string, string | null | undefined>, inner: string, outer: string): boolean {
+export function inside(parents: ReadonlyMap<string, string | null | undefined>, inner: string, outer: string): boolean {
   for (let at = parents.get(inner); at != null; at = parents.get(at)) {
     if (at === outer) {
       return true;
@@ -249,15 +260,21 @@ function inside(parents: Map<string, string | null | undefined>, inner: string, 
   return false;
 }
 
+/** A line's hover names every edge up to this many; past it, the first `SENTENCES_FIRST` and how many more (never "1 more"). */
+const SENTENCES_ALL = 4;
+const SENTENCES_FIRST = 3;
+
 /**
  * C1: a line from the edges it stands for: the kind is the strongest of theirs, the count theirs,
- * it is satisfied where every edge has a state and none waits, and its hover says the strongest
- * kind's edges. The edges are ordered strongest kind first, then as given (a stable sort).
+ * it is satisfied where every edge has a state and none waits, and its hover says every edge,
+ * strongest kind first (up to four; past that the first three and how many more). The edges are ordered strongest
+ * kind first, then as given (a stable sort).
  */
 export function lineOf(id: string, from: string, to: string, links: readonly LineLink[]): Line {
   const edges = [...links].sort((one, other) => STRENGTH[other.kind] - STRENGTH[one.kind]);
   const kind = edges[0]?.kind ?? "requires";
-  const strongest = edges.filter((each) => each.kind === kind).map((each) => each.sentence);
+  const said = edges.map((each) => each.sentence);
+  const shown = said.length <= SENTENCES_ALL ? said : said.slice(0, SENTENCES_FIRST);
   return {
     id,
     from,
@@ -266,9 +283,19 @@ export function lineOf(id: string, from: string, to: string, links: readonly Lin
     kind,
     count: edges.length,
     ...(edges.some((each) => each.waits === undefined) ? {} : { satisfied: edges.every((each) => each.waits !== true) }),
-    sentence: `${strongest.slice(0, 2).join("; ")}${strongest.length > 2 ? `; and ${String(strongest.length - 2)} more` : ""}`,
+    sentence: `${shown.join("; ")}${shown.length < said.length ? `; and ${String(said.length - shown.length)} more` : ""}`,
     selectable: true,
   };
+}
+
+/** `edge` said again for a line drawn to `card`: the card that stands for its dependent is named when it is not the dependent itself. */
+function restated(edge: LineLink, card: string, title: (key: string) => string): LineLink {
+  if (edge.titles === undefined) {
+    return edge;
+  }
+  const inside = card === edge.dependent ? undefined : card;
+  const said = edgeWords(edge, edge.titles.dependent, edge.titles.requirement, inside === undefined ? undefined : title(inside));
+  return inside === undefined ? { ...edge, inside: undefined, sentence: said } : { ...edge, inside, sentence: said };
 }
 
 /** A line that stands for lines between other cards, and the lines it stands for. */
@@ -281,9 +308,10 @@ export interface JoinedLine {
  * Lines re-targeted to the cards that stand for their ends (`standIn`, none where nothing does):
  * a line that then joins a card to itself is not drawn, and lines that land between the same two
  * cards are one, which keeps every edge its members stand for. A line whose ends do not change
- * stays the line it was. Reveal and the zoomed-out tiles both draw lines this way (C2).
+ * stays the line it was. Reveal and the zoomed-out tiles both draw lines this way (C2). With
+ * `title`, each edge of a re-targeted line says again which card stands for its dependent.
  */
-export function joinLines(lines: readonly Line[], standIn: (key: string) => string | undefined): JoinedLine[] {
+export function joinLines(lines: readonly Line[], standIn: (key: string) => string | undefined, title?: (key: string) => string): JoinedLine[] {
   const joined = new Map<string, { from: string; to: string; members: Line[] }>();
   for (const line of lines) {
     const [from, to] = [standIn(line.from), standIn(line.to)];
@@ -299,16 +327,20 @@ export function joinLines(lines: readonly Line[], standIn: (key: string) => stri
     const [only] = one.members;
     const unchanged = one.members.length === 1 && only !== undefined && only.id === id;
     // A joined line opens its card where any line it stands for does: the view's own decision about which lines are selectable is carried, not made again.
-    return { line: unchanged ? only : { ...lineOf(id, one.from, one.to, one.members.flatMap((member) => member.edges)), selectable: one.members.some((member) => member.selectable) }, members: one.members };
+    const edges = one.members.flatMap((member) => member.edges.map((edge) => (title === undefined ? edge : restated(edge, one.to, title))));
+    return { line: unchanged ? only : { ...lineOf(id, one.from, one.to, edges), selectable: one.members.some((member) => member.selectable) }, members: one.members };
   });
 }
 
 /**
  * The line between two cards that stand for what is inside them: every line of the model that
  * runs from inside `from` (or from it) to inside `to` (or to it), as one, with each edge it
- * stands for. A line between two tiles is this. None where no line runs between the two.
+ * stands for. A line between two tiles is this. Where both ends land on one card (a requirement
+ * drawn between a node and its own child, kept to review its removal) the model's own line of
+ * those two cards is the answer. None where no line runs between the two.
  */
 export function rolledLine(model: CanvasModel, ends: { from: string; to: string }): Line | undefined {
+  const titles = new Map(model.cards.map((card) => [card.key, card.title]));
   const parents = new Map(model.cards.map((card) => [card.key, card.parent]));
   const within = (key: string, outer: string): boolean => {
     for (let at: string | undefined = key, seen = 0; at !== undefined && seen <= parents.size; at = parents.get(at), seen += 1) {
@@ -320,7 +352,7 @@ export function rolledLine(model: CanvasModel, ends: { from: string; to: string 
   };
   const standIn = (key: string) => (within(key, ends.from) ? ends.from : within(key, ends.to) ? ends.to : undefined);
   const wanted = lineIdOf(ends.from, ends.to);
-  return joinLines(model.lines, standIn).find((each) => each.line.id === wanted)?.line;
+  return joinLines(model.lines, standIn, (key) => nodeTitle(titles.get(key))).find((each) => each.line.id === wanted)?.line ?? model.lines.find((line) => line.id === wanted);
 }
 
 /**
@@ -331,7 +363,7 @@ export function rolledLine(model: CanvasModel, ends: { from: string; to: string 
  * one line. A line never ends where no card is. `waiting` says whether an edge still holds its
  * dependent back; a route has no state, so passes none.
  */
-export function linesOf(level: Level, graph: GraphNode[], waiting?: (edge: Schema<"UnderlyingEdge">) => boolean): Line[] {
+export function linesOf(level: Level, graph: GraphNode[], names: ConditionNames, state?: Pick<Looks, "waiting" | "answered">): Line[] {
   const nodes = nodesOf(graph);
   const ends = retargeted(level, graph);
   const holders = new Set(graph.flatMap((node) => (node.parent == null ? [] : [node.parent])));
@@ -346,7 +378,7 @@ export function linesOf(level: Level, graph: GraphNode[], waiting?: (edge: Schem
     const line = joined.get(id) ?? { from, to, links: [] };
     joined.set(id, line);
     for (const each of edge.underlying) {
-      line.links.push(linkOf(each, nodes, holders, waiting));
+      line.links.push(linkOf(each, nodes, holders, names, state, to));
     }
   }
   return [...joined.entries()].map(([id, line]) => lineOf(id, line.from, line.to, line.links));
@@ -367,12 +399,29 @@ export function retargeted(level: Level, graph: GraphNode[]): (from: string, to:
   };
 }
 
-function linkOf(edge: Schema<"UnderlyingEdge">, nodes: Nodes, holders: ReadonlySet<string>, waiting: ((edge: Schema<"UnderlyingEdge">) => boolean) | undefined): LineLink {
-  const link = { requirement: edge.requirement, dependent: edge.dependent, kind: kindOf(edge), holds: holders.has(edge.dependent), sentence: "" };
+/** One edge as a link: its words with quoted titles, and where the line is drawn to a card around its dependent, which card. `card` is where the line ends at the dependent's side. */
+function linkOf(edge: Schema<"UnderlyingEdge">, nodes: Nodes, holders: ReadonlySet<string>, names: ConditionNames, state: Pick<Looks, "waiting" | "answered"> | undefined, card: string): LineLink {
+  const kind = kindOf(edge);
+  const condition = nodes.get(edge.dependent)?.relevant_when;
+  if (kind === "condition" && condition == null) {
+    throw new Error(`condition edge into ${edge.dependent} has no condition on that node`);
+  }
+  const clause = kind === "condition" && condition != null ? conditionClausePieces(condition, names) : undefined;
+  const title = (key: string) => nodeTitle(nodes.get(key)?.title);
+  const link = {
+    requirement: edge.requirement,
+    dependent: edge.dependent,
+    kind,
+    holds: holders.has(edge.dependent),
+    ...(clause === undefined ? {} : { clause }),
+    ...(card === edge.dependent ? {} : { inside: card }),
+    titles: { dependent: title(edge.dependent), requirement: title(edge.requirement) },
+    sentence: "",
+  };
   return {
     ...link,
-    sentence: edgeWords(link, nodeTitle(nodes.get(edge.dependent)?.title), nodeTitle(nodes.get(edge.requirement)?.title)),
-    ...(waiting === undefined ? {} : { waits: waiting(edge) }),
+    sentence: edgeWords(link, link.titles.dependent, link.titles.requirement, link.inside === undefined ? undefined : title(link.inside)),
+    ...(state === undefined ? {} : { waits: state.waiting(edge), ...(kind === "condition" ? { answered: state.answered(edge.requirement) } : {}) }),
   };
 }
 
@@ -381,6 +430,8 @@ export interface Looks {
   card(node: GraphNode, at: LevelNode): CardState;
   /** Whether an edge still holds its dependent back, by the engine's own rule (the dependent's unsatisfied gates), not by what its requirement's state looks like. */
   waiting(edge: Schema<"UnderlyingEdge">): boolean;
+  /** Whether the decision has an answer. */
+  answered(decision: string): boolean;
 }
 
 /** C2: the level's nodes as cards; on a journey, `looks` adds each card's state. */

@@ -1,8 +1,8 @@
 // The journey canvas (C1 to C7, C15): the journey's level for the view state (Depth's step
 // and the containers collapsed, the ladder; the relevance classes, the Filter and the
 // search, journeys/requests.ts), read from its local derivation with the next list (rank) and
-// "mine", turned into cards and lines, laid out in the layout worker, and drawn; the trace of the
-// selected node as an overlay (selecting a node traces it; several selected trace nothing), and
+// "mine", turned into cards and lines, laid out in the layout worker, and drawn; the focus of the
+// selected node (its trace) or line as an overlay (several selected trace nothing), and
 // what Frontier lights at full strength with the rest faded, as is what Depth's Fade dims (the
 // level is then the Actions one, so nothing moves). A card opens the
 // node's detail beside the canvas, or joins the selection; a line opens its card (LineCard.tsx).
@@ -11,7 +11,9 @@ import { Panel } from "@xyflow/react";
 import { useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { conditionNames } from "../authoring/condition.ts";
 import { useJourneyDatesShown } from "../detail/datesShown.ts";
+import { identityName } from "../detail/sections.tsx";
 import { nodeDetail, nodeOf, type GraphNode, type Ready, titleOf } from "../detail/model.ts";
 import { selectionOf } from "../acting/acts.ts";
 import { selectionMenuOf, selectionScope, type SelectionChoice, type SelectionOfferId } from "../acting/selectionOffers.ts";
@@ -42,7 +44,7 @@ import { Failed } from "../ui/Failed.tsx";
 export function journeyModel(ready: Ready, level: Level, extras: JourneyExtras): CanvasModel {
   const graph = ready.journey.graph.nodes ?? [];
   const looks = journeyLooks(ready, extras);
-  return { cards: cardsOf(level, graph, looks), lines: linesOf(level, graph, (edge) => looks.waiting(edge)) };
+  return { cards: cardsOf(level, graph, looks), lines: linesOf(level, graph, conditionNames((key) => nodeOf(ready, key), (key) => identityName(ready, key)), looks) };
 }
 
 /** Whether a read has neither a value nor a failure to show yet. */
@@ -118,7 +120,7 @@ function useActions(ready: Ready, view: GraphView, selected: string | undefined,
         const holding = !expanded && selected !== undefined && ancestorsOf(ready.journey.graph.nodes ?? [], selected).includes(key);
         void navigate(graphPath(journey, withExpanded(view, key, expanded), { node: holding ? key : selected, proposal }, search), { state: { reveal: { key, how: expanded ? "expanded" : "collapsed" } } });
       },
-      trace: layer === undefined ? (key) => { selection.pick(key); } : undefined,
+      trace: (key) => { selection.pick(key); },
       title: (key) => titleOf(ready, key),
       // Acting on a picture of the future would be wrong: the layer's canvas offers no menu.
       menu: layer !== undefined ? undefined : {
@@ -202,7 +204,7 @@ export function JourneyCanvas({ ready, view, selected, edge, onPick, selection }
   const [single, ...others] = selection.members;
   const alone = others.length === 0 ? single : undefined;
   const graph = useGraph(ready, view, alone, selected, edge);
-  const line = useLineOpening(edge, graph.layer !== undefined);
+  const line = useLineOpening(edge);
   const actions = useActions(ready, view, selected, onPick, selection);
   const proposal = useJourneyTarget().proposal;
   const go = (next: GraphView, node: string | undefined) => void navigate(graphPath(journey, next, { node, proposal }, location.search));
@@ -224,6 +226,7 @@ export function JourneyCanvas({ ready, view, selected, edge, onPick, selection }
         model={laidOut.model}
         layout={laidOut.layout}
         overlay={overlay}
+        rest={graph.rest}
         lens={view.lens}
         emphasis={graph.lit}
         faded={graph.faded}

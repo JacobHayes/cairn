@@ -55,17 +55,19 @@ async function expandsAndTraces(page: Page): Promise<void> {
   await expect(page.getByTestId("trace-reveal")).toHaveText("Hide revealed nodes");
 }
 
-/** Hovering an edge says what it is; clicking it opens its card, which follows it to either end. */
+/** Hovering an edge says what it is; clicking it opens its card, whose sentence follows it to either end. */
 async function followsAnEdge(page: Page): Promise<void> {
   const edge = lineBetween(page, "n_access", "n_plan");
   await settled(page);
   const at = await pointOn(edge);
   await page.mouse.move(at.x, at.y);
   // The line's chip is the app's one tooltip, and it is the line's accessible name too (the browser's tooltip is excluded on every page, e2e/tips.ts).
-  await expect(openTip(page)).toContainText("Test plan needs Environment access");
+  await expect(openTip(page)).toContainText(`"Test plan" needs "Environment access"`);
   await page.mouse.click(at.x, at.y);
   await expect(page.getByTestId("edge-card")).toBeVisible();
-  await page.getByRole("link", { name: "Go to Environment access" }).click();
+  // The sentence links both ends, so the card offers no second "Go to" for them.
+  await expect(page.getByRole("link", { name: /^Go to / })).toHaveCount(0);
+  await page.getByTestId("edge-card").getByRole("link", { name: "Environment access" }).click();
   await expect(nodePanel(page, "n_access")).toBeVisible();
 }
 
@@ -364,7 +366,7 @@ test("C1: date relationships are drawn only for the one selected node while its 
   const launch = await setDatesOpen(page, "n_launch", true);
   await expect(dates).toHaveCount(5);
   for (const far of ["n_docs", "n_announcement", "n_go_no_go", "n_code_freeze", "n_retro"]) {
-    await expect(nodeCard(page, far), far).not.toHaveCSS("opacity", "0.3");
+    await expect(nodeCard(page, far), far).not.toHaveClass(/node-faded/);
   }
   // The one section lists them, and there is no second section for linked dates.
   await expect(page.getByText("Linked dates", { exact: true })).toHaveCount(1);
@@ -425,11 +427,11 @@ test("C1: a date line's far end stays in focus under Frontier, and a published r
   await expect(nodeCard(page, "n_launch")).toBeVisible();
   await page.getByTestId("chip-frontier").click();
   // Launch is not on the frontier, so Frontier dims it; Documentation's line to it keeps it in focus.
-  await expect(nodeCard(page, "n_launch")).toHaveCSS("opacity", "0.3");
+  await expect(nodeCard(page, "n_launch")).toHaveClass(/node-faded/);
   await openFromCanvas(page, "n_docs");
   await setDatesOpen(page, "n_docs", true);
   await expect(page.locator('[data-kind="dates"]')).toHaveCount(1);
-  await expect(nodeCard(page, "n_launch")).not.toHaveCSS("opacity", "0.3");
+  await expect(nodeCard(page, "n_launch")).not.toHaveClass(/node-faded/);
   // A route's version reads the same relationships in its Dates section, and draws them while it is open.
   await visit(page, "/routes/product-launch/nodes/n_launch?version=1&view=graph");
   const section = page.getByTestId("dates");
@@ -512,4 +514,30 @@ test("The Stages list on a phone: choosing a stage from the sheet opens it at ha
       }),
     )
     .toBe(true);
+});
+
+test("C7: resting the pointer on a card of a route's graph fades what its trace leaves out, until the pointer leaves", async ({ page }) => {
+  await visit(page, "/routes/product-launch?version=1&view=graph&depth=actions");
+  const card = nodeCard(page, "n_beta");
+  await expect(card).toBeVisible();
+  await expect(page.locator(".node-faded")).toHaveCount(0);
+  await card.hover();
+  await expect(page.locator(".node-faded").first()).toBeAttached();
+  await expect(card).not.toHaveClass(/node-faded/);
+  // The faded graph holds the page's rules while the pointer rests (the walk takes no picture of it).
+  await checkpoint(page, "the rested graph");
+  // What it leaves out fades its words and nothing else: the card's paper and its title button stay at full strength.
+  const outside = page.locator(".node-faded").first();
+  const opacityOf = (target: Locator) => whenSettled(page, () => target.evaluate((element) => Number(getComputedStyle(element).opacity)));
+  await expect.poll(() => opacityOf(outside.locator(".node-title-text").first())).toBeLessThan(1);
+  expect(await opacityOf(outside)).toBe(1);
+  expect(await opacityOf(outside.getByTestId("card-open"))).toBe(1);
+  expect(await opacityOf(card.locator(".node-title-text").first())).toBe(1);
+  // Leaving the card brings everything back; resting again fades it, and Escape brings it back at once.
+  await page.mouse.move(2, 2);
+  await expect(page.locator(".node-faded")).toHaveCount(0);
+  await card.hover();
+  await expect(page.locator(".node-faded").first()).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".node-faded")).toHaveCount(0);
 });

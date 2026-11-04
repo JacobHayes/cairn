@@ -49,6 +49,21 @@ describe("withRemoved (C14)", () => {
     expect([...composed.removedLines]).toEqual(["n_a->n_c"]);
   });
 
+  it("adds a removed requirement to the line already drawn between the same two cards, so its card lists it", () => {
+    const rolled = { cards: [card("n_a", undefined, ["n_a2"]), card("n_c")], lines: [lineOf("n_a->n_c", "n_a", "n_c", [{ requirement: "n_a2", dependent: "n_c", kind: "requires", holds: false, sentence: "" }])] };
+    const composed = withRemoved(rolled, rolled, new Set(), [{ node: "n_c", requires: "n_a" }]);
+    const [only] = composed.model.lines;
+    expect(composed.model.lines).toHaveLength(1);
+    expect(only?.edges.map((each) => each.requirement)).toEqual(["n_a2", "n_a"]);
+    expect(only?.count).toBe(2);
+  });
+
+  it("draws a removed requirement beside a surviving condition as a requirement, with both counted", () => {
+    const gated = { cards: [card("n_a"), card("n_c")], lines: [lineOf("n_a->n_c", "n_a", "n_c", [{ requirement: "n_a", dependent: "n_c", kind: "condition", holds: false, sentence: "" }])] };
+    const [only] = withRemoved(gated, gated, new Set(), [{ node: "n_c", requires: "n_a" }]).model.lines;
+    expect([only?.kind, only?.count]).toEqual(["requires", 2]);
+  });
+
   it("marks a kept card that lost nodes rolled up into it instead of drawing them", () => {
     const rolled = { cards: [card("n_a", undefined, ["n_b"])], lines: [] };
     const composed = withRemoved({ cards: [card("n_a", undefined, [])], lines: [] }, rolled, new Set(["n_b"]), []);

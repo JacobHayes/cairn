@@ -25,11 +25,12 @@ describe("a route's address", () => {
     expect(routePath("r", { node: "n_x", version: 2 })).toBe("/routes/r/nodes/n_x?version=2");
   });
 
-  it("puts a drawn line in the path, keeps the version, lets a node win, and writes none under a proposal", () => {
+  it("puts a drawn line in the path, keeps the version, lets a node win, and writes it under a proposal too", () => {
     expect(routePath("r", { edge: "n_a~n_b" })).toBe("/routes/r/edges/n_a~n_b");
     expect(routePath("r", { edge: "n_a~n_b", version: 2 }, "?depth=stages")).toBe("/routes/r/edges/n_a~n_b?version=2&depth=stages");
     expect(routePath("r", { edge: "n_a~n_b", node: "n_x" })).toBe("/routes/r/nodes/n_x");
-    expect(routePath("r", { edge: "n_a~n_b", proposal: "p_1" })).toBe("/routes/r/proposals/p_1");
+    expect(routePath("r", { edge: "n_a~n_b", proposal: "p_1" })).toBe("/routes/r/proposals/p_1/edges/n_a~n_b");
+    expect(routePath("r", { edge: "n_a~n_b", node: "n_x", proposal: "p_1" })).toBe("/routes/r/proposals/p_1/nodes/n_x");
   });
 
   it("takes the version and the view from the spot, never from the query it keeps", () => {

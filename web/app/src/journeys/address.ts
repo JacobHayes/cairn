@@ -220,7 +220,10 @@ export function screenOf(target: JourneyTarget, params: URLSearchParams): Screen
 function targetPath(target: JourneyTarget): string {
   if (target.proposal !== undefined) {
     const [journey, proposal] = [target.journey, target.proposal];
-    return target.node === undefined ? pathTo("journeyProposal", { journey, proposal }) : pathTo("journeyProposalNode", { journey, proposal, key: target.node });
+    if (target.node !== undefined) {
+      return pathTo("journeyProposalNode", { journey, proposal, key: target.node });
+    }
+    return target.edge === undefined ? pathTo("journeyProposal", { journey, proposal }) : pathTo("journeyProposalEdge", { journey, proposal, edge: target.edge });
   }
   if (target.node !== undefined) {
     return pathTo("journeyNode", { journey: target.journey, key: target.node });
@@ -284,12 +287,14 @@ export function nodeAddress(page: Page, search: string, key: string | undefined)
       return key === undefined ? `${pathTo("routeProposals", { route })}${query}` : routePath(route, { node: key, screen: routeScreenOf(new URLSearchParams(search)) }, search);
     }
     case "journeyProposal":
-    case "journeyProposalNode": {
+    case "journeyProposalNode":
+    case "journeyProposalEdge": {
       const target = { journey: required(params, "journey"), proposal: required(params, "proposal") };
       return journeyPath({ ...target, node: key }, screenOf(target, new URLSearchParams(search)), search);
     }
     case "routeProposal":
     case "routeProposalNode":
+    case "routeProposalEdge":
       return routePath(required(params, "route"), { proposal: required(params, "proposal"), node: key, screen: routeScreenOf(new URLSearchParams(search)) }, search);
     case "identity":
     case "newIdentity":
@@ -303,8 +308,8 @@ export function nodeAddress(page: Page, search: string, key: string | undefined)
 
 /**
  * From `page` + `search`, the address of the line drawn from card `from` to card `to`: on the
- * journey's or the route's Graph, the view settings and the version kept, no node open. Any other
- * page is unchanged.
+ * journey's or the route's Graph, the view settings and the version kept, no node open; under a
+ * proposal's layer, the layer's Graph with the line open. Any other page is unchanged.
  */
 export function edgeAddress(page: Page, search: string, from: string, to: string): string {
   const { name, params } = page;
@@ -318,6 +323,14 @@ export function edgeAddress(page: Page, search: string, from: string, to: string
     case "routeNode":
     case "routeEdge":
       return routePath(required(params, "route"), { version: spotOf(new URLSearchParams(search)).version, edge, screen: "graph" }, search);
+    case "journeyProposal":
+    case "journeyProposalNode":
+    case "journeyProposalEdge":
+      return journeyPath({ journey: required(params, "journey"), proposal: required(params, "proposal"), edge }, "graph", search);
+    case "routeProposal":
+    case "routeProposalNode":
+    case "routeProposalEdge":
+      return routePath(required(params, "route"), { proposal: required(params, "proposal"), edge, screen: "graph" }, search);
     default:
       return nodeAddress(page, search, undefined);
   }

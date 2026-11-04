@@ -8,6 +8,7 @@ import { expect, test } from "./test.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { openJourneyCard } from "./around.ts";
 import { formField, openEditing } from "./authoring.ts";
+import { lineBetween, pointOn } from "./canvas.ts";
 import { apply, blockers, draftBreakdown, graphRoom, marginIn, pickNode, reviewOpen } from "./proposals.ts";
 import { expectAddress, goTo, nodeCard, open, openFromCanvas, readable, setDepth, syncChip, whenSettled } from "./shell.ts";
 
@@ -200,4 +201,46 @@ test("I6: a node form saved with Propose instead opens a proposal for review, an
   expect(new URL(page.url()).pathname).toMatch(/^\/journeys\/j_vendor_eval\/proposals\/pr_[0-9a-f]+$/);
   await apply(page);
   await expect(nodeCard(page, "n_access").getByTestId("title")).toHaveText("Sandbox access");
+});
+
+test("C7, C14: under a proposal's layer a selected node is traced, the change marks stay, and what the trace leaves out fades", async ({ page }) => {
+  await open(page, "/journeys/j_hiring/proposals/pr_offer_draft/nodes/n_make_offer");
+  await reviewOpen(page);
+  await expect(page.getByTestId("canvas")).toBeVisible();
+  // Outside its trace a card is out of focus; inside it the change keeps its fill and the trace tags it.
+  await expect(nodeCard(page, "n_choose_panel")).toHaveClass(/node-faded/);
+  const added = nodeCard(page, "n_offer_draft");
+  await expect(added).toHaveAttribute("data-diff", "added");
+  await expect(added).not.toHaveClass(/node-faded/);
+  await expect(nodeCard(page, "n_offer")).toHaveAttribute("data-trace", "unblocks");
+});
+
+test("C14: under a proposal's layer a line is selectable, its card is the rail's body with what the proposal does to it, and Escape returns to the proposal", async ({ page }) => {
+  await open(page, "/routes/platform-hiring/proposals/pr_save_hiring");
+  await reviewOpen(page);
+  await page.getByTestId("changes-fold").locator("summary").click();
+  await page.getByTestId("diff-edge").first().getByRole("button").click();
+  const rail = page.getByTestId("proposal-rail");
+  const card = rail.getByTestId("edge-card");
+  await expect(card).toBeVisible();
+  const [from, to] = await whenSettled(page, async () => [await card.getAttribute("data-from"), await card.getAttribute("data-to")]);
+  await expect(rail.getByTestId("edge-card")).toContainText(/added/i);
+  await expect(page.getByTestId("back-to-proposal")).toBeVisible();
+  await expect(page.getByTestId("changes-fold")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("changes-fold")).toBeVisible();
+  await expect(page.getByTestId("edge-card")).toHaveCount(0);
+  // The drawn line itself is selectable too, and takes the same rail card.
+  const at = await pointOn(lineBetween(page, from ?? "", to ?? ""));
+  await page.mouse.click(at.x, at.y);
+  await expect(rail.getByTestId("edge-card")).toContainText(/added/i);
+});
+
+test("C7, C14: under a journey proposal's layer Escape closes a selected line's card", async ({ page }) => {
+  await open(page, "/journeys/j_hiring/proposals/pr_offer_draft/edges/n_loop~n_make_offer");
+  await reviewOpen(page);
+  await expect(page.getByTestId("proposal-rail").getByTestId("edge-card")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("changes-fold")).toBeVisible();
+  await expect(page.getByTestId("edge-card")).toHaveCount(0);
 });

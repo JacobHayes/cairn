@@ -39,6 +39,7 @@ import { Band } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { RouteLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer } from "../proposals/layer.ts";
+import { LineSlotHost } from "../proposals/lineSlot.tsx";
 import { Rail } from "../proposals/Rail.tsx";
 import { useImportFlow, useOnImported, type ImportFlow } from "../routes/ImportFile.tsx";
 import { ROUTES_INDEX_PATH, routePath, routeScreenOf, routeSwitched, versionIn } from "../routes/address.ts";
@@ -291,7 +292,7 @@ function EmptyRoute({ route, write, imports }: { route: Route; write: ScreenWrit
 }
 
 /** C14: the route with a proposal's layer on: the header, the band, the views over the graph after, and the rail in the inspector. No write, no edge drawn, no palette. */
-function LayerFrame({ shown, route, selected, imports, write }: { shown: Shown; route: Route; selected: string | undefined; imports: ImportFlow; write: ScreenWrite }) {
+function LayerFrame({ shown, route, selected, edge, imports, write }: { shown: Shown; route: Route; selected: string | undefined; edge: string | undefined; imports: ImportFlow; write: ScreenWrite }) {
   const layer = useLayer();
   const { search } = useLocation();
   const { screen } = useScreen();
@@ -303,11 +304,11 @@ function LayerFrame({ shown, route, selected, imports, write }: { shown: Shown; 
     </>
   );
   const exit = layer?.exit ?? routePath(id);
-  useEscapeTo(selected === undefined ? undefined : routePath(id, { screen, proposal: layer?.id }, search));
+  useEscapeTo(selected === undefined && edge === undefined ? undefined : routePath(id, { screen, proposal: layer?.id }, search));
   const fills = screen === "graph";
   const derived = useRouteDerived(shown);
   const schedule = useRouteSchedule(valueOf(derived));
-  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={undefined} onPick={undefined} />;
+  const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={selected === undefined ? edge : undefined} onPick={undefined} />;
   return (
     <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode} data-exit={exit}>
       <div className="ws-head stack journey-head">{head}</div>
@@ -317,7 +318,7 @@ function LayerFrame({ shown, route, selected, imports, write }: { shown: Shown; 
 }
 
 /** The page with the layer on: its host reads the proposal and the route, and gives the views the graph after. */
-function LayerPage({ id, proposal, selected, write, imports }: { id: string; proposal: string; selected: string | undefined; write: ScreenWrite; imports: ImportFlow }) {
+function LayerPage({ id, proposal, selected, edge, write, imports }: { id: string; proposal: string; selected: string | undefined; edge: string | undefined; write: ScreenWrite; imports: ImportFlow }) {
   const { search } = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const viewState = useMemo(() => viewStateFrom(params, ROUTE_OFFERS), [params]);
@@ -331,7 +332,7 @@ function LayerPage({ id, proposal, selected, write, imports }: { id: string; pro
       {(shown, route) => (
         <ViewStateContext value={value}>
           <LayerViewKeys id={id} proposal={proposal} shown={shown} screen={screen} state={viewState} onState={value.onState} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} />
-          <LayerBody shown={shown} route={route} selected={selected} write={write} imports={imports} />
+          <LayerBody shown={shown} route={route} selected={selected} edge={edge} write={write} imports={imports} />
           {sheetOpen ? <KeySheet bindings={bindings} onClose={() => { setSheetOpen(false); }} /> : null}
         </ViewStateContext>
       )}
@@ -347,7 +348,7 @@ function LayerViewKeys({ id, proposal, shown, screen, state, onState, sheetOpen,
 }
 
 /** What the layer's page draws under the host: the frame and the rail, or the band alone when there is nothing to draw. */
-function LayerBody({ shown, route, selected, write, imports }: { shown: Shown | undefined; route: Route | undefined; selected: string | undefined; write: ScreenWrite; imports: ImportFlow }) {
+function LayerBody({ shown, route, selected, edge, write, imports }: { shown: Shown | undefined; route: Route | undefined; selected: string | undefined; edge: string | undefined; write: ScreenWrite; imports: ImportFlow }) {
   const layer = useLayer();
   if (shown === undefined || route === undefined) {
     return (
@@ -365,10 +366,10 @@ function LayerBody({ shown, route, selected, write, imports }: { shown: Shown | 
     );
   }
   return (
-    <>
-      <LayerFrame shown={shown} route={route} selected={selected} write={write} imports={imports} />
-      {layer?.review === undefined ? null : <Rail selected={selected} />}
-    </>
+    <LineSlotHost>
+      <LayerFrame shown={shown} route={route} selected={selected} edge={edge} write={write} imports={imports} />
+      {layer?.review === undefined ? null : <Rail selected={selected} edge={edge} />}
+    </LineSlotHost>
   );
 }
 
@@ -466,7 +467,7 @@ function RouteContent({ result: kept, setResult }: { result: Result | undefined;
   );
   let body: ReactNode;
   if (proposal !== undefined) {
-    body = <LayerPage id={id} proposal={proposal} selected={at.key} write={write} imports={imports} />;
+    body = <LayerPage id={id} proposal={proposal} selected={at.key} edge={at.edge} write={write} imports={imports} />;
   } else if (found === undefined) {
     if (read.status === "gone") {
       body = <p className="callout">This route does not exist. <Link to={ROUTES_INDEX_PATH}>All routes</Link></p>;

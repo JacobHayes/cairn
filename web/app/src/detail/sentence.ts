@@ -4,7 +4,7 @@
 // page; the pieces carry links, which the component draws.
 import { INITIAL_STATE, type Schema } from "@cairn/client";
 
-import { conditionNames, conditionWords } from "../authoring/condition.ts";
+import { conditionClause, conditionNames } from "../authoring/condition.ts";
 import { rankParts, type NodeRow } from "../acting/why.ts";
 import { SNOOZE_NODE_TAIL } from "../status/snooze.ts";
 import { upperFirst } from "../status/words.ts";
@@ -83,14 +83,14 @@ function undecidedNames(view: Ready, key: string): Piece[] {
   return listed(named.map((decision) => [{ node: decision }, " (unanswered)"]));
 }
 
-/** What a condition on `key` says it needs, from its own condition or the one of the node it comes from. */
+/** What a condition on `key` says it needs, as the words after "applies" (`only if ...`, `unless ...`), from its own condition or the one of the node it comes from. */
 export function appliesIf(view: Ready, detail: NodeDetail): string | undefined {
   const source = nodeOf(view, detail.derived.relevance.condition_on ?? detail.node.key);
   const clause = source?.relevant_when;
   if (clause == null) {
     return undefined;
   }
-  return conditionWords(clause, conditionNames((decision) => nodeOf(view, decision), (key) => identityName(view, key)));
+  return conditionClause(clause, conditionNames((decision) => nodeOf(view, decision), (key) => identityName(view, key)));
 }
 
 /** D4: why a finished node is stale, in words. */
@@ -196,7 +196,7 @@ function stateSentence(view: Ready, detail: NodeDetail, rank: RankFacts, viewer:
     case "conditional": {
       const pending = derived.relevance.pending_on ?? [];
       const applies = appliesIf(view, detail);
-      const tail = applies === undefined ? "" : ` Applies if ${applies}.`;
+      const tail = applies === undefined ? "" : ` Applies ${applies}.`;
       if (pending.length > 0) {
         const behind = [...new Set(pending.flatMap((decision) => view.derived.nodes[decision]?.relevance.decisions ?? []))];
         return [

@@ -34,8 +34,12 @@ import { fadedCards } from "./look.ts";
 import type { CanvasModel, DateLine, Line, Lens } from "./model.ts";
 import { CardActionsContext, NodeCard, type CardActions, type CardNode } from "./NodeCard.tsx";
 import type { CanvasOverlay } from "./overlay.ts";
+import { useDrawnLines } from "../proposals/lineSlot.tsx";
+import type { FocusSource } from "./focus.ts";
+import { bothHandle, useRestFocus } from "./useRest.ts";
 import { firstFitCards } from "./refit.ts";
-import { bandOf, drawnZoomOf, standsBehind, tileLinesOf, tileOverlay, tilePiecesOf, tileTableOf, tilingIn, tiledDates, type TileTable, type Tiling } from "./tiles.ts";
+import { bandOf, drawnLinesOf, drawnZoomOf, standsBehind, tileLinesOf, tileOverlay, tilePiecesOf, tileTableOf, tilingIn, tiledDates, type TileTable, type Tiling } from "./tiles.ts";
+import { nodeTitle } from "../ui/gone.ts";
 import { lineWaitWords } from "./words.ts";
 
 import { useWork } from "../data/react.ts";
@@ -64,6 +68,8 @@ export interface GraphCanvasProps {
   model: CanvasModel;
   layout: Layout;
   overlay: CanvasOverlay | undefined;
+  /** What resting the pointer on a card or line focuses from (rest.ts); none, and resting only shows the tip. */
+  rest?: FocusSource | undefined;
   lens: Lens | undefined;
   /** The nodes lit by Frontier: every other card fades, a container staying clear while any card in it is lit, even under a trace. None, or null, fades nothing. */
   emphasis?: ReadonlySet<string> | null | undefined;
@@ -867,17 +873,62 @@ function useTiles(props: GraphCanvasProps) {
   const table = useMemo(() => tileTableOf(props.model.cards, (key) => props.layout.nodes[key]), [props.model, props.layout]);
   const band = useViewportStore((state) => bandOf(table, state.transform[2]));
   const tiling = useMemo(() => tilingIn(table, band), [table, band]);
-  const tiled = useMemo(() => tileLinesOf(props.model.lines, tiling, props.layout.routes, boxesOf(props.model, props.layout)), [props.model, props.layout, tiling]);
+  const tiled = useMemo(() => {
+    const titles = new Map(props.model.cards.map((card) => [card.key, card.title]));
+    return tileLinesOf(props.model.lines, tiling, props.layout.routes, boxesOf(props.model, props.layout), (key) => nodeTitle(titles.get(key)));
+  }, [props.model, props.layout, tiling]);
   const overlay = useMemo(() => tileOverlay(props.overlay, tiling, tiled), [props.overlay, tiling, tiled]);
   const shown = useMemo<GraphCanvasProps>(() => ({ ...props, overlay, model: { ...props.model, lines: tiled.lines }, layout: { ...props.layout, routes: tiled.routes } }), [props, overlay, tiled]);
   return { table, tiling, shown };
 }
 
+/** Tells the rail beside the canvas where it draws each relationship at this zoom, so a row offers only a line that is drawn and says why where none is. */
+function useDrawn(model: CanvasModel, tiling: Tiling, lines: readonly Line[]): void {
+  useDrawnLines(useMemo(() => drawnLinesOf(model.cards, tiling, lines), [model, tiling, lines]));
+}
+
+/** Resting on a card or line focuses it as selecting does, until something is selected: runs on the tiled `shown` model so tiled cards and lines focus too, and keeps date-line targets lit. */
+function useRested(shown: GraphCanvasProps) {
+  const dated = useMemo(() => {
+    const lines = shown.dates;
+    if (lines === undefined || lines.length === 0) {
+      return undefined;
+    }
+    const keys = new Set<string>();
+    for (const line of lines) {
+      keys.add(line.from);
+      keys.add(line.to);
+    }
+    return keys;
+  }, [shown.dates]);
+  const rest = useRestFocus({
+    source: shown.rest,
+    model: shown.model,
+    overlay: shown.overlay,
+    dated,
+    selected: shown.selected !== undefined || shown.selectedEdge !== undefined || (shown.selection?.members.length ?? 0) > 0,
+  });
+  const focused = useMemo(() => (rest.overlay === shown.overlay ? shown : { ...shown, overlay: rest.overlay }), [shown, rest.overlay]);
+  return { rest, focused };
+}
+
+/** What keeps the viewport and the focus where the person is looking: the tour's framing, the zoom variable, the pick kept in view, a navigation's reveal, the keys, and the focus a tile takes over. */
+function useViewportFollows(props: GraphCanvasProps, root: RefObject<HTMLDivElement | null>, table: TileTable, tiling: Tiling): void {
+  useTourFraming(useFraming(), props.layout);
+  useZoomVariable(root);
+  useKeepPickInView(props.selected, table);
+  useReveal(props.reveal, props.model, table);
+  useCanvasKeys(props, table);
+  useTileFocus(root, tiling);
+}
+
 function Flow(props: GraphCanvasProps) {
   const theme = useResolvedTheme();
   const root = useRef<HTMLDivElement>(null);
-  const { table, tiling, shown } = useTiles(props);
-  const { hover, focus, handlers } = useEdgeHover(shown);
+  const { table, tiling, shown: tiled } = useTiles(props);
+  const { rest, focused: shown } = useRested(tiled);
+  const { hover, focus, handlers: lines } = useEdgeHover(shown);
+  const handlers = bothHandle(lines, rest.handlers);
   const edgeEnds = useEdgeEnds(shown.model, props.selectedEdge, hover);
   const nodes = useMemo(() => nodesOf(withEmphasis(shown), edgeEnds, tiling), [shown, edgeEnds, tiling]);
   // The date lines are routed only when what they run between changes (a selection, a layout, a tile), not on every render.
@@ -888,13 +939,9 @@ function Flow(props: GraphCanvasProps) {
   const near = useViewportStore((state) => isNear(state.transform[2]));
   const { minZoom, fit } = useZoomRange(props, root);
   useFirstFit(props, fit);
-  useTourFraming(useFraming(), props.layout);
-  useZoomVariable(root);
-  useKeepPickInView(props.selected, table);
-  useReveal(props.reveal, props.model, table);
-  useCanvasKeys(props, table);
-  useTileFocus(root, tiling);
+  useViewportFollows(props, root, table, tiling);
   const changes = useChanges(shown);
+  useDrawn(props.model, tiling, shown.model.lines);
   const zoomInto = useZoomInto(props, table);
   const selection = props.selection;
   return (
@@ -905,6 +952,7 @@ function Flow(props: GraphCanvasProps) {
         onKeyDown={cardKeys(zoomInto, selection?.toggle, menus === undefined ? undefined : openMenu)}
         onFocus={focus.onFocus}
         onBlur={focus.onBlur}
+        {...rest.root}
       >
         <ReactFlow
           nodes={nodes}

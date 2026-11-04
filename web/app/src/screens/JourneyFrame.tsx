@@ -30,12 +30,14 @@ import { Band } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { JourneyLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer, useReviewing } from "../proposals/layer.ts";
+import { LineSlotHost } from "../proposals/lineSlot.tsx";
 import { Rail } from "../proposals/Rail.tsx";
 import { Inspector, usePageKeys } from "../shell/frame.tsx";
 import { InsertEntryContext, useInserting } from "../insert/entry.ts";
 import { InsertStepper, type InsertPreview } from "../insert/Stepper.tsx";
 import { JourneyHeader } from "./JourneyHeader.tsx";
 import { KeySheet } from "./KeySheet.tsx";
+import { useEscapeTo } from "../shell/useEscapeTo.ts";
 import { keyBindingsFor, useJourneyKeys } from "./keys.ts";
 import { useViewStateValue } from "./useViewStateValue.ts";
 import { useWritable } from "./writable.ts";
@@ -98,6 +100,7 @@ function InspectorSlot({
   ready,
   screen,
   selected,
+  edge,
   structure,
   card,
   inserting,
@@ -108,6 +111,8 @@ function InspectorSlot({
   ready: Ready;
   screen: Screen;
   selected: string | undefined;
+  /** The line whose card is open: under the layer's review it is the rail's body, else the canvas draws it. */
+  edge: string | undefined;
   /** The walk's current card: its own panel is the node's editor, so the address naming it opens nothing beside it. */
   walkCard: string | undefined;
   structure: ReactNode;
@@ -120,8 +125,8 @@ function InspectorSlot({
   const layer = useLayer();
   const insertable = useMemo(() => (inserting.at === undefined ? undefined : journeyAuthored(ready)), [ready, inserting.at]);
   // The layer: the proposal is what is being inspected while it is under review; one that is over shows its rail until a node is opened.
-  if (layer?.review !== undefined && (layer.mode === "reviewing" || selected === undefined)) {
-    return <Rail selected={selected} />;
+  if (layer?.review !== undefined && (layer.mode === "reviewing" || (selected === undefined && edge === undefined))) {
+    return <Rail selected={selected} edge={edge} />;
   }
   if (inserting.at !== undefined && insertable !== undefined) {
     return (
@@ -204,9 +209,11 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
   // The set is the frame's, so it survives a switch between the graph and the list; each opens a node on its own screen.
   const selection = useSelection(selected, (node) => void navigate(node === undefined ? addresses.close() : addresses.open(node)));
   const inserting = useInserting(`journey:${journey}`);
-  // The line's card is the inspector's only when nothing else is: no node, no stepper, no layer's rail.
-  const line = selected === undefined && inserting.at === undefined && !reviewing && selection.members.length < 2 ? edge : undefined;
+  // The line's card is the inspector's only when nothing else is: no node, no stepper.
+  const line = selected === undefined && inserting.at === undefined && selection.members.length < 2 ? edge : undefined;
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Escape closes the line's card, as it closes a route's (under a proposal's layer it returns to the proposal's body).
+  useEscapeTo(line === undefined ? undefined : addresses.close());
   useJourneyKeys({ screen, selected: reviewing ? undefined : selected, sheetOpen, setSheetOpen, state: view.state, steps, onState });
   const bindings = useMemo(() => keyBindingsFor(JOURNEY_OFFERS, { screen, unavailable: unavailableScreens(target), acts: writable }), [screen, target, writable]);
   usePageKeys(bindings, setSheetOpen);
@@ -220,6 +227,7 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
     <ViewStateContext value={viewState}>
     <ConnectContext value={authored === undefined ? undefined : drawing}>
       <InsertEntryContext value={inserting.start}>
+      <LineSlotHost>
       <div className="ws-fill journey-frame" data-testid="journey-frame" data-screen={screen} data-layer={layer?.mode}>
         <div className="ws-head stack journey-head">
           <JourneyHeader ready={ready} view={authored === undefined ? { ...view, edit: false } : view} screen={screen} selected={selected} />
@@ -232,7 +240,8 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
         {sheetOpen ? <KeySheet bindings={bindings} onClose={() => { setSheetOpen(false); }} /> : null}
       </div>
       {/* After the head: a node opened from the assistant brings its detail forward last. */}
-      <InspectorSlot ready={ready} screen={screen} selected={selected} structure={structure} card={card} inserting={inserting} selection={selection} authored={authored} walkCard={walkCard} />
+      <InspectorSlot ready={ready} screen={screen} selected={selected} edge={edge} structure={structure} card={card} inserting={inserting} selection={selection} authored={authored} walkCard={walkCard} />
+      </LineSlotHost>
       </InsertEntryContext>
     </ConnectContext>
     </ViewStateContext>

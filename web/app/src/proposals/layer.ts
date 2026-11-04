@@ -10,7 +10,7 @@ import type { Schema } from "@cairn/client";
 import { createContext, useContext } from "react";
 
 import type { Edge, Graph } from "../authoring/graph.ts";
-import { lineOf, type CanvasModel, type Card, type Line } from "../canvas/model.ts";
+import { lineOf, type CanvasModel, type Card, type Line, type LineLink } from "../canvas/model.ts";
 import { standsFor } from "../canvas/overlay.ts";
 import type { Deployment } from "../data/host.ts";
 import type { Domain, ProposalReview } from "../data/proposals.ts";
@@ -203,9 +203,14 @@ export function withRemoved(after: CanvasModel, before: CanvasModel | undefined,
       continue;
     }
     const id = `${from}->${to}`;
-    if (!lines.has(id)) {
-      // Lines are not selectable under a layer, so nothing reads the edge's own words.
-      lines.set(id, lineOf(id, from, to, [{ requirement: edge.requires, dependent: edge.node, kind: "requires", holds: false, sentence: "No longer required" }]));
+    // The line is selectable like any other: its card words the edge from its ends and kind. Where a line is already drawn between the ends, the removed edge joins the ones it stands for.
+    const gone: LineLink = { requirement: edge.requires, dependent: edge.node, kind: "requires", holds: false, sentence: "No longer required" };
+    const kept = lines.get(id);
+    if (kept === undefined) {
+      lines.set(id, lineOf(id, from, to, [gone]));
+    } else if (!kept.edges.some((each) => each.requirement === gone.requirement && each.dependent === gone.dependent && each.kind === gone.kind)) {
+      // Rebuilt, so its kind, count and words say every edge it stands for.
+      lines.set(id, { ...lineOf(id, from, to, [...kept.edges, gone]), selectable: kept.selectable });
     }
     removedLines.add(id);
   }

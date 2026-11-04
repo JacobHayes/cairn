@@ -14,7 +14,7 @@ import {
   childrenOfClause,
   combinator,
   conditionNames,
-  conditionWords,
+  conditionClause,
   decisionOf,
   firstValue,
   leaf,
@@ -219,7 +219,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
   return (
     <div className="stack" data-testid="condition-editor">
       <span className="muted small" data-testid="condition-words">
-        Relevant when {conditionWords(props.value, namesOf(props.tree, props.identities))}
+        Applies {conditionClause(props.value, namesOf(props.tree, props.identities))}
       </span>
       <ClauseView context={context} clause={props.value} path={[]} />
     </div>
