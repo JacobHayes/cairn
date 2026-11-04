@@ -762,3 +762,44 @@ async fn a_removal_rides_with_the_state_it_needs_in_one_patch() {
     let plan = world.ok(&ann, "get_node", plan).await;
     assert_eq!(plan["detail"]["node"]["weight"], 3);
 }
+
+/// A4, A9, E3: a days answer is journey state an agent writes directly; `get_node` then shows
+/// the estimate in effect and the decision it comes from; a count past the limit, or below
+/// zero, is refused naming the limit.
+#[tokio::test]
+async fn a_days_answer_is_written_directly_and_read_back_as_the_estimate() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let journey = world.fixture_after("product-launch", Some(4)).await;
+    let read = || json!({ "journey": journey, "node": "n_beta_feedback" });
+    let node = world.ok(&ann, "get_node", read()).await;
+    assert_eq!(
+        node["detail"]["derived"]["dates"]["estimate"],
+        json!({ "days": 5 }),
+        "the action's own estimate until the decision is answered"
+    );
+
+    let write = |patch_id: &str, days: Value| {
+        json!({ "journey": journey, "patch_id": patch_id, "base_revision": 4,
+            "mutations": [{ "op": "answer", "decision": "n_beta_days", "value": { "days": days } }] })
+    };
+    for (patch_id, days) in [("p_negative", json!(-1)), ("p_past_limit", json!(366))] {
+        let refused = world
+            .call(&ann, "update_journey_state", write(patch_id, days.clone()))
+            .await;
+        let Err(ToolError::Arguments { message, .. }) = refused else {
+            panic!("{days}: {refused:?}");
+        };
+        assert!(message.contains("offset_days_max"), "{days}: {message}");
+    }
+
+    let applied = world
+        .ok(&ann, "update_journey_state", write("p_ten_days", json!(10)))
+        .await;
+    assert_eq!(applied["revision"], 5);
+    let node = world.ok(&ann, "get_node", read()).await;
+    assert_eq!(
+        node["detail"]["derived"]["dates"]["estimate"],
+        json!({ "days": 10, "fed_by": "n_beta_days" })
+    );
+}

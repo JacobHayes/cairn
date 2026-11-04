@@ -4,6 +4,7 @@
 // different reason). A different answer starts a new answer: its reason starts empty.
 import type { Schema } from "@cairn/client";
 
+import type { Mutation } from "../data/writes.ts";
 import type { AnswerValue } from "./model.ts";
 
 type ChoiceEffect = Schema<"ChoiceEffect">;
@@ -20,6 +21,8 @@ export interface AnswerState {
   reason: string | undefined;
   /** The new identity's name, for an identity answer, as typed. */
   named: string;
+  /** Days have been typed for a days answer that the engine has not passed as a whole number in range (yet). */
+  daysHeld?: boolean;
 }
 
 /** What Save would send. */
@@ -47,7 +50,8 @@ function answers(value: AnswerValue, named: string): boolean {
 /** What Save would send now, or undefined while there is nothing new to save. */
 export function outgoing(state: AnswerState): Outgoing | undefined {
   const value = state.draft ?? state.stored;
-  if (value === undefined || !answers(value, state.named)) {
+  // Typed days that are not yet passed are no answer, whatever the draft held before them; they hold only a days answer.
+  if (value === undefined || !answers(value, state.named) || ("days" in value && state.daysHeld === true)) {
     return undefined;
   }
   const newAnswer = !sameAnswer(value, state.stored) || state.named.trim() !== "";
@@ -55,6 +59,17 @@ export function outgoing(state: AnswerState): Outgoing | undefined {
   const reason = state.reason ?? (newAnswer ? "" : (state.storedReason ?? ""));
   const reasonChanged = state.reason !== undefined && state.reason.trim() !== (state.storedReason ?? "").trim();
   return newAnswer || reasonChanged ? { value, reason } : undefined;
+}
+
+/**
+ * Whether a refused patch is of something other than what Save would send now: another answer,
+ * or the same answer with another reason. Its repairs resend what was refused, so they are offered
+ * only while the form holds just that.
+ */
+export function refusalIsStale(refused: readonly Mutation[], now: readonly Mutation[] | undefined): boolean {
+  const answerOf = (mutations: readonly Mutation[] | undefined) => mutations?.find((mutation) => mutation.op === "answer");
+  const sent = answerOf(refused);
+  return sent !== undefined && JSON.stringify(sent) !== JSON.stringify(answerOf(now));
 }
 
 /** The effect of answering `value`, among a decision's per-choice effects: the one whose whole answer it is. */

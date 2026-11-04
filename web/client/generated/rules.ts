@@ -138,17 +138,17 @@ export const STATUS_HOLDS_CURRENT_WORK: Record<JourneyStatus, boolean> = {
 };
 
 /** A1a: the name of a field only some kinds have, which a node's form shows beyond the shared ones. */
-export type KindFieldName = "estimate" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "placeholder" | "final" | "auto_done" | "prompt" | "help" | "answer_type" | "choices" | "fills_role" | "feeds_milestone";
+export type KindFieldName = "estimate" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "placeholder" | "final" | "auto_done" | "prompt" | "help" | "answer_type" | "choices" | "fills_role" | "feeds_milestone" | "feeds_estimate";
 
 /** Every node field, in the order a node form shows the shared ones. */
-export const NODE_FIELDS: readonly NodeField[] = ["id", "parent", "title", "description", "weight", "relevant_when", "due_by", "not_before", "estimate", "placeholder", "requires_artifact", "requires_note", "checklist", "requires_checklist", "final", "auto_done", "prompt", "help", "choices", "fills_role", "feeds_milestone"];
+export const NODE_FIELDS: readonly NodeField[] = ["id", "parent", "title", "description", "weight", "relevant_when", "due_by", "not_before", "estimate", "placeholder", "requires_artifact", "requires_note", "checklist", "requires_checklist", "final", "auto_done", "prompt", "help", "choices", "fills_role", "feeds_milestone", "feeds_estimate"];
 
 /** A4: every answer type. */
-export const ANSWER_TYPES: readonly AnswerType[] = ["boolean", "single_choice", "multi_choice", "text", "date", "identity", "identity_list"];
+export const ANSWER_TYPES: readonly AnswerType[] = ["boolean", "single_choice", "multi_choice", "text", "date", "days", "identity", "identity_list"];
 
 /** A1a: the fields each kind has beyond the shared ones, in the order its form shows them (a decision's depend on its answer type). */
 export const KIND_FIELDS: Record<NodeKind, readonly KindFieldName[]> = {
-  decision: ["prompt", "help", "answer_type", "choices", "fills_role", "feeds_milestone"],
+  decision: ["prompt", "help", "answer_type", "choices", "fills_role", "feeds_milestone", "feeds_estimate"],
   deliverable: ["estimate", "requires_artifact", "requires_note", "checklist", "requires_checklist", "placeholder"],
   action: ["estimate", "requires_note", "checklist", "requires_checklist", "placeholder"],
   milestone: ["final", "auto_done"],
@@ -162,6 +162,7 @@ export const ANSWER_TYPE_FIELDS: Record<AnswerType, readonly KindFieldName[]> = 
   multi_choice: ["prompt", "help", "answer_type", "choices"],
   text: ["prompt", "help", "answer_type"],
   date: ["prompt", "help", "answer_type", "feeds_milestone"],
+  days: ["prompt", "help", "answer_type", "feeds_estimate"],
   identity: ["prompt", "help", "answer_type", "fills_role"],
   identity_list: ["prompt", "help", "answer_type", "fills_role"],
 };
@@ -191,6 +192,7 @@ export const CONDITION_LEAVES: Record<AnswerType, readonly ConditionLeaf[]> = {
   multi_choice: ["contains", "answered"],
   text: ["equals", "not_equals", "in", "contains", "answered"],
   date: ["equals", "not_equals", "in", "answered"],
+  days: ["answered"],
   identity: ["equals", "not_equals", "in", "answered"],
   identity_list: ["contains", "answered"],
 };
@@ -201,6 +203,7 @@ export const REFERENCE_TARGETS: Record<ReferenceField, { kinds: readonly NodeKin
   due_by: { kinds: ["decision", "milestone"], answer_types: ["date"] },
   not_before: { kinds: ["decision", "milestone"], answer_types: ["date"] },
   feeds_milestone: { kinds: ["milestone"], answer_types: null },
+  feeds_estimate: { kinds: ["deliverable", "action"], answer_types: null },
   message_draft: { kinds: ["decision"], answer_types: null },
   snooze: { kinds: ["decision", "deliverable", "action", "milestone", "group"], answer_types: null },
 };

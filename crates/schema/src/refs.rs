@@ -377,6 +377,11 @@ fn map_payload<A: References, B: References>(
                         .as_ref()
                         .and_then(|node| map.node(node, Some(NodeField::FeedsMilestone))),
                 },
+                AnswerSpec::Days { feeds_estimate } => AnswerSpec::Days {
+                    feeds_estimate: feeds_estimate
+                        .as_ref()
+                        .and_then(|node| map.node(node, Some(NodeField::FeedsEstimate))),
+                },
                 AnswerSpec::Identity { fills_role } => AnswerSpec::Identity {
                     fills_role: fills_role
                         .as_ref()

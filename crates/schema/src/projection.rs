@@ -531,6 +531,10 @@ pub struct AnswerEffects {
     /// The milestone its answer pins, for a date decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pins: Option<NodeKey>,
+    // PRD: A9, E3.
+    /// The deliverable or action whose estimate its answer sets, for a days decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sets_estimate: Option<NodeKey>,
     /// Whether the decision's answer is in effect: it is relevant, and not skipped. When not,
     /// no answer changes any other node's relevance and every choice's effect is empty.
     pub applies: bool,
@@ -1412,6 +1416,8 @@ pub enum ReferenceField {
     NotBefore,
     /// A date decision feeds a milestone inside.
     FeedsMilestone,
+    /// A days decision feeds the estimate of a deliverable or action inside.
+    FeedsEstimate,
     /// A message draft on the node quotes the answer of a decision inside.
     MessageDraft,
     /// The node is snoozed until a node inside is done.
@@ -1427,23 +1433,25 @@ impl ReferenceField {
             NodeField::DueBy => Some(ReferenceField::DueBy),
             NodeField::NotBefore => Some(ReferenceField::NotBefore),
             NodeField::FeedsMilestone => Some(ReferenceField::FeedsMilestone),
+            NodeField::FeedsEstimate => Some(ReferenceField::FeedsEstimate),
             _ => None,
         }
     }
 
     /// Every reference field.
-    pub const ALL: [ReferenceField; 6] = [
+    pub const ALL: [ReferenceField; 7] = [
         ReferenceField::RelevantWhen,
         ReferenceField::DueBy,
         ReferenceField::NotBefore,
         ReferenceField::FeedsMilestone,
+        ReferenceField::FeedsEstimate,
         ReferenceField::MessageDraft,
         ReferenceField::Snooze,
     ];
 
     /// Whether the field may name a node of `kind` (a decision of `answer`): a condition
     /// and a message draft name decisions; a date rule a milestone or a date decision; a
-    /// fed milestone a milestone; a snooze any node.
+    /// fed milestone a milestone; a fed estimate a deliverable or an action; a snooze any node.
     #[must_use]
     pub const fn takes(self, kind: NodeKind, answer: Option<AnswerType>) -> bool {
         match self {
@@ -1456,6 +1464,9 @@ impl ReferenceField {
                 NodeKind::Deliverable | NodeKind::Action | NodeKind::Group => false,
             },
             ReferenceField::FeedsMilestone => matches!(kind, NodeKind::Milestone),
+            ReferenceField::FeedsEstimate => {
+                matches!(kind, NodeKind::Deliverable | NodeKind::Action)
+            }
             ReferenceField::Snooze => true,
         }
     }
@@ -1509,6 +1520,8 @@ pub enum DanglingKind {
     NotBefore,
     /// A date decision feeds it.
     FeedsMilestone,
+    /// A days decision feeds its estimate.
+    FeedsEstimate,
     /// A decision fills the removed role.
     FillsRole,
     /// A participation names the removed role, or is of the removed kind.

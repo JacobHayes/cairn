@@ -21,6 +21,7 @@ mod document;
 mod domains;
 mod early;
 mod explanations;
+mod fed_estimates;
 mod fixture_readme;
 mod format;
 mod graph;

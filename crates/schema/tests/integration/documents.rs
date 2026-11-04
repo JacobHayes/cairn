@@ -60,7 +60,7 @@ fn field_line(field: KindField) -> String {
         | KindField::RequiresChecklist
         | KindField::Final
         | KindField::AutoDone => "true",
-        KindField::FeedsMilestone => "kickoff",
+        KindField::FeedsMilestone | KindField::FeedsEstimate => "kickoff",
         KindField::Prompt | KindField::Help => "Some text",
         KindField::AnswerType => "text",
         KindField::Choices => "[one]",
@@ -105,7 +105,10 @@ fn a1a_kind_restrictions_reject_with_the_node_path() {
             // Fields tied to an answer type are tried on a decision of a type that has them.
             if matches!(
                 field,
-                KindField::Choices | KindField::FillsRole | KindField::FeedsMilestone
+                KindField::Choices
+                    | KindField::FillsRole
+                    | KindField::FeedsMilestone
+                    | KindField::FeedsEstimate
             ) {
                 continue;
             }

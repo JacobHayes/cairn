@@ -108,6 +108,7 @@ pub fn answer_values() -> Vec<AnswerValue> {
             }
             AnswerType::Text => AnswerValue::Text("Some remarks.".to_owned().try_into().unwrap()),
             AnswerType::Date => AnswerValue::Date(moment(20)),
+            AnswerType::Days => AnswerValue::Days(Days::try_from(12).unwrap()),
             AnswerType::Identity => AnswerValue::Identity(id("who_a")),
             AnswerType::IdentityList => {
                 AnswerValue::IdentityList(BoundedSet::new([id("who_a"), id("who_b")]).unwrap())
@@ -243,6 +244,9 @@ fn payloads(fill: Fill) -> Vec<Payload<KeyRefs>> {
                         AnswerType::Text => AnswerSpec::Text,
                         AnswerType::Date => AnswerSpec::Date {
                             feeds_milestone: fill.some(node_key(1)),
+                        },
+                        AnswerType::Days => AnswerSpec::Days {
+                            feeds_estimate: fill.some(node_key(2)),
                         },
                         AnswerType::Identity => AnswerSpec::Identity {
                             fills_role: fill.some(id("r_lead")),

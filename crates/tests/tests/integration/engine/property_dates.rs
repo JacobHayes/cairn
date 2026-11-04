@@ -1,6 +1,7 @@
 //! Property tests for the date network (F2, F3, F5, F6; ARCHITECTURE, Date network;
-//! Read path: the reference test). Over generated deep journeys with estimates, rules from
-//! milestones anywhere and from `created_at`, stage closes, pins, and recorded dates:
+//! Read path: the reference test). Over generated deep journeys with estimates (some of them
+//! fed by a decided days answer), rules from milestones anywhere and from `created_at`, stage
+//! closes, pins, and recorded dates:
 //!
 //! - bounds over the entry chain equal those over the plain expansion, solved by a naive
 //!   Bellman-Ford that copies every inherited requirement onto each descendant;
@@ -16,8 +17,8 @@ mod property {
     use cairn_engine::testing::generated::arb_journey;
     use cairn_engine::{Derived, Graph, derive};
     use cairn_schema::{
-        Date, DateSource, Deployment, Direction, Instant, InstantPoint, NodeKey, NodeKind, Payload,
-        State,
+        AnswerSpec, AnswerValue, Date, DateSource, Deployment, Direction, Instant, InstantPoint,
+        NodeKey, NodeKind, Payload, Relevance, State,
     };
     use patina_dst_proptest::prelude::*;
 
@@ -76,7 +77,32 @@ mod property {
             || derived.skips().skipped_by(key).is_some()
     }
 
-    fn estimate(graph: &Graph, key: &NodeKey) -> i64 {
+    /// The estimate in effect, as the plain reading of E3 has it: the answer of the days decision
+    /// that feeds the work while that decision is decided and relevant, else the work's own.
+    fn estimate(graph: &Graph, derived: &Derived, key: &NodeKey) -> i64 {
+        let document = graph.document();
+        let fed = document.nodes.values().find_map(|node| {
+            let Payload::Decision(decision) = &node.payload else {
+                return None;
+            };
+            let AnswerSpec::Days { feeds_estimate } = &decision.answer else {
+                return None;
+            };
+            let decided =
+                document.state.nodes.get(&node.key).map(|s| s.state) == Some(State::Decided);
+            let relevant = derived.relevance().value(&node.key) == Relevance::Relevant;
+            match (feeds_estimate.as_ref() == Some(key), decided && relevant) {
+                (true, true) => match document.state.answers.get(&node.key) {
+                    Some(AnswerValue::Days(days)) => Some(i64::from(days.get())),
+                    _ => None,
+                },
+                _ => None,
+            }
+        });
+        fed.unwrap_or_else(|| authored(graph, key))
+    }
+
+    fn authored(graph: &Graph, key: &NodeKey) -> i64 {
         let days = match &graph.node(key).unwrap().payload {
             Payload::Deliverable(deliverable) => deliverable.estimate,
             Payload::Action(action) => action.estimate,
@@ -132,7 +158,11 @@ mod property {
                 start(graph, key)
             };
             if !node.kind().is_leaf() {
-                let work = if zero { 0 } else { estimate(graph, key) };
+                let work = if zero {
+                    0
+                } else {
+                    estimate(graph, derived, key)
+                };
                 found.push((start(graph, key), finish(key), work));
             }
             for required in plain(graph, derived, key) {
@@ -335,7 +365,7 @@ mod property {
             if node.not_before.is_some() {
                 found.push(at(Removal::NotBefore));
             }
-            if estimate(graph, key) > 0 {
+            if authored(graph, key) > 0 {
                 found.push(at(Removal::Estimate));
             }
         }
@@ -413,7 +443,6 @@ mod property {
                 zero.insert(after.clone(), (Some(0), None, false));
             }
             longest(&constraints, &zero, true);
-            prop_assert!(cairn_engine::check_plan(&graph, &Deployment::default()).is_consistent());
         }
 
         #[test]

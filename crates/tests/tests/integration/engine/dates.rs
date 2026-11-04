@@ -80,7 +80,8 @@ fn a_rule_bounds_both_of_its_ends() {
         sources,
         [
             ConstraintSource::Estimate {
-                node: key("n_report")
+                node: key("n_report"),
+                fed_by: None
             },
             ConstraintSource::DueBy {
                 node: key("n_report")
@@ -142,14 +143,16 @@ fn the_examples_report_is_due_by_its_chain() {
         sources,
         [
             ConstraintSource::Estimate {
-                node: key("n_final_report")
+                node: key("n_final_report"),
+                fed_by: None
             },
             ConstraintSource::Containment {
                 parent: key("n_final_review"),
                 child: key("n_final_report")
             },
             ConstraintSource::Estimate {
-                node: key("n_final_review")
+                node: key("n_final_review"),
+                fed_by: None
             },
             ConstraintSource::DueBy {
                 node: key("n_final_review")
@@ -586,7 +589,8 @@ fn a_fact_against_its_own_rule_is_never_short() {
     for node in ["n_settled", "n_answered"] {
         assert_eq!(dates_of(&finished, node).shortfall, None, "{node}");
     }
-    let launch = support::finished("product-launch");
+    // After the late actual is recorded, before the beta feedback is sized.
+    let launch = support::after("product-launch", 4);
     let derived = support::derived(&launch, "j_launch");
     for node in ["n_code_freeze", "n_launch"] {
         assert_eq!(derived.dates().shortfall_days(&key(node)), None, "{node}");

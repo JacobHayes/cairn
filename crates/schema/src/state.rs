@@ -12,7 +12,7 @@ use crate::collections::{BoundedSet, ByDocumentSize, ChoiceCountPerDecision, Key
 use crate::id::{IdentityKey, NodeKey, RoleKey, Slug};
 use crate::limits::{Limit, LimitExceeded};
 use crate::node::{AnswerType, IdentitySet, NodeKind};
-use crate::number::Revision;
+use crate::number::{Days, Revision};
 use crate::text::{Markdown, Reason};
 use crate::when::When;
 use jiff::civil::Date;
@@ -185,6 +185,8 @@ pub enum AnswerValue {
     Text(AnswerText),
     /// A day, or a moment on one.
     Date(When),
+    /// A whole number of days.
+    Days(Days),
     /// An identity.
     Identity(IdentityKey),
     /// Identities, possibly none.
@@ -202,6 +204,7 @@ impl AnswerValue {
             AnswerValue::MultiChoice(_) => AnswerType::MultiChoice,
             AnswerValue::Text(_) => AnswerType::Text,
             AnswerValue::Date(_) => AnswerType::Date,
+            AnswerValue::Days(_) => AnswerType::Days,
             AnswerValue::Identity(_) => AnswerType::Identity,
             AnswerValue::IdentityList(_) => AnswerType::IdentityList,
         }

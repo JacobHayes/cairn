@@ -209,7 +209,7 @@ fn the_status_summary_counts_and_lists() {
         ]
     );
     assert_eq!((summary.overdue.len(), summary.stale.len()), (0, 0));
-    let launch = Derive::of(support::finished("product-launch"), "j_launch");
+    let launch = Derive::of(support::after("product-launch", 4), "j_launch");
     assert!(
         launch.journey().status_summary().shortfalls.is_empty(),
         "the code freeze done late is a fact, and the launch can still be met"

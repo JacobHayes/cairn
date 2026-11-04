@@ -130,6 +130,11 @@ export function feedingDecision(view: Ready, milestone: string): GraphNode | und
   return (view.journey.graph.nodes ?? []).find((node) => node.feeds_milestone === milestone);
 }
 
+/** E3: the decision whose answer sets the estimate of `work` while it is answered, if one feeds it. */
+export function estimateFeeder(view: Ready, work: string): GraphNode | undefined {
+  return (view.journey.graph.nodes ?? []).find((node) => node.feeds_estimate === work);
+}
+
 function ancestorsOf(view: Ready, node: GraphNode): GraphNode[] {
   const ancestors: GraphNode[] = [];
   let parent = node.parent ?? undefined;

@@ -205,6 +205,7 @@ fn equal(answer: &AnswerValue, value: &ConditionValue, deployment: &Deployment) 
             | AnswerValue::SingleChoice(_)
             | AnswerValue::Text(_)
             | AnswerValue::Date(_)
+            | AnswerValue::Days(_)
             | AnswerValue::MultiChoice(_)
             | AnswerValue::IdentityList(_),
             _,
@@ -230,6 +231,7 @@ fn contains(answer: &AnswerValue, value: &ConditionValue, deployment: &Deploymen
             | AnswerValue::SingleChoice(_)
             | AnswerValue::Text(_)
             | AnswerValue::Date(_)
+            | AnswerValue::Days(_)
             | AnswerValue::Identity(_)
             | AnswerValue::MultiChoice(_),
             _,

@@ -79,6 +79,7 @@ fn the_kind_fields_are_the_kind_columns() {
         choices: Some(serde_json::from_value(serde_json::json!(["a"])).unwrap()),
         fills_role: Some("r_lead".parse().unwrap()),
         feeds_milestone: Some(node()),
+        feeds_estimate: Some(node()),
         help: Some("Help.".parse().unwrap()),
     };
     assert_eq!(columns.present(), KindField::ALL);

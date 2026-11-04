@@ -11,7 +11,7 @@ import { Link } from "react-router";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { Markdown } from "../ui/markdown.tsx";
 import { Actions } from "./Actions.tsx";
-import { Affects } from "./Affects.tsx";
+import { Affects, Destinations } from "./Affects.tsx";
 import { AttachmentList } from "./Attachments.tsx";
 import { Checklist } from "./Checklist.tsx";
 import { Contents } from "./Contents.tsx";
@@ -92,6 +92,7 @@ export function NodeDetailPanel({ view, nodeKey, extra, folded = false }: { view
         <div className="detail-lead">
           <Sentence view={view} detail={detail} rank={{ position, row }} />
           {node.kind === "decision" || description === "" ? null : <Markdown text={description} data-testid="description" />}
+          {node.kind === "decision" ? <Destinations view={view} node={node} /> : null}
           <Actions view={view} detail={detail} onRename={rename.start} />
         </div>
         {extra}

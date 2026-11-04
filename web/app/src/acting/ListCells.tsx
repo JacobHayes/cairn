@@ -247,7 +247,7 @@ export function Cell({ column, line, context }: { column: Column; line: Line; co
     case "kind":
       return row.kind;
     case "effort":
-      return node.estimate == null ? null : daysWords(node.estimate);
+      return derived.dates.estimate == null ? null : daysWords(derived.dates.estimate.days);
     case "answer": {
       const decision = context.decisions.get(line.key);
       return decision === undefined ? null : (decision.answer ?? <span className="muted">Not decided</span>);

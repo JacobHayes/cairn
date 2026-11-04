@@ -66,6 +66,7 @@ export function valueInput(decision: GraphNode): ValueInput {
     case "identity_list":
       return { input: "identity" };
     case "text":
+    case "days": // A days decision takes no value clause: only "is answered".
       return { input: "text" };
   }
 }

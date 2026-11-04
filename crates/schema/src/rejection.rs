@@ -49,6 +49,7 @@ pub enum ViolationCode {
     FillsRoleCardinality,
     SeveralFillingDecisions,
     FeedsMilestoneNotMilestone,
+    FeedsEstimateNotWork,
     SeveralFeedingDecisions,
     SeveralFinalMilestones,
     FieldNotOnKind,

@@ -67,9 +67,6 @@ async function hoverLine(page: Page, from: string, to: string): Promise<void> {
   await expect(openTip(page)).toBeVisible();
 }
 
-/** The card the rested state's pointer is on, in the hiring journey: drawn whole in the fitted graph, its title uncut, so no tip opens over the picture. */
-const REST_ON = "n_make_offer";
-
 /** One state of one address: how to reach it from anywhere, and the sign that it is drawn. */
 export interface State {
   name: string;
@@ -121,12 +118,6 @@ export async function openCardMenu(page: Page, node: string): Promise<void> {
 /** A phone's Controls menu, opened on the page as it is. */
 export async function openControlsMenu(page: Page): Promise<void> {
   await page.getByTestId("controls-button").click();
-}
-
-/** The pointer resting on card `node` of the fitted graph, as long as a tooltip waits, with nothing selected: the cards outside its trace are faded. */
-async function restOn(page: Page, node: string): Promise<void> {
-  await nodeCard(page, node).hover();
-  await expect(page.locator(".node-faded").first()).toBeAttached();
 }
 
 /** A layer's page with a node or a line picked, and the graph fitted: the rail's body for it, and the focus over the cards. */
@@ -207,6 +198,33 @@ async function pinTime(page: Page, on: Subject): Promise<void> {
   }
   await editor.getByLabel("Pin date", { exact: true }).fill(TYPED_PIN.day);
   await editor.getByLabel("Pin date, time of day").fill(TYPED_PIN.time);
+}
+
+/** The product launch's decision of how many days beta feedback takes, and the action whose estimate it sets; its journey has the decision answered, and a journey started from its route has it open. */
+const DAYS = { route: "product-launch", journey: "j_launch", decision: "n_beta_days", work: "n_beta_feedback" } as const;
+
+/** A journey started from the product launch route, started once per test (a test has a server of its own, and a journey of one is not in another): the first state to need it starts it, and a failure to start is the walk's failure. */
+const freshLaunches = new WeakMap<object, Promise<string>>();
+function freshLaunch(page: Page): Promise<string> {
+  const known = freshLaunches.get(page.context());
+  if (known !== undefined) {
+    return known;
+  }
+  const started = ownJourney(page.request, DAYS.route).then((journey) => journey.id);
+  freshLaunches.set(page.context(), started);
+  return started;
+}
+
+/** The inspector of the action the days decision feeds in `journey`, its dates section open. */
+async function workDates(page: Page, journey: string): Promise<void> {
+  const panel = await inspectorOf(page, journey, DAYS.work);
+  await section(panel, "dates");
+}
+
+/** The decision's own form in a journey where it is open, in the inspector's sheet. */
+async function daysAnswer(page: Page): Promise<void> {
+  await inspectorOf(page, await freshLaunch(page), DAYS.decision);
+  await openSheet(page);
 }
 
 /** The items the subject's checklist is given, each kept for a person: the second is ticked in the inspector's picture. */
@@ -299,9 +317,7 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "frontier", reach: (page, on) => journeyAt(page, on.journey, "list?frontier=1"), ready: (page) => page.getByTestId("list") },
     { name: "timeline-timed", reach: (page, on) => journeyAt(page, on.journey, "timeline", TIMED.pin), ready: (page) => page.getByTestId("timeline") },
     { name: "card-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "graph"); await fitGraph(page); await openCardMenu(page, "n_kickoff"); }, ready: (page) => page.getByTestId("context-menu"), only: "desktop" },
-    { name: "header-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "graph"); await page.getByTestId("journey-menu").click(); }, ready: (page) => page.getByTestId("menu-insert-route"), only: "desktop" },
     { name: "controls-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "list"); await openControlsMenu(page); }, ready: (page) => page.getByTestId("controls-panel-phone"), only: "phone" },
-    { name: "rested", reach: async (page, on) => { await journeyAt(page, on.proposals.journey.journey, "graph"); await fitGraph(page); await restOn(page, REST_ON); }, ready: (page) => page.locator(".node-faded").first(), only: "desktop" },
   ],
   journeyNode: [
     { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "connections"); }, ready: (page) => inspector(page).getByTestId("detail-header") },
@@ -309,6 +325,9 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "kept-item-editor", reach: (page, on) => keptForPerson(page, on, { editing: true }), ready: (page) => page.getByLabel(`Only a person ticks ${KEPT_ITEMS[0]}`), only: "desktop" },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
     { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "author-resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
+    { name: "days-answer", reach: (page) => daysAnswer(page), ready: (page) => nodePanel(page, DAYS.decision).getByTestId("answer"), only: "desktop" },
+    { name: "days-fed", reach: (page) => workDates(page, DAYS.journey), ready: (page) => nodePanel(page, DAYS.work).getByTestId("estimate"), only: "desktop" },
+    { name: "days-form", reach: (page) => inDraftingWindow(page, async () => { await openEditing(page, DAYS.journey); await openFromCanvas(page, DAYS.decision); await page.getByRole("combobox", { name: "Sets the estimate of" }).scrollIntoViewIfNeeded(); }), ready: (page) => page.getByRole("combobox", { name: "Sets the estimate of" }), only: "desktop" },
     { name: "pin-time-form", reach: (page, on) => enterPin(page, on), ready: (page) => page.getByTestId("pin-form"), only: "desktop" },
     { name: "pinned-time", reach: async (page, on) => { await settledInspector(page, on.journey, TIMED.pin); await section(nodePanel(page, TIMED.pin), "dates"); }, ready: (page) => nodePanel(page, TIMED.pin).getByTestId("dates") },
     { name: "answered-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.answer), ready: (page) => nodePanel(page, TIMED.answer) },
@@ -326,7 +345,6 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   route: [
     ...nonEmpty(viewsOf(ROUTE_OFFERS.screens, async (page, on, view) => { await routeAt(page, on.route, view); if (view === "graph") { await fitGraph(page); } }, routeReady)),
     { name: "line-hover", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph"); await fitGraph(page); await hoverLine(page, on.condition.from, on.condition.to); }, ready: (page) => openTip(page), tip: true, only: "desktop" },
-    { name: "draft-palette", reach: async (page, on) => { await routeAt(page, on.route, "graph"); await page.getByTestId("open-draft-button").click(); await page.getByTestId("add-menu").click(); }, ready: (page) => page.getByTestId("add-node"), only: "desktop" },
   ],
   routeNode: [
     { name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${LINKED}`), ready: (page) => page.getByTestId("route-node") },

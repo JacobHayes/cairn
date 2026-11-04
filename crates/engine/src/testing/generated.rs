@@ -74,6 +74,9 @@ pub struct DateSeed {
     /// Recorded dates for started or finished work: the start, days after 2026-09-20
     /// modulo 20, and the finish, days after the start modulo 10.
     pub recorded: (u8, u8),
+    /// A decision that asks for days and feeds the estimate of one piece of work, by index among
+    /// the deliverables and actions; the work is fed once, so a later pick of it asks a boolean.
+    pub feeds: Option<u16>,
 }
 
 /// A rule making a node due by a milestone, with no offset.
@@ -95,15 +98,17 @@ fn arb_date_seed() -> impl Strategy<Value = DateSeed> {
         prop::option::weighted(0.3, any::<u16>()),
         prop::option::weighted(0.15, any::<u8>()),
         (any::<u8>(), any::<u8>()),
+        prop::option::weighted(0.4, any::<u16>()),
     )
         .prop_map(
-            |(estimate, due_by, not_before, group_deadline, pin, recorded)| DateSeed {
+            |(estimate, due_by, not_before, group_deadline, pin, recorded, feeds)| DateSeed {
                 estimate,
                 due_by,
                 not_before,
                 group_deadline,
                 pin,
                 recorded,
+                feeds,
             },
         )
 }
@@ -433,6 +438,8 @@ struct Shape {
     kinds: Vec<NodeKind>,
     parents: Vec<Option<usize>>,
     ends: Vec<usize>,
+    /// Per decision that asks for days, the work whose estimate its answer feeds.
+    feeds: Vec<Option<usize>>,
 }
 
 impl Shape {
@@ -468,10 +475,27 @@ impl Shape {
                 ends[parent] = ends[parent].max(ends[index]);
             }
         }
+        let works: Vec<usize> = (0..kinds.len())
+            .filter(|&at| matches!(kinds[at], NodeKind::Deliverable | NodeKind::Action))
+            .collect();
+        let mut fed = BTreeSet::new();
+        let feeds = seeds
+            .iter()
+            .enumerate()
+            .map(|(index, seed)| {
+                let pick = seed
+                    .dates
+                    .feeds
+                    .filter(|_| kinds[index] == NodeKind::Decision)?;
+                let work = *works.get(usize::from(pick) % works.len().max(1))?;
+                fed.insert(work).then_some(work)
+            })
+            .collect();
         Shape {
             kinds,
             parents,
             ends,
+            feeds,
         }
     }
 
@@ -483,7 +507,12 @@ impl Shape {
     }
 
     fn node(&self, index: usize, seed: &NodeSeed, edges: &mut [u32]) -> Node<KeyRefs> {
-        let decisions = self.before(index, &[NodeKind::Decision]);
+        // A condition compares booleans, so it reads only the decisions that ask for one.
+        let decisions: Vec<usize> = self
+            .before(index, &[NodeKind::Decision])
+            .into_iter()
+            .filter(|&decision| self.feeds[decision].is_none())
+            .collect();
         let condition =
             seed.condition
                 .filter(|_| !decisions.is_empty())
@@ -534,7 +563,9 @@ impl Shape {
             NodeKind::Decision => Payload::Decision(Decision {
                 prompt: parse("Yes?"),
                 help: None,
-                answer: AnswerSpec::Boolean,
+                answer: self.feeds[index].map_or(AnswerSpec::Boolean, |work| AnswerSpec::Days {
+                    feeds_estimate: Some(key(work)),
+                }),
             }),
             NodeKind::Deliverable => Payload::Deliverable(Deliverable::default()),
             NodeKind::Action => Payload::Action(Action::default()),
@@ -718,10 +749,15 @@ impl Shape {
         stored.reopened = Self::reopened(seed, stored.state);
         let state = &mut document.state;
         if stored.state == State::Decided {
-            state.answers.insert(
-                key(index),
-                AnswerValue::Boolean(seed.state.is_multiple_of(2)),
-            );
+            let answer = if self.feeds[index].is_some() {
+                // Up to the longest authored estimate and a little past it.
+                let days =
+                    Days::try_from(u32::from(seed.state % 8)).unwrap_or_else(|e| panic!("{e}"));
+                AnswerValue::Days(days)
+            } else {
+                AnswerValue::Boolean(seed.state.is_multiple_of(2))
+            };
+            state.answers.insert(key(index), answer);
         }
         // Some open work is snoozed until a day around the fixed clock (B6).
         if !stored.state.is_terminal() && kind != NodeKind::Group && seed.state % 5 == 1 {

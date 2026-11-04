@@ -70,15 +70,16 @@ impl DerivedJourney<'_> {
         let Payload::Decision(decision) = &node.payload else {
             return Ok(None);
         };
-        let (fills_role, pins) = match &decision.answer {
-            AnswerSpec::Date { feeds_milestone } => (None, feeds_milestone.clone()),
+        let (fills_role, pins, sets_estimate) = match &decision.answer {
+            AnswerSpec::Date { feeds_milestone } => (None, feeds_milestone.clone(), None),
+            AnswerSpec::Days { feeds_estimate } => (None, None, feeds_estimate.clone()),
             AnswerSpec::Identity { fills_role } | AnswerSpec::IdentityList { fills_role } => {
-                (fills_role.clone(), None)
+                (fills_role.clone(), None, None)
             }
             AnswerSpec::Boolean
             | AnswerSpec::SingleChoice(_)
             | AnswerSpec::MultiChoice(_)
-            | AnswerSpec::Text => (None, None),
+            | AnswerSpec::Text => (None, None, None),
         };
         let applies = self.answer_applies(key);
         let candidates = self.candidates(key, &decision.answer);
@@ -102,6 +103,7 @@ impl DerivedJourney<'_> {
             decision: key.clone(),
             fills_role,
             pins,
+            sets_estimate,
             applies,
             choices,
         }))
@@ -182,6 +184,7 @@ impl DerivedJourney<'_> {
             }
             AnswerSpec::Text
             | AnswerSpec::Date { .. }
+            | AnswerSpec::Days { .. }
             | AnswerSpec::Identity { .. }
             | AnswerSpec::IdentityList { .. } => Vec::new(),
         }

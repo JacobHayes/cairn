@@ -41,6 +41,7 @@ const ANSWER_TYPE_WORDS: Record<AnswerType, string> = {
   multi_choice: "Several choices",
   text: "Text",
   date: "A date",
+  days: "A number of days",
   identity: "A person or team",
   identity_list: "People or teams",
 };
@@ -273,10 +274,11 @@ function AddChoice({ choices, onAdd }: { choices: readonly Choice[]; onAdd: (cho
   );
 }
 
-/** A4, A6, E3: a decision's prompt, help, answer type, choices, and the role it fills or the milestone it pins. */
+/** A4, A6, E3: a decision's prompt, help, answer type, choices, and the role it fills, the milestone it pins or the work whose estimate it sets. */
 export function DecisionFields({ props }: { props: FieldsProps }) {
   const roles = rolesForFill(props.roles, props.draft.answer_type);
   const milestones = nodesFor(props.tree, "feeds_milestone");
+  const works = nodesFor(props.tree, "feeds_estimate");
   return (
     <>
       <Text props={props} field="prompt" label="Prompt" area />
@@ -293,6 +295,11 @@ export function DecisionFields({ props }: { props: FieldsProps }) {
       {has(props, "feeds_milestone") ? (
         <FieldBox label="Pins the milestone" place="feeds_milestone" notes={props.notes("feeds_milestone")}>
           <Picker aria-label="Pins the milestone" value={props.draft.feeds_milestone} none="No milestone" options={milestones.map((milestone) => ({ value: milestone.key, label: milestone.title }))} onChange={(event) => { props.change({ feeds_milestone: event.target.value }); }} />
+        </FieldBox>
+      ) : null}
+      {has(props, "feeds_estimate") ? (
+        <FieldBox label="Sets the estimate of" place="feeds_estimate" notes={props.notes("feeds_estimate")}>
+          <Picker aria-label="Sets the estimate of" value={props.draft.feeds_estimate} none="No work" options={works.map((work) => ({ value: work.key, label: work.title }))} onChange={(event) => { props.change({ feeds_estimate: event.target.value }); }} />
         </FieldBox>
       ) : null}
     </>

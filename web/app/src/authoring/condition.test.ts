@@ -140,6 +140,7 @@ describe("conditionWords and conditionClause (A5)", () => {
     "identity:answered": '"D" has an answer',
     "identity_list:contains": '"D" includes Lead Person',
     "identity_list:answered": '"D" has an answer',
+    "days:answered": '"D" has an answer',
   };
   const cases = ANSWER_TYPES.flatMap((answer) => leavesFor(answer).map((operator) => ({ answer, operator, id: `${answer}:${operator}` })));
 

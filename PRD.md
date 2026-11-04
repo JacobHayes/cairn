@@ -99,12 +99,12 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **A1a** A node's fields are fixed per kind; journey-only state (such as `atomic`) never appears on a route.
 - **A2** Containment is a tree of any depth. Decisions and milestones are leaves.
 - **A3** `requires` joins any two nodes regardless of kind or depth, except a node and its ancestor or descendant.
-- **A4** A decision has a prompt, an answer type (boolean, single choice, multi choice, text, date, identity, identity list), and optional choices and help. It may fill a role or feed a milestone's date.
+- **A4** A decision has a prompt, an answer type (boolean, single choice, multi choice, text, date, days, identity, identity list), and optional choices and help. It may fill a role, feed a milestone's date, or feed a deliverable's or action's estimate.
 - **A5** Conditions read decisions with a fixed operator set, three-valued, and apply to descendants.
 - **A6** A role is single or multi; a filling decision's answer type matches its cardinality, and a role has at most one. A graph may name a `default_owner` role.
 - **A7** A graph declares its own informational participation kinds, single or multi.
 - **A8** Date rules give a node a latest finish (`due_by`) or an earliest start (`not_before`), offset in days from their sources. The own `not_before` of a deliverable, action, or decision holds it scheduled while ahead; acting earlier is a plain move, never guarded and never a shortfall. A container's rule holds only its own work.
-- **A9** Dates, estimates, and offsets are calendar days in the deployment's time zone. A pin, a date answer, or a snooze may carry a time of day; a time acts only on the node that holds it, and everything derived from it stays in days. Each person sees and enters a time in their own time zone; a day is the same calendar day for everyone.
+- **A9** Dates, estimates, and offsets are whole calendar days in the deployment's time zone; an estimate is the node's own work, not its children's. A pin, a date answer, or a snooze may carry a time of day; a time acts only on the node that holds it, and everything derived from it stays in days. Each person sees and enters a time in their own time zone; a day is the same calendar day for everyone.
 - **A10** Nodes carry resources: tips, typed links, and message drafts whose placeholders render from the journey. Anything unfilled shows a visible marker; rendering never fails.
 - **A11** A route has immutable numbered versions and at most one draft, which extends the latest version and is what patches target. Publishing makes the next version. Opening a second draft is refused, offering to discard the first. Route edits never reach a journey.
 - **A12** Routes are authored in conversation, on the canvas, or by file import, all as patches against the draft.
@@ -181,7 +181,7 @@ What a person can see and do; how it looks is DESIGN's.
 
 - **E1** `owner` is the one built-in kind, one identity. In-scope unfinished work with no owner is `unassigned`, and acting surfaces offer assignment inline.
 - **E2** A node's participation is its own, else its role's, else its nearest ancestor's, else `default_owner` for the owner. Multi-valued kinds replace, never union. An explicit empty value means none.
-- **E3** One authority per role: a role with a filling decision is filled only through it, and empties when the decision is reopened, skipped, or leaves scope. A fed milestone's pin is likewise set only through its decision.
+- **E3** One authority per role: a role with a filling decision is filled only through it, and empties when the decision is reopened, skipped, or leaves scope. A fed milestone's pin is likewise set only through its decision, and a fed estimate is its decision's answer while that answer is in effect, else the node's own estimate.
 - **E4** "Mine": the nodes where the viewer's identity takes part, and the active journeys they own or work in.
 - **E5** Changing a role's identities re-derives inherited participations and keeps explicit ones.
 - **E6** People and teams are identities. Two can be merged, and the old one keeps working as an alias. One can be deleted only when nothing refers to it. A merge or delete that would break a journey is refused, naming what it would break.

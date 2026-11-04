@@ -1181,6 +1181,8 @@ export interface components {
             fills_role?: components["schemas"]["RoleKey"] | null;
             /** @description The milestone its answer pins, for a date decision. */
             pins?: components["schemas"]["NodeKey"] | null;
+            /** @description The deliverable or action whose estimate its answer sets, for a days decision. */
+            sets_estimate?: components["schemas"]["NodeKey"] | null;
         };
         /**
          * @description A text answer: any text up to the body limit, empty included (an empty submission is an
@@ -1188,7 +1190,7 @@ export interface components {
          */
         AnswerText: string;
         /** @description A decision's answer type. */
-        AnswerType: "boolean" | "single_choice" | "multi_choice" | "text" | "date" | "identity" | "identity_list";
+        AnswerType: "boolean" | "single_choice" | "multi_choice" | "text" | "date" | "days" | "identity" | "identity_list";
         /**
          * @description A decision's submitted answer. Submitted empty text or an
          *     empty list is answered.
@@ -1203,6 +1205,8 @@ export interface components {
             text: components["schemas"]["AnswerText"];
         } | {
             date: components["schemas"]["When"];
+        } | {
+            days: components["schemas"]["Days"];
         } | {
             identity: components["schemas"]["IdentityKey"];
         } | {
@@ -1542,7 +1546,7 @@ export interface components {
             /** @description Where it comes from. */
             source: components["schemas"]["ConstraintSource"];
         };
-        /** @description Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a`, `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`. */
+        /** @description Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a` (or `estimate:n_a:n_decision` when a days answer sets it), `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`. */
         ConstraintSource: string;
         /** @description A lower-case hex SHA-256 digest. */
         ContentHash: string;
@@ -1640,7 +1644,7 @@ export interface components {
             what: components["schemas"]["DanglingKind"];
         };
         /** @description What a removal leaves dangling, by where the reference sits. */
-        DanglingKind: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "fills_role" | "participation" | "default_owner" | "snooze" | "message_draft";
+        DanglingKind: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "feeds_estimate" | "fills_role" | "participation" | "default_owner" | "snooze" | "message_draft";
         /** @description One authored date relationship between two nodes. */
         DateLink: {
             /** @description The node whose rule or answer it is: the rule's node, the decision. */
@@ -1695,6 +1699,7 @@ export interface components {
         DateRuleKind: "due_by" | "not_before";
         DateSource: "journey.created_at" | components["schemas"]["Path"];
         DateSourceResolved: "journey.created_at" | components["schemas"]["NodeKey"];
+        /** @description Whole calendar days in the deployment's time zone */
         Days: number;
         /** @description One decision in the decision view: its answer and which nodes the answer affects. */
         DecisionEntry: {
@@ -1984,6 +1989,16 @@ export interface components {
             message: string;
             /** @constant */
             status: "stopped";
+        };
+        /**
+         * @description The estimate the dates are derived from: the answer of the decision that feeds it while
+         *     that answer is in effect, else the node's own estimate.
+         */
+        EstimateInEffect: {
+            /** @description The node's own work. */
+            days: components["schemas"]["Days"];
+            /** @description The `days` decision whose answer this is; none when it is the node's own estimate. */
+            fed_by?: components["schemas"]["NodeKey"] | null;
         };
         /**
          * @description An append-only audit record of one mutation. The delta is the after-state of every
@@ -3396,7 +3411,15 @@ export interface components {
              *     a deadline only, it never holds work back.
              */
             due_by?: components["schemas"]["DateRule"] | null;
+            /**
+             * @description This node's own work, not counting its children's;
+             *     deliverables and actions only. What waits on it starts that much later, and its
+             *     deadlines come that much earlier. A `days` decision that feeds it replaces it while
+             *     answered.
+             */
             estimate?: components["schemas"]["Days"];
+            /** @description The deliverable or action whose estimate this answer sets while it is answered. */
+            feeds_estimate?: components["schemas"]["NodeKey"];
             feeds_milestone?: components["schemas"]["NodeKey"];
             fills_role?: components["schemas"]["RoleKey"];
             final?: boolean;
@@ -3424,7 +3447,7 @@ export interface components {
             resources?: components["schemas"]["Resource"][];
             title: components["schemas"]["Title"];
             weight?: components["schemas"]["Weight"] | null;
-        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description A node. */
         Node2: {
             answer_type?: components["schemas"]["AnswerType"];
@@ -3442,7 +3465,15 @@ export interface components {
              *     a deadline only, it never holds work back.
              */
             due_by?: components["schemas"]["DateRule2"] | null;
+            /**
+             * @description This node's own work, not counting its children's;
+             *     deliverables and actions only. What waits on it starts that much later, and its
+             *     deadlines come that much earlier. A `days` decision that feeds it replaces it while
+             *     answered.
+             */
             estimate?: components["schemas"]["Days"];
+            /** @description The deliverable or action whose estimate this answer sets while it is answered. */
+            feeds_estimate?: components["schemas"]["Path"];
             feeds_milestone?: components["schemas"]["Path"];
             fills_role?: components["schemas"]["Slug"];
             final?: boolean;
@@ -3470,7 +3501,7 @@ export interface components {
             resources?: components["schemas"]["Resource2"][];
             title: components["schemas"]["Title"];
             weight?: components["schemas"]["Weight"] | null;
-        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description A node's derived dates. Every bound is null when nothing reaches it. */
         NodeDates: {
             /** @description The latest it can finish. */
@@ -3479,6 +3510,11 @@ export interface components {
             earliest_start?: components["schemas"]["Bound"] | null;
             /** @description A milestone's effective date; none for other kinds, or when nothing gives one. */
             effective_date?: components["schemas"]["EffectiveDate"] | null;
+            /**
+             * @description The estimate in effect of a deliverable or action; none when it has no estimate and no
+             *     answer feeds one.
+             */
+            estimate?: components["schemas"]["EstimateInEffect"] | null;
             /** @description The latest it can start. */
             latest_start?: components["schemas"]["Bound"] | null;
             /**
@@ -3707,7 +3743,7 @@ export interface components {
             ticks?: components["schemas"]["Slug"][];
         };
         /** @description A node field, by name. */
-        NodeField: "id" | "parent" | "title" | "description" | "weight" | "relevant_when" | "due_by" | "not_before" | "estimate" | "placeholder" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "final" | "auto_done" | "prompt" | "help" | "choices" | "fills_role" | "feeds_milestone";
+        NodeField: "id" | "parent" | "title" | "description" | "weight" | "relevant_when" | "due_by" | "not_before" | "estimate" | "placeholder" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "final" | "auto_done" | "prompt" | "help" | "choices" | "fills_role" | "feeds_milestone" | "feeds_estimate";
         /** @description A new value for one node field. */
         NodeFieldValueResolved: {
             id: components["schemas"]["Slug"];
@@ -3751,6 +3787,8 @@ export interface components {
             fills_role: components["schemas"]["RoleKey"] | null;
         } | {
             feeds_milestone: components["schemas"]["NodeKey"] | null;
+        } | {
+            feeds_estimate: components["schemas"]["NodeKey"] | null;
         };
         /** @description Starts with "n_"; at most id_bytes_max (64) bytes. */
         NodeKey: string;
@@ -4711,7 +4749,7 @@ export interface components {
         /** @description Which recorded date a [`Mutation::SetRecordedDate`] edits. */
         RecordedEnd: "start" | "finish";
         /** @description Which field of a node outside a removed subtree names a node inside it. */
-        ReferenceField: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "message_draft" | "snooze";
+        ReferenceField: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "feeds_estimate" | "message_draft" | "snooze";
         /** @description Why a patch was not applied. */
         Rejection: {
             /** @description The revisions that moved on. */
@@ -5671,7 +5709,7 @@ export interface components {
          * @description What a violation breaks.
          * @enum {string}
          */
-        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "draft_exists" | "no_draft" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
+        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "feeds_estimate_not_work" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "draft_exists" | "no_draft" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
         /** @description A violation list with at least one entry (a rejection always says why). */
         Violations: components["schemas"]["Violation"][];
         /** @description What a stream watches: `deployment`, `journey:<id>`, `route:<id>`, `proposal:<id>`, `journeys`, `routes`, or `proposals`. */

@@ -20,7 +20,9 @@ draft, the person reviews on the canvas, and publishing makes the next version.
    - "only if" as a condition on a decision's answer;
    - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`)
      measured from a milestone or a date answer;
-   - work each journey must break down as a `placeholder`.
+   - work each journey must break down as a `placeholder`;
+   - how long work takes, when each journey settles it, as a `days` decision that
+     `feeds_estimate` the work (never a text decision copied by hand).
 3. **Draft it as a proposal on the route.** `apply_patch` to `{"route": "<route>"}` with
    `proposal` (a new `pr_` id) and a `note` titling it, at the route's current `base_revision`
    (0 for a new route). A new route starts with `create_route` (its name and description) then

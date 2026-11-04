@@ -11,7 +11,7 @@ use cairn_schema::{
     SignedDays, When,
 };
 
-use super::network::{Constraint, Network, Origin, Place, Rule, Slot, estimate_days};
+use super::network::{Constraint, Network, Origin, Place, Rule, Slot};
 use super::{Fix, Seeds, checked_date, date};
 use crate::derive::dependencies::{EdgeSource, NodeIndex, Point};
 use crate::graph::Document;
@@ -143,7 +143,16 @@ impl Explain<'_> {
                 let required = self.key(edge.requirement.node);
                 let node = waiting.map_or_else(|| owner.clone(), |at| self.key(at));
                 let via = match edge.source {
-                    EdgeSource::Work => return ConstraintSource::Estimate { node: owner },
+                    EdgeSource::Work => {
+                        let fed_by = self
+                            .network
+                            .estimate(edge.dependent.node)
+                            .and_then(|found| found.fed_by.clone());
+                        return ConstraintSource::Estimate {
+                            node: owner,
+                            fed_by,
+                        };
+                    }
                     EdgeSource::Containment => {
                         return ConstraintSource::Containment {
                             parent: owner,
@@ -330,20 +339,28 @@ impl Explain<'_> {
             Origin::Rule { node, rule } => self.rule_move(node, rule, days).into_iter().collect(),
             Origin::Dependency(edge) => match edge.source {
                 EdgeSource::Work => {
-                    let node = self.key(edge.dependent.node);
-                    let estimate = self.document.nodes.get(&node).map_or(0, estimate_days);
-                    let left = estimate - days;
-                    let revised = u32::try_from(left)
+                    let estimate = self.network.estimate(edge.dependent.node);
+                    let current = estimate.map_or(0, |found| {
+                        i32::try_from(found.days.get()).unwrap_or(i32::MAX)
+                    });
+                    let revised = u32::try_from(current - days)
                         .ok()
                         .and_then(|left| Days::try_from(left).ok());
-                    match revised {
-                        Some(revised) if constraint.offset_days >= days => {
-                            vec![Mutation::SetNodeField {
-                                node,
-                                value: NodeFieldValue::Estimate(Some(revised)),
-                            }]
-                        }
-                        Some(_) | None => Vec::new(),
+                    let Some(revised) = revised.filter(|_| constraint.offset_days >= days) else {
+                        return Vec::new();
+                    };
+                    // A fed estimate is the answer's: the move is a new answer, with the
+                    // reason it was given kept.
+                    match estimate.and_then(|found| found.fed_by.clone()) {
+                        Some(decision) => vec![Mutation::Answer {
+                            rationale: self.document.state.rationales.get(&decision).cloned(),
+                            decision,
+                            value: AnswerValue::Days(revised),
+                        }],
+                        None => vec![Mutation::SetNodeField {
+                            node: self.key(edge.dependent.node),
+                            value: NodeFieldValue::Estimate(Some(revised)),
+                        }],
                     }
                 }
                 EdgeSource::Explicit => vec![Mutation::RemoveEdge {

@@ -5,6 +5,7 @@
 // own rules (fields, violations, removal, conditions, breakdowns) are vitest's.
 import type { Page } from "@playwright/test";
 
+import { checkpoint } from "./invariants.ts";
 import { expect, test } from "./test.ts";
 
 import { lineBetween } from "./canvas.ts";
@@ -95,6 +96,8 @@ test("A3: Edit is one state entered from the journey menu, with the name editor 
   await openJourney(page, "j_vendor_eval");
   await expect(page.getByTestId("authoring-bar")).toHaveCount(0);
   await page.getByTestId("journey-menu").click();
+  await expect(page.getByTestId("menu-insert-route")).toBeVisible();
+  await checkpoint(page, "the open journey menu");
   await page.getByTestId("menu-edit").click();
   const bar = page.getByTestId("authoring-bar");
   await expect(bar).toBeVisible();
@@ -144,12 +147,11 @@ test("A1a, A15: Publish waits for every form holding input not yet sent, a blank
   await page.getByTestId("add-menu").click();
   await page.getByTestId("add-menu").click();
   await expect(publish).not.toHaveAttribute("data-held", /.+/);
-  // The add-node palette's visible labels, and its typed title.
   await page.getByTestId("add-menu").click();
+  // The add-node palette: its visible labels, the page's rules while it is open, and its typed title.
   const palette = page.getByTestId("add-node");
-  for (const label of ["Kind", "Title", "Inside"]) {
-    await expect(palette.locator(".label", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
-  }
+  await Promise.all(["Kind", "Title", "Inside"].map((label) => expect(palette.locator(".label", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible()));
+  await checkpoint(page, "the open add-node palette");
   await palette.getByLabel("New node title").fill("Another");
   // The press closes the palette; the held Publish opens it again at the title.
   await page.getByTestId("canvas").click({ position: { x: 5, y: 5 }, force: true });

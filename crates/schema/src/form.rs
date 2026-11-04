@@ -197,6 +197,8 @@ pub enum ValueKind {
     Email,
     /// A journey's id ([`JourneyId`]).
     JourneyId,
+    /// A count of calendar days ([`Days`]), typed as a number: a days answer.
+    Days,
     /// How many of something a graph, node or list would hold, as a whole number in `value`,
     /// against `limit`: "At most 32 roles."
     Count {
@@ -253,6 +255,7 @@ pub fn value_problems(checks: &[ValueCheck]) -> Vec<ValueProblem> {
                 ValueKind::Markdown => value.parse::<Markdown>().err().map(|e| e.words(what)),
                 ValueKind::Url => value.parse::<Url>().err().map(|e| e.words(what)),
                 ValueKind::Email => value.parse::<Email>().err().map(|e| e.words(what)),
+                ValueKind::Days => days_problem(value, what),
                 ValueKind::Count { limit } => count_problem(value, limit, what),
             }
             .or_else(|| taken_problem(check));
@@ -262,6 +265,19 @@ pub fn value_problems(checks: &[ValueCheck]) -> Vec<ValueProblem> {
             })
         })
         .collect()
+}
+
+/// Days typed as text that are not a whole number the [`Days`] type holds; blank is not one.
+fn days_problem(value: &str, what: &str) -> Option<String> {
+    if value.trim().is_empty() {
+        return Some(range_words(what, Limit::OffsetDays));
+    }
+    whole_number(
+        value,
+        what,
+        |n| Days::try_from(n).map(|_| ()),
+        Limit::OffsetDays,
+    )
 }
 
 /// A count past its limit, in words that say what was counted (`what` follows "At most 32").
@@ -526,6 +542,13 @@ mod tests {
             ("journey_id", "j_abc123", true),
             ("journey_id", "n_abc123", false),
             ("journey_id", "j_", false),
+            ("days", "0", true),
+            ("days", " 365 ", true),
+            ("days", "366", false),
+            ("days", "-1", false),
+            ("days", "2.5", false),
+            ("days", "", false),
+            ("days", "abc", false),
         ];
         for (kind, value, ok) in cases {
             let failed = value_fields(&check(kind, value, false));

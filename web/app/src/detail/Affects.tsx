@@ -1,7 +1,8 @@
 // C12, C8: what each answer of a decision would do, node by node: for each choice,
-// the nodes it brings in, drops, and leaves to be decided later, each a link with its state, and
-// the role it fills and the milestone it pins. It replaces the decision view's table, one click
-// from the form that shows the same effects as counts.
+// the nodes it brings in, drops, and leaves to be decided later, each a link with its state. It
+// replaces the decision view's table, one click from the form that shows the same effects as
+// counts. The role it fills, the milestone it pins and the work whose estimate it sets are said
+// above the actions (`Destinations`), once, whatever form is open, so they stay above its errors.
 import type { Schema } from "@cairn/client";
 
 import { useProjected } from "../canvas/hooks.ts";
@@ -9,7 +10,7 @@ import { valueOf } from "../data/keyed-read.ts";
 import { statusTone, statusWord } from "../status/words.ts";
 import { Badge } from "../ui/kit.tsx";
 import { foldKey } from "./folds.ts";
-import { nodeOf, type NodeDetail, type Ready } from "./model.ts";
+import { nodeOf, type GraphNode, type NodeDetail, type Ready } from "./model.ts";
 import { NodeLink, Section } from "./parts.tsx";
 import { roleTitle } from "./sections.tsx";
 
@@ -51,6 +52,25 @@ function Group({ view, label, keys, total }: { view: Ready; label: string; keys:
   );
 }
 
+/** What the decision's answer fills, pins and sets, said once above the actions. */
+export function Destinations({ view, node }: { view: Ready; node: GraphNode }) {
+  return (
+    <>
+      {node.fills_role === undefined ? null : <span className="muted small" data-testid="fills">Its answer fills the role {roleTitle(view, node.fills_role)}.</span>}
+      {node.feeds_milestone === undefined ? null : (
+        <span className="muted small" data-testid="pins" data-node={node.feeds_milestone}>
+          Its answer pins <NodeLink view={view} node={node.feeds_milestone} />.
+        </span>
+      )}
+      {node.feeds_estimate === undefined ? null : (
+        <span className="muted small" data-testid="sets-estimate" data-node={node.feeds_estimate}>
+          Its answer sets the estimate of <NodeLink view={view} node={node.feeds_estimate} />.
+        </span>
+      )}
+    </>
+  );
+}
+
 export function Affects({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const { node } = detail;
   const effects = valueOf(useProjected(view, { projection: "answer_effects", key: node.key }));
@@ -59,9 +79,7 @@ export function Affects({ view, detail }: { view: Ready; detail: NodeDetail }) {
   }
   const choices = (effects.choices ?? []).filter((effect) => effect.current !== true);
   const touched = new Set(choices.flatMap((effect) => [...(effect.brings_in.nodes ?? []), ...(effect.drops.nodes ?? []), ...(effect.decided_later.nodes ?? [])]));
-  const fills = effects.fills_role ?? undefined;
-  const pins = effects.pins ?? undefined;
-  if (touched.size === 0 && fills === undefined && pins === undefined) {
+  if (touched.size === 0) {
     return null;
   }
   return (
@@ -74,12 +92,6 @@ export function Affects({ view, detail }: { view: Ready; detail: NodeDetail }) {
           <Group view={view} label="Decided later" keys={effect.decided_later.nodes ?? []} total={effect.decided_later.total} />
         </div>
       ))}
-      {pins === undefined ? null : (
-        <span data-testid="pins" data-node={pins}>
-          Pins <NodeLink view={view} node={pins} />.
-        </span>
-      )}
-      {fills === undefined ? null : <span data-testid="fills">Fills the role {roleTitle(view, fills)}.</span>}
     </Section>
   );
 }

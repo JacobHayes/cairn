@@ -212,12 +212,17 @@ before launch, the announcement three days before and no sooner than the beta's 
 go/no-go a day before, and the retrospective no sooner than five days after. Build and beta are
 stages that require one milestone and are due before another. The launch materials name the multi-valued `writers`
 role through a multi-valued `contributor` kind (owner, being single-valued, cannot take a
-multi-valued role, A7). The scenario pins the launch date, completes kickoff,
-shifts the launch pin a week when feature work slips, and records a code-freeze actual
-date later than the plan's chain allows: a fact, accepted and never a warning.
+multi-valued role, A7). *Beta feedback days* is a days decision that feeds the estimate of the
+beta's triage action, which waits for it; the action keeps its own estimate of five days until
+the decision is answered. The scenario pins the launch date, completes kickoff,
+shifts the launch pin a week when feature work slips, records a code-freeze actual
+date later than the plan's chain allows (a fact, accepted and never a warning), and then answers
+*Beta feedback days* with ten, the longest the beta's ten-day window holds.
 Derived: with the launch pinned to 2026-11-23, the freeze is due 21 days before it,
 on 2026-11-02; done on 2026-11-04, two days late, it is not short, and nor is the launch: the
-work still ahead can meet it. At the end
+work still ahead can meet it. The ten-day answer is the triage's estimate, and as it is decided
+on 2026-11-09 the triage cannot finish by the beta's end: the triage, the beta, and what waits on
+them up to the launch are short by a day. At the end
 three nodes wait for a date, scheduled and off the next list: the launch for its pinned day,
 the beta's start, which marks itself done on its date, and the announcement for its own
 not-before date, the beta's end. The retrospective, a milestone with no pin, is not held by
@@ -226,9 +231,9 @@ its rule: an unpinned milestone is confirmed on the day.
 Projected at the end of the scenario, read at 2026-10-06: the level with actions
 hidden, what rolls up, and the first three items of the next list.
 
-- `product-launch`, after step 4, visible with actions hidden: `n_beta`, `n_beta_end`, `n_beta_start`, `n_build`, `n_features` (in `n_build`), `n_code_freeze`, `n_kickoff`, `n_launch`, `n_materials`, `n_announcement` (in `n_materials`), `n_docs` (in `n_materials`), `n_retro`.
+- `product-launch`, after step 4, visible with actions hidden: `n_beta`, `n_beta_days`, `n_beta_end`, `n_beta_start`, `n_build`, `n_features` (in `n_build`), `n_code_freeze`, `n_kickoff`, `n_launch`, `n_materials`, `n_announcement` (in `n_materials`), `n_docs` (in `n_materials`), `n_retro`.
 - `product-launch`, after step 4, actions rolled up: `n_beta` holds `n_beta_feedback`; `n_build` holds `n_hardening`.
-- `product-launch`, after step 4, next: `n_docs`, `n_beta_end`, `n_retro`.
+- `product-launch`, after step 4, next: `n_beta_days`, `n_docs`, `n_beta_end`.
 
 ## `bake-off/`
 
@@ -281,5 +286,5 @@ overdue on that day; the product launch's late code freeze leaves it and the lau
 
 - `vendor-evaluation`, status summary: active 1, ready 1, blocked 2, snoozed 1, done 19; remaining 5; overdue none; short none; stale none; upcoming `n_review_opens` 2026-10-30, `n_decision_meeting` 2026-11-20T09:45-05:00; open decisions none.
 - `hiring-loop`, status summary: ready 1, done 11, skipped 1; remaining 1; overdue none; short none; stale none; upcoming none; open decisions none.
-- `product-launch`, status summary: ready 4, blocked 3, scheduled 3, done 5; remaining 10; overdue none; short none; stale none; upcoming `n_beta_start` 2026-11-13, `n_beta_end` 2026-11-18, `n_launch` 2026-11-23; open decisions none.
+- `product-launch`, status summary: ready 4, blocked 3, scheduled 3, done 6; remaining 10; overdue none; short `n_announcement`, `n_beta`, `n_beta_end`, `n_beta_feedback`, `n_beta_start`, `n_launch`; stale none; upcoming `n_beta_start` 2026-11-08, `n_beta_end` 2026-11-18, `n_launch` 2026-11-23; open decisions none.
 - `bake-off`, status summary: active 2, ready 1, blocked 3, done 2; remaining 6; overdue none; short none; stale none; upcoming `n_wrap_up` 2026-10-19; open decisions `n_winner`.

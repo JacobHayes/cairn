@@ -134,7 +134,7 @@ pub enum DependencyVia {
 /// Where a constraint comes from: what to edit to change it.
 ///
 /// On the wire it is one short string of the kind and the nodes it names, separated by
-/// colons: `due_by:n_a`, `not_before:n_a`, `estimate:n_a`,
+/// colons: `due_by:n_a`, `not_before:n_a`, `estimate:n_a` (or `estimate:n_a:n_decision` when a days answer sets it),
 /// `containment:n_parent:n_child`, and `dependency:n_a:n_b:` then how it arose
 /// (`explicit`, `containment`, `inherited:n_ancestor`, `condition:n_decision`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -162,6 +162,8 @@ pub enum ConstraintSource {
     Estimate {
         /// The node.
         node: NodeKey,
+        /// The `days` decision whose answer is the estimate; none when it is the node's own.
+        fed_by: Option<NodeKey>,
     },
     /// Containment: a child finishes before its parent's own work starts.
     Containment {
@@ -177,7 +179,11 @@ impl fmt::Display for ConstraintSource {
         match self {
             Self::DueBy { node } => write!(formatter, "due_by:{node}"),
             Self::NotBefore { node } => write!(formatter, "not_before:{node}"),
-            Self::Estimate { node } => write!(formatter, "estimate:{node}"),
+            Self::Estimate { node, fed_by: None } => write!(formatter, "estimate:{node}"),
+            Self::Estimate {
+                node,
+                fed_by: Some(decision),
+            } => write!(formatter, "estimate:{node}:{decision}"),
             Self::Containment { parent, child } => {
                 write!(formatter, "containment:{parent}:{child}")
             }
@@ -212,7 +218,14 @@ impl FromStr for ConstraintSource {
         match parts.as_slice() {
             ["due_by", node] => Ok(Self::DueBy { node: key(node)? }),
             ["not_before", node] => Ok(Self::NotBefore { node: key(node)? }),
-            ["estimate", node] => Ok(Self::Estimate { node: key(node)? }),
+            ["estimate", node] => Ok(Self::Estimate {
+                node: key(node)?,
+                fed_by: None,
+            }),
+            ["estimate", node, decision] => Ok(Self::Estimate {
+                node: key(node)?,
+                fed_by: Some(key(decision)?),
+            }),
             ["containment", parent, child] => Ok(Self::Containment {
                 parent: key(parent)?,
                 child: key(child)?,
@@ -243,7 +256,7 @@ impl FromStr for ConstraintSource {
 crate::serde_util::text_serde!(
     ConstraintSource,
     "ConstraintSource",
-    "Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a`, `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`.",
+    "Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a` (or `estimate:n_a:n_decision` when a days answer sets it), `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`.",
     None::<&str>
 );
 
@@ -412,7 +425,14 @@ mod tests {
         let mut sources = vec![
             ConstraintSource::DueBy { node: node("n_a") },
             ConstraintSource::NotBefore { node: node("n_a") },
-            ConstraintSource::Estimate { node: node("n_a") },
+            ConstraintSource::Estimate {
+                node: node("n_a"),
+                fed_by: None,
+            },
+            ConstraintSource::Estimate {
+                node: node("n_a"),
+                fed_by: Some(node("n_days")),
+            },
             ConstraintSource::Containment {
                 parent: node("n_p"),
                 child: node("n_c"),

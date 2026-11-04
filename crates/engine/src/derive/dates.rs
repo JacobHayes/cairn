@@ -22,7 +22,7 @@
 //! | `requires` R on N (A3), inherited by N's descendants through N's entry | N's anchor >= R.finish + 0 | holds N back |
 //! | condition gate: N's condition reads decision D | N's condition anchor >= D + 0 | holds N back |
 //! //! | containment, child C of P | C's anchors >= P's entries + 0; P.start >= C.finish + 0; P.start >= P's entries + 0 | holds C back; caps C by P |
-//! | estimate e on N (A9) | N.finish >= N.start + e (e is 0 without an estimate, for a group, and for skipped work) | holds N's finish back |
+//! | estimate e on N (A9, E3) | N.finish >= N.start + e (e is the fed answer in effect, else N's own estimate; 0 without either, for a group, and for skipped work) | holds N's finish back |
 //! | `due_by {before: S, offset: k}` on N (A8) | S >= N.finish + k | caps N's finish at S - k |
 //! | `due_by {after: S, offset: k}` | S >= N.finish - k | caps N's finish at S + k |
 //! | `not_before {after: S, offset: k}` | N.start >= S + k | holds N back to S + k |
@@ -807,6 +807,7 @@ impl Dates {
             shortfall,
             effective_date: self.effective_date(key),
             not_before: self.not_before(key),
+            estimate: self.network.estimate(at).cloned(),
             links: Vec::new(),
         }
     }

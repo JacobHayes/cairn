@@ -254,6 +254,17 @@
               }
             ],
             "description": "The milestone its answer pins, for a date decision."
+          },
+          "sets_estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deliverable or action whose estimate its answer sets, for a days decision."
           }
         },
         "required": [
@@ -292,6 +303,11 @@
           {
             "const": "date",
             "description": "A calendar date.",
+            "type": "string"
+          },
+          {
+            "const": "days",
+            "description": "A whole number of days.",
             "type": "string"
           },
           {
@@ -376,6 +392,19 @@
             },
             "required": [
               "date"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A whole number of days.",
+            "properties": {
+              "days": {
+                "$ref": "#/components/schemas/Days"
+              }
+            },
+            "required": [
+              "days"
             ],
             "type": "object"
           },
@@ -1485,7 +1514,7 @@
         "type": "object"
       },
       "ConstraintSource": {
-        "description": "Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a`, `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`.",
+        "description": "Where a constraint comes from, the kind then the nodes it names, colon-separated: `due_by:n_a`, `not_before:n_a`, `estimate:n_a` (or `estimate:n_a:n_decision` when a days answer sets it), `containment:n_parent:n_child`, or `dependency:n_a:n_b:` then `explicit`, `containment`, `inherited:n_ancestor`, or `condition:n_decision`.",
         "type": "string"
       },
       "ContentHash": {
@@ -1746,6 +1775,11 @@
             "type": "string"
           },
           {
+            "const": "feeds_estimate",
+            "description": "A days decision feeds its estimate.",
+            "type": "string"
+          },
+          {
             "const": "fills_role",
             "description": "A decision fills the removed role.",
             "type": "string"
@@ -2003,6 +2037,7 @@
         ]
       },
       "Days": {
+        "description": "Whole calendar days in the deployment's time zone",
         "maximum": 365,
         "minimum": 0,
         "type": "integer"
@@ -2869,6 +2904,31 @@
             "type": "object"
           }
         ]
+      },
+      "EstimateInEffect": {
+        "additionalProperties": false,
+        "description": "The estimate the dates are derived from: the answer of the decision that feeds it while\nthat answer is in effect, else the node's own estimate.",
+        "properties": {
+          "days": {
+            "$ref": "#/components/schemas/Days",
+            "description": "The node's own work."
+          },
+          "fed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `days` decision whose answer this is; none when it is the node's own estimate."
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "type": "object"
       },
       "Event": {
         "additionalProperties": false,
@@ -7248,6 +7308,7 @@
                 "answer_type": false,
                 "auto_done": false,
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7269,6 +7330,7 @@
                 "answer_type": false,
                 "auto_done": false,
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7292,6 +7354,7 @@
                 "checklist": false,
                 "choices": false,
                 "estimate": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "help": false,
@@ -7318,6 +7381,7 @@
                 "checklist": false,
                 "choices": false,
                 "estimate": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7359,6 +7423,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               }
@@ -7377,6 +7442,7 @@
             },
             "then": {
               "properties": {
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               },
@@ -7398,6 +7464,7 @@
             },
             "then": {
               "properties": {
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               },
@@ -7420,6 +7487,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               }
@@ -7439,6 +7507,26 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
+                "fills_role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answer_type": {
+                  "const": "days"
+                }
+              },
+              "required": [
+                "answer_type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "choices": false,
+                "feeds_milestone": false,
                 "fills_role": false
               }
             }
@@ -7457,6 +7545,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false
               }
             }
@@ -7475,6 +7564,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false
               }
             }
@@ -7518,7 +7608,12 @@
             "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
           },
           "estimate": {
-            "$ref": "#/components/schemas/Days"
+            "$ref": "#/components/schemas/Days",
+            "description": "This node's own work, not counting its children's;\ndeliverables and actions only. What waits on it starts that much later, and its\ndeadlines come that much earlier. A `days` decision that feeds it replaces it while\nanswered."
+          },
+          "feeds_estimate": {
+            "$ref": "#/components/schemas/NodeKey",
+            "description": "The deliverable or action whose estimate this answer sets while it is answered."
           },
           "feeds_milestone": {
             "$ref": "#/components/schemas/NodeKey"
@@ -7676,6 +7771,7 @@
                 "answer_type": false,
                 "auto_done": false,
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7697,6 +7793,7 @@
                 "answer_type": false,
                 "auto_done": false,
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7720,6 +7817,7 @@
                 "checklist": false,
                 "choices": false,
                 "estimate": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "help": false,
@@ -7746,6 +7844,7 @@
                 "checklist": false,
                 "choices": false,
                 "estimate": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false,
                 "final": false,
@@ -7787,6 +7886,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               }
@@ -7805,6 +7905,7 @@
             },
             "then": {
               "properties": {
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               },
@@ -7826,6 +7927,7 @@
             },
             "then": {
               "properties": {
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               },
@@ -7848,6 +7950,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false,
                 "fills_role": false
               }
@@ -7867,6 +7970,26 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
+                "fills_role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answer_type": {
+                  "const": "days"
+                }
+              },
+              "required": [
+                "answer_type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "choices": false,
+                "feeds_milestone": false,
                 "fills_role": false
               }
             }
@@ -7885,6 +8008,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false
               }
             }
@@ -7903,6 +8027,7 @@
             "then": {
               "properties": {
                 "choices": false,
+                "feeds_estimate": false,
                 "feeds_milestone": false
               }
             }
@@ -7946,7 +8071,12 @@
             "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
           },
           "estimate": {
-            "$ref": "#/components/schemas/Days"
+            "$ref": "#/components/schemas/Days",
+            "description": "This node's own work, not counting its children's;\ndeliverables and actions only. What waits on it starts that much later, and its\ndeadlines come that much earlier. A `days` decision that feeds it replaces it while\nanswered."
+          },
+          "feeds_estimate": {
+            "$ref": "#/components/schemas/Path",
+            "description": "The deliverable or action whose estimate this answer sets while it is answered."
           },
           "feeds_milestone": {
             "$ref": "#/components/schemas/Path"
@@ -8109,6 +8239,17 @@
               }
             ],
             "description": "A milestone's effective date; none for other kinds, or when nothing gives one."
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateInEffect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The estimate in effect of a deliverable or action; none when it has no estimate and no\nanswer feeds one."
           },
           "latest_start": {
             "anyOf": [
@@ -8645,6 +8786,11 @@
             "const": "feeds_milestone",
             "description": "A date decision's `feeds_milestone`.",
             "type": "string"
+          },
+          {
+            "const": "feeds_estimate",
+            "description": "A days decision's `feeds_estimate`.",
+            "type": "string"
           }
         ]
       },
@@ -8991,6 +9137,26 @@
             },
             "required": [
               "feeds_milestone"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A new `feeds_estimate`, or none.",
+            "properties": {
+              "feeds_estimate": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NodeKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "feeds_estimate"
             ],
             "type": "object"
           }
@@ -11831,6 +11997,11 @@
           {
             "const": "feeds_milestone",
             "description": "A date decision feeds a milestone inside.",
+            "type": "string"
+          },
+          {
+            "const": "feeds_estimate",
+            "description": "A days decision feeds the estimate of a deliverable or action inside.",
             "type": "string"
           },
           {
@@ -14748,6 +14919,7 @@
           "fills_role_cardinality",
           "several_filling_decisions",
           "feeds_milestone_not_milestone",
+          "feeds_estimate_not_work",
           "several_feeding_decisions",
           "several_final_milestones",
           "field_not_on_kind",

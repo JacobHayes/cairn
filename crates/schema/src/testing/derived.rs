@@ -4,10 +4,10 @@ use proptest::prelude::*;
 
 use super::model::bounded_vec;
 use super::{
-    arb_answer_value, arb_date, arb_deployment, arb_domain, arb_guard_failure, arb_identity_key,
-    arb_journey, arb_kind_key, arb_node_field, arb_node_key, arb_patch_id, arb_path,
-    arb_proposal_id, arb_revision, arb_role_key, arb_snooze_target, arb_stale_reason, arb_subject,
-    arb_timestamp, arb_when, arb_write,
+    arb_answer_value, arb_date, arb_days, arb_deployment, arb_domain, arb_guard_failure,
+    arb_identity_key, arb_journey, arb_kind_key, arb_node_field, arb_node_key, arb_patch_id,
+    arb_path, arb_proposal_id, arb_revision, arb_role_key, arb_snooze_target, arb_stale_reason,
+    arb_subject, arb_timestamp, arb_when, arb_write,
 };
 use crate::chain::{
     Chain, ChainList, Constraint, ConstraintSource, DependencyVia, FixedBy, FixedDate, Instant,
@@ -15,9 +15,9 @@ use crate::chain::{
 };
 use crate::derived::{
     Blocker, Bound, ChecklistCount, Consequences, Contribution, DateOrigin, DeriveInputs, Derived,
-    DisplayState, DomainDocument, DueBound, EffectiveDate, EffectiveParticipation, Explained,
-    NodeDates, NodeDerived, NodeMove, ParticipationOrigin, Progress, Real, Relevance,
-    RelevanceExplanation, Score, StaleConsequence, StallCause, Stalled,
+    DisplayState, DomainDocument, DueBound, EffectiveDate, EffectiveParticipation,
+    EstimateInEffect, Explained, NodeDates, NodeDerived, NodeMove, ParticipationOrigin, Progress,
+    Real, Relevance, RelevanceExplanation, Score, StaleConsequence, StallCause, Stalled,
 };
 use crate::limits::Limit;
 use crate::node::Direction;
@@ -60,7 +60,8 @@ fn arb_constraint_source() -> BoxedStrategy<ConstraintSource> {
                 via,
             }
         }),
-        arb_node_key().prop_map(|node| ConstraintSource::Estimate { node }),
+        (arb_node_key(), proptest::option::of(arb_node_key()))
+            .prop_map(|(node, fed_by)| ConstraintSource::Estimate { node, fed_by }),
         (arb_node_key(), arb_node_key())
             .prop_map(|(parent, child)| ConstraintSource::Containment { parent, child }),
     ]
@@ -293,6 +294,10 @@ fn arb_node_dates() -> BoxedStrategy<NodeDates> {
             prop::option::of(arb_date()),
         ),
         prop::collection::vec(arb_date_link(), 0..3),
+        prop::option::of(
+            (arb_days(), prop::option::of(arb_node_key()))
+                .prop_map(|(days, fed_by)| EstimateInEffect { days, fed_by }),
+        ),
     )
         .prop_map(
             |(
@@ -303,6 +308,7 @@ fn arb_node_dates() -> BoxedStrategy<NodeDates> {
                 shortfall,
                 (effective, not_before),
                 links,
+                estimate,
             )| {
                 NodeDates {
                     earliest_start,
@@ -314,6 +320,7 @@ fn arb_node_dates() -> BoxedStrategy<NodeDates> {
                     effective_date: effective.map(|(date, origin)| EffectiveDate { date, origin }),
                     not_before,
                     links,
+                    estimate,
                 }
             },
         )

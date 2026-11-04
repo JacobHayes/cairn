@@ -84,6 +84,10 @@ impl DerivedJourney<'_> {
             AnswerValue::MultiChoice(ids) => ids.iter().map(choice).collect::<Vec<_>>().join(", "),
             AnswerValue::Text(text) => text.as_str().to_owned(),
             AnswerValue::Date(date) => date.to_string(),
+            AnswerValue::Days(days) => match days.get() {
+                1 => "1 day".to_owned(),
+                count => format!("{count} days"),
+            },
             AnswerValue::Identity(identity) => {
                 names(&BTreeSet::from([identity.clone()]), deployment)
             }

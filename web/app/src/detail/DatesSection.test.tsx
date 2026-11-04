@@ -10,14 +10,14 @@ import { testView } from "./view.test-support.ts";
 
 const view = testView();
 
-function dates(key: string): string {
-  const detail = nodeDetail(view, key);
+function dates(key: string, shown = view): string {
+  const detail = nodeDetail(shown, key);
   if (detail === undefined) {
     throw new Error(`no ${key}`);
   }
   return renderToStaticMarkup(
     <MemoryRouter>
-      <DatesSection view={view} detail={detail} />
+      <DatesSection view={shown} detail={detail} />
     </MemoryRouter>,
   );
 }
@@ -48,5 +48,20 @@ describe("DatesSection (F7)", () => {
     expect(due && boundOrigin(due, "n_findings")).toBe("derived");
     const actual = { date: "2026-10-05", chain: { constraints: [], fixed: [{ instant: "n_report.start", date: "2026-10-05", fixed_by: "actual" as const }] } };
     expect(boundOrigin(actual, "n_report")).toBe("actual");
+  });
+
+  it("says where an estimate comes from, on the work and on every chain through it (E3)", () => {
+    const fed = structuredClone(testView());
+    const own = fed.derived.nodes["n_report"];
+    const chain = fed.derived.nodes["n_findings"]?.dates.due?.chain;
+    if (own === undefined || chain === undefined) {
+      throw new Error("the fixture view has no n_report chain");
+    }
+    own.dates.estimate = { days: 3, fed_by: "n_when" };
+    chain.constraints = chain.constraints.map((step) => (step.source === "estimate:n_report" ? { ...step, source: "estimate:n_report:n_when" } : step));
+    expect(dates("n_report", fed)).toMatch(/data-testid="estimate" data-fed="n_when">Takes <strong>3 days<\/strong>, from /);
+    expect(dates("n_findings", fed)).toContain("the estimate of Report, set by the answer to Meeting date");
+    expect(dates("n_report")).not.toContain('data-testid="estimate"');
+    expect(dates("n_findings")).not.toContain("set by the answer");
   });
 });

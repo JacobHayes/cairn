@@ -43,6 +43,16 @@ describe("editTargets (F7)", () => {
     expect(editTargets(from("dependency:n_report:n_pick:condition:n_pick"), view)).toEqual([]);
   });
 
+  it("routes an estimate a decision's answer sets through that answer, not the work's own estimate (E3)", () => {
+    const chain = due("n_findings");
+    const fed: Chain = { ...chain, constraints: chain.constraints.map((step) => (step.source === "estimate:n_report" ? { ...step, source: "estimate:n_report:n_when" } : step)) };
+    expect(editTargets(fed, view)).toEqual([
+      { edit: "pin", node: "n_report" },
+      { edit: "requirement", node: "n_report", requires: "n_findings" },
+      { edit: "answer", decision: "n_when" },
+    ]);
+  });
+
   it("offers nothing to edit for a fact", () => {
     const actual: Chain = { constraints: [], fixed: [{ instant: "created", date: "2026-10-01", fixed_by: "actual" }] };
     expect(editTargets(actual, view)).toEqual([]);

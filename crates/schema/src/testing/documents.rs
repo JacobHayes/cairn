@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use super::model::{bounded_set, bounded_vec, keyed};
 
 use super::{
-    ArbRefs, arb_annotation, arb_date, arb_email, arb_identity_key, arb_identity_set,
+    ArbRefs, arb_annotation, arb_date, arb_days, arb_email, arb_identity_key, arb_identity_set,
     arb_journey_id, arb_kind_key, arb_markdown, arb_node, arb_node_key, arb_reason,
     arb_recorded_revision, arb_revision, arb_role_key, arb_route_id, arb_slug, arb_timestamp,
     arb_title, arb_version_number, arb_when,
@@ -125,6 +125,7 @@ pub fn arb_answer_value() -> impl Strategy<Value = AnswerValue> {
             Err(error) => panic!("strategy exceeded a limit: {error}"),
         })),
         arb_when().prop_map(AnswerValue::Date),
+        arb_days().prop_map(AnswerValue::Days),
         arb_identity_key().prop_map(AnswerValue::Identity),
         arb_identity_set().prop_map(AnswerValue::IdentityList),
     ]

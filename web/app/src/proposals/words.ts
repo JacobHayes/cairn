@@ -7,7 +7,7 @@ import { ruleWords } from "../authoring/dates.ts";
 import type { Graph, GraphNode, Mutation } from "../authoring/graph.ts";
 import { answerWords, choiceNamed, choiceLabel } from "../status/answer.ts";
 import { SNOOZE_NODE_TAIL } from "../status/snooze.ts";
-import { dateWords } from "../status/when.ts";
+import { dateWords, daysWords } from "../status/when.ts";
 import { fieldWords, upperFirst } from "../status/words.ts";
 import { ITEM_GONE, nodeTitle } from "../ui/gone.ts";
 import type { ReviewItem } from "./model.ts";
@@ -82,6 +82,7 @@ export function fieldValueWords(field: string, value: unknown, names: Names): st
       return ruleWords(value, (source) => names.node(source));
     case "parent":
     case "feeds_milestone":
+    case "feeds_estimate":
       return typeof value === "string" ? quoted(names.node(value)) : JSON.stringify(value);
     case "fills_role":
       return typeof value === "string" ? quoted(names.role(value)) : JSON.stringify(value);
@@ -139,7 +140,7 @@ function fieldOf(value: Record<string, unknown>): [string, unknown] {
 function fieldSetWords(node: string, set: Record<string, unknown>, names: Names): string {
   const [field, value] = fieldOf(set);
   if (field === "estimate" && typeof value === "number") {
-    return `Set the estimate of ${node} to ${String(value)} days`;
+    return `Set the estimate of ${node} to ${daysWords(value)}`;
   }
   return `Set the ${fieldWords(field)} of ${node} to ${fieldValueWords(field, value, names)}`;
 }
@@ -172,7 +173,7 @@ export function mutationWords(mutation: Mutation, names: Names): string {
       return `Pin ${node(mutation.node)} to ${names.date(mutation.date)}`;
     case "shift_pin": {
       const days = mutation.offset_days;
-      return `Move the pin on ${node(mutation.node)} ${String(Math.abs(days))} days ${days < 0 ? "earlier" : "later"}`;
+      return `Move the pin on ${node(mutation.node)} ${daysWords(Math.abs(days))} ${days < 0 ? "earlier" : "later"}`;
     }
     case "clear_pin":
       return `Unpin ${node(mutation.node)}`;

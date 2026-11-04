@@ -88,12 +88,21 @@ nodes:
   - beta-start
   due_by:
     before: beta-end
+- key: n_beta_days
+  id: beta-days
+  kind: decision
+  title: Beta feedback days
+  prompt: How many days does beta feedback take?
+  answer_type: days
+  feeds_estimate: beta/feedback
 - key: n_beta_feedback
   id: feedback
   parent: beta
   kind: action
   title: Triage beta feedback
   estimate: 5
+  requires:
+  - beta-days
 - key: n_materials
   id: materials
   kind: group

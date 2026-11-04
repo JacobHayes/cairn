@@ -206,7 +206,7 @@ export interface DateRuleValue {
 }
 
 /** `crates/schema` `ValueKind`: what a loose value of a form is read as. */
-export type ValueKind = "id" | "route_id" | "journey_id" | "title" | "markdown" | "url" | "email" | { count: { limit: CountLimit } };
+export type ValueKind = "id" | "route_id" | "journey_id" | "days" | "title" | "markdown" | "url" | "email" | { count: { limit: CountLimit } };
 
 /** The `crates/schema` limits a form counts against, by name. */
 export type CountLimit = "node_count_max" | "edge_count_per_node_max" | "role_count_max" | "kind_count_max" | "resource_count_per_node_max" | "email_count_per_identity_max";

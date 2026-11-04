@@ -338,4 +338,3 @@ test("work that waits is started and finished, and a decision that waits is answ
   await expect(state(panel)).toContainText(/decided/i);
   await checkpoint(page);
 });
-

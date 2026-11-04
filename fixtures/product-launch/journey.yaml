@@ -88,3 +88,18 @@ steps:
       node: n_code_freeze
       end: finish
       date: "2026-11-04"
+- note: "Beta feedback is sized at ten days, the most the beta's window allows, and it starts late: the triage cannot finish by the beta's end."
+  today: "2026-11-09"
+  at: "2026-11-09T09:00:00Z"
+  actor:
+    user: u_ana
+  patch:
+    id: p_pl_05
+    target:
+      journey: j_launch
+    base_revision: 4
+    mutations:
+    - op: answer
+      decision: n_beta_days
+      value:
+        days: 10

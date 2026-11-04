@@ -1,7 +1,7 @@
 // A1a: a kind's form offers exactly the fields the engine lets that kind have, a decision's by
 // its answer type; a saved draft sends one mutation per changed field, and an answer-type
 // change replaces the node whole; limits are caught before anything is sent.
-import type { Schema } from "@cairn/client";
+import { ANSWER_TYPES, type Schema } from "@cairn/client";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { applyToDraft, seeded } from "./engine.test-support.ts";
@@ -33,6 +33,7 @@ const SAMPLE: Record<NodeField, unknown> = {
   choices: ["one"],
   fills_role: null,
   feeds_milestone: null,
+  feeds_estimate: null,
 };
 
 const node = (kind: NodeKind, answer?: AnswerType): GraphNode => ({
@@ -50,7 +51,7 @@ const cases: [NodeKind, AnswerType | undefined][] = [
   ["deliverable", undefined],
   ["action", undefined],
   ["milestone", undefined],
-  ...(["boolean", "single_choice", "multi_choice", "text", "date", "identity", "identity_list"] as const).map((answer): [NodeKind, AnswerType] => ["decision", answer]),
+  ...ANSWER_TYPES.map((answer): [NodeKind, AnswerType] => ["decision", answer]),
 ];
 
 describe("fieldsOf (A1a)", () => {

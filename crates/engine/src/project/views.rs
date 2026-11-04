@@ -51,6 +51,7 @@ impl DerivedJourney<'_> {
                         AnswerSpec::Boolean
                         | AnswerSpec::SingleChoice(_)
                         | AnswerSpec::MultiChoice(_)
+                        | AnswerSpec::Days { .. }
                         | AnswerSpec::Text => (None, None),
                     },
                     Payload::Deliverable(_)

@@ -92,6 +92,7 @@ const FIELD_NAMES: Record<string, string> = {
   choices: "choices",
   fills_role: "role it fills",
   feeds_milestone: "milestone it feeds",
+  feeds_estimate: "work whose estimate it sets",
 };
 
 export function fieldWords(field: string): string {

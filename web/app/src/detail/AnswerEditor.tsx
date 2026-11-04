@@ -2,29 +2,32 @@
 // the question, the input itself with what each choice would do beside it, a reason, and one
 // Save. Nothing is preselected; what is picked is a draft that survives a reload and is sent
 // only by Save, which is enabled only when the draft differs from what is stored. A decision
-// that fills a role or pins a milestone is the only way to change that value (E3), and says so.
+// that fills a role or pins a milestone is the only way to change that value (E3); the detail panel says so.
 // An identity answer picks an identity or names a new one, made in the same patch as the answer
 // (B3, E6). A decision is answered whatever it waits on: order is never a guard (D4).
 import type { Schema } from "@cairn/client";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { OFFSET_DAYS_MAX } from "@cairn/client";
+import { useValueProblems } from "../authoring/form-problems.ts";
 import { useProjected } from "../canvas/hooks.ts";
 import { valueOf } from "../data/keyed-read.ts";
 import { useDraft } from "../data/drafts.ts";
 import { newPatchId, type Mutation } from "../data/writes.ts";
 import { newIdentityKey } from "../people/model.ts";
 import { choiceId, choiceLabel } from "../status/answer.ts";
+import { CheckFailed } from "../authoring/parts.tsx";
 import { Button, Input as TextInput } from "../ui/kit.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { WhenInput } from "../ui/WhenInput.tsx";
-import { effectOf, effectOfOption, outgoing, sameAnswer } from "./answer.ts";
+import { effectOf, effectOfOption, outgoing, refusalIsStale, sameAnswer } from "./answer.ts";
 import { accepts, titleOf, type AnswerValue, type GraphNode, type NodeDetail, type Ready } from "./model.ts";
-import { IdentityOptions, NodeLink, Rationale } from "./parts.tsx";
+import { IdentityOptions, Rationale } from "./parts.tsx";
 import { useSavePreview } from "./preview.ts";
 import { Rejected } from "./Rejected.tsx";
-import { answerText, identityName, resolveIdentity, roleTitle } from "./sections.tsx";
+import { answerText, identityName, resolveIdentity } from "./sections.tsx";
 import { effectWords, savingWords } from "./words.ts";
-import { useFormDraft, useNodeWrite, type NodeWrite } from "./write.ts";
+import { useFormDraft, useNodeWrite, type NodeWrite, type Seen } from "./write.ts";
 
 type ChoiceEffect = Schema<"ChoiceEffect">;
 
@@ -62,8 +65,8 @@ function Checks({ options, chosen, onChange }: { options: [string, string][]; ch
   );
 }
 
-/** An answer of the decision's type, as typed (the proposal editor's input, 5.7; the inspector draws its own). */
-export function Input({ view, node, value, onChange }: { view: Ready; node: GraphNode; value: AnswerValue; onChange: (value: AnswerValue) => void }) {
+/** An answer of the decision's type, as typed (the proposal editor's input, 5.7; the inspector draws its own; a days answer is `DaysInput` over the text typed). */
+export function Input({ view, node, value, onChange }: { view: Ready; node: GraphNode; value: Exclude<AnswerValue, { days: number }>; onChange: (value: AnswerValue) => void }) {
   const choices: [string, string][] = (node.choices ?? []).map((choice) => [choiceId(choice), choiceLabel(choice)]);
   const identities: [string, string][] = (view.inputs.deployment.identities ?? []).map((identity) => [identity.key, identityName(view, identity.key)]);
   const select = (options: [string, string][], chosen: string, wrap: (id: string) => AnswerValue) => (
@@ -95,6 +98,36 @@ export function Input({ view, node, value, onChange }: { view: Ready; node: Grap
     return <WhenInput label="Answer" value={value.date} zone={view.inputs.timezone} onChange={(next) => { onChange({ date: next }); }} />;
   }
   return <TextInput aria-label="Answer" value={value.text} onChange={(event) => { onChange({ text: event.target.value }); }} />;
+}
+
+/** A9: what the engine says of days typed for a days answer: undefined text is nothing typed. */
+export function useDaysCheck(text: string | undefined) {
+  const check = useValueProblems(text === undefined ? [] : [{ field: "days", kind: "days", what: "An answer in days", value: text }]);
+  const problem = check.problems["days"];
+  return { ...check, problem, held: text !== undefined && (!check.checked || problem !== undefined) };
+}
+
+/** A9: a whole number of days, from none to the limit, as typed: `problem` is the engine's word on the text, said under the box. */
+export function DaysInput({ text, problem, onText }: { text: string; problem: string | undefined; onText: (text: string) => void }) {
+  const said = useId();
+  return (
+    <>
+      <TextInput
+        label="Days"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={OFFSET_DAYS_MAX}
+        step={1}
+        data-testid="answer"
+        aria-invalid={problem !== undefined}
+        {...(problem === undefined ? {} : { "aria-describedby": said })}
+        value={text}
+        onChange={(event) => { onText(event.target.value); }}
+      />
+      {problem === undefined ? null : <span id={said} className="muted small" role="alert">{problem}</span>}
+    </>
+  );
 }
 
 /**
@@ -134,6 +167,10 @@ interface InputProps {
   effects: readonly ChoiceEffect[] | undefined;
   named: string;
   onNamed: (text: string) => void;
+  /** The days as typed, for a days answer, and the engine's word on them. */
+  typed: string | undefined;
+  daysProblem: string | undefined;
+  onTyped: (text: string) => void;
 }
 
 const optionsOf = (node: GraphNode): [string, string][] => (node.choices ?? []).map((choice) => [choiceId(choice), choiceLabel(choice)]);
@@ -264,6 +301,8 @@ function AnswerInput(props: InputProps) {
       return <MultiInput {...props} />;
     case "date":
       return <WhenInput label="Answer" testid="answer" value={value !== undefined && "date" in value ? value.date : ""} zone={props.view.inputs.timezone} onChange={(date) => { pick({ date }); }} />;
+    case "days":
+      return <DaysInput text={props.typed ?? (value !== undefined && "days" in value ? String(value.days) : "")} problem={props.daysProblem} onText={props.onTyped} />;
     case "identity":
       return <IdentityInput {...props} />;
     case "identity_list":
@@ -313,14 +352,18 @@ function Why({ typed, recorded, editing, onChange, onEdit }: {
 }
 
 /** B2: whether someone else answered while this draft was made (what was recorded when it began is no longer), and the way to keep the draft anyway. */
-function useAnsweredMeanwhile(write: NodeWrite, node: string, form: ReturnType<typeof useFormDraft<AnswerValue>>, stored: AnswerValue | undefined) {
+function useAnsweredMeanwhile(write: NodeWrite, node: string, form: ReturnType<typeof useFormDraft<AnswerValue>>, typed: ReturnType<typeof useFormDraft<string>>, stored: AnswerValue | undefined) {
   const began = useFormDraft<AnswerValue | null>(write.journey, node, "answer-from");
+  const drafting = form.draft !== undefined || typed.draft !== undefined;
   return {
-    answered: form.draft !== undefined && began.draft !== undefined && !sameAnswer(form.draft.value, stored) && !sameAnswer(began.draft.value ?? undefined, stored),
+    answered: drafting && began.draft !== undefined && !sameAnswer(form.draft?.value, stored) && !sameAnswer(began.draft.value ?? undefined, stored),
     begin: () => { began.open(stored ?? null, write.seen); },
     keep: () => {
       if (form.draft !== undefined) {
         form.open(form.draft.value, write.seen);
+      }
+      if (typed.draft !== undefined) {
+        typed.open(typed.draft.value, write.seen);
       }
       began.open(stored ?? null, write.seen);
     },
@@ -347,64 +390,111 @@ function useChoiceEffects(view: Ready, node: string, open: boolean) {
   return projected?.applies === true ? projected.choices : undefined;
 }
 
-/** What the form holds, and what it would do: the drafts, what Save would send, and Save itself. */
 /** Minted once when someone is being named, so a preview of the draft is not invalidated by every keystroke. */
 function useMintedKey(naming: boolean): string {
   return useMemo(() => (naming ? newIdentityKey() : ""), [naming]);
 }
 
-function useAnswerForm(view: Ready, detail: NodeDetail) {
-  const write = useNodeWrite(view, `answer:${detail.node.key}`, detail.node.key);
-  // The new identity's name is part of the answer's draft: kept across a reload, gone with it.
-  const [namedDraft, setNamed] = useDraft<string>(`answer-identity:${write.journey}:${detail.node.key}`);
+/**
+ * The form's drafts: the answer, its reason, a new identity's name and the days as typed, kept
+ * across a reload, with what was recorded when the first of them began. `choose` drafts an answer
+ * against `began()`, what the person saw when they first touched the form, whichever input that was.
+ */
+function useAnswerDrafts(view: Ready, detail: NodeDetail, write: NodeWrite) {
   const { node, answer, rationale } = detail;
+  // The new identity's name is part of the answer's draft: kept across a reload, gone with it.
+  const [namedDraft, setNamed] = useDraft<string>(`answer-identity:${write.journey}:${node.key}`);
   const form = useFormDraft<AnswerValue>(write.journey, node.key, "answer");
   const why = useFormDraft<string>(write.journey, node.key, "answer-why");
-  const open = accepts(detail.derived, "answer");
-  const effects = useChoiceEffects(view, node.key, open);
+  // The days as typed: text that is no answer is neither lost nor saved.
+  const typed = useFormDraft<string>(write.journey, node.key, "answer-days-typed");
   const stored = resolvedAnswer(view, answer);
-  const meanwhile = useAnsweredMeanwhile(write, node.key, form, stored);
-  const named = namedDraft ?? "";
-  const identityKey = useMintedKey(named.trim() !== "");
-  const sending = outgoing({ stored, storedReason: rationale, draft: form.draft?.value, reason: why.draft?.value, named });
-  const mutations = sending === undefined ? undefined : answerMutations(node.key, sending.value, named, sending.reason, () => identityKey);
-  const caused = useSavePreview(view, mutations);
-  const newAnswer = form.draft !== undefined && !sameAnswer(form.draft.value, stored);
-  const canSave = sending !== undefined && !write.disabled;
-  const close = () => {
-    setNamed(undefined);
-    form.close();
-    why.close();
-    meanwhile.close();
+  const meanwhile = useAnsweredMeanwhile(write, node.key, form, typed, stored);
+  const began = (): Seen => {
+    const seen = form.draft ?? typed.draft;
+    if (seen === undefined) {
+      meanwhile.begin();
+      return write.seen;
+    }
+    return seen;
+  };
+  const choose = (value: AnswerValue, seen: Seen) => {
+    if (form.draft === undefined) {
+      form.open(value, seen);
+    } else {
+      form.change(value);
+    }
+    // A different answer is a new answer: the reason inherited from "Edit reason" goes (B2).
+    if (!sameAnswer(value, stored) && why.draft !== undefined && why.draft.value === rationale) {
+      why.open("", form.draft ?? seen);
+    }
   };
   return {
-    write,
     form,
     why,
-    named,
-    setNamed,
+    typed,
     stored,
+    meanwhile,
+    named: namedDraft ?? "",
+    setNamed,
+    began,
+    choose,
+    close: () => {
+      setNamed(undefined);
+      typed.close();
+      form.close();
+      why.close();
+      meanwhile.close();
+    },
+  };
+}
+
+/** What the form holds, and what it would do: the drafts, what Save would send, and Save itself. */
+function useAnswerForm(view: Ready, detail: NodeDetail) {
+  const write = useNodeWrite(view, `answer:${detail.node.key}`, detail.node.key);
+  const drafts = useAnswerDrafts(view, detail, write);
+  const { node, rationale } = detail;
+  const { form, why, stored, named, close } = drafts;
+  const open = accepts(detail.derived, "answer");
+  const effects = useChoiceEffects(view, node.key, open);
+  // Only a days decision reads the days typed: a draft left from before its answer type changed holds nothing back.
+  const typed = node.answer_type === "days" ? drafts.typed.draft?.value : undefined;
+  const days = useDaysCheck(typed);
+  const identityKey = useMintedKey(named.trim() !== "");
+  const state = { stored, storedReason: rationale, draft: form.draft?.value, reason: why.draft?.value, named };
+  const toSend = (daysHeld: boolean) => {
+    const sending = outgoing({ ...state, daysHeld });
+    return sending === undefined ? undefined : answerMutations(node.key, sending.value, named, sending.reason, () => identityKey);
+  };
+  const mutations = toSend(days.held);
+  const caused = useSavePreview(view, mutations);
+  const newAnswer = form.draft !== undefined && !sameAnswer(form.draft.value, stored);
+  const canSave = mutations !== undefined && !write.disabled;
+  const refused = write.failed?.attempt.mutations;
+  return {
+    write,
+    ...drafts,
+    typed,
+    days,
     effects,
     newAnswer,
     canSave,
-    close,
     open,
-    meanwhile,
-    preview: form.draft === undefined || !newAnswer ? undefined : savingWords(effectOf(effects, form.draft.value), caused, (key) => titleOf(view, key)),
-    pick: (value: AnswerValue) => {
-      if (form.draft === undefined) {
-        form.open(value, write.seen);
-        meanwhile.begin();
-      } else {
-        form.change(value);
-      }
-      // A different answer is a new answer: the reason inherited from "Edit reason" goes (B2).
-      if (!sameAnswer(value, stored) && why.draft !== undefined && why.draft.value === rationale) {
-        why.open("", form.draft ?? write.seen);
+    type: (text: string) => {
+      const seen = drafts.began();
+      drafts.typed.open(text, seen);
+      // The number goes into the draft as typed; the engine says whether it is an answer, and Save waits for it.
+      const count = Number(text);
+      if (text.trim() !== "" && Number.isFinite(count)) {
+        drafts.choose({ days: count }, seen);
       }
     },
+    // A refusal (and the repairs it offers) is of what was sent: once the form holds anything else, it is set aside. A refusal of just what the form holds stands while the days are being checked.
+    staleRejection: refused !== undefined && (days.problem !== undefined || refusalIsStale(refused, toSend(false))),
+    preview: form.draft === undefined || !newAnswer || days.held ? undefined : savingWords(effectOf(effects, form.draft.value), caused, (key) => titleOf(view, key)),
+    pick: (value: AnswerValue) => { drafts.choose(value, drafts.began()); },
     save: async () => {
-      if (!canSave || mutations === undefined) {
+      if (!canSave) {
         return;
       }
       const landed = write.run(mutations, form.draft ?? why.draft ?? write.seen, newPatchId());
@@ -459,13 +549,7 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
       {asked && description !== "" ? <Markdown text={description} data-testid="description" /> : null}
       <Markdown className="question" text={asked ? (node.prompt ?? "") : description} data-testid="prompt" />
       {node.help === undefined ? null : <Markdown className="muted small" text={node.help} />}
-      <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} />
-      {node.fills_role === undefined ? null : <span className="muted small">Your answer fills the role {roleTitle(view, node.fills_role)}.</span>}
-      {node.feeds_milestone === undefined ? null : (
-        <span className="muted small">
-          Your answer pins <NodeLink view={view} node={node.feeds_milestone} />.
-        </span>
-      )}
+      <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} typed={state.typed} daysProblem={state.days.problem} onTyped={state.type} />
       <Why
         typed={why.draft?.value}
         recorded={rationale}
@@ -487,7 +571,15 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
           {menu}
         </span>
       )}
-      <Rejected view={view} write={write} onResolved={state.close} />
+      <CheckFailed failure={state.days.failure} retry={state.days.retry} />
+      {state.staleRejection ? (
+        <span className="muted small row" data-testid="refusal-set-aside">
+          The last save was refused, and the form has changed since.
+          <Button onClick={write.dismiss}>Dismiss</Button>
+        </span>
+      ) : (
+        <Rejected view={view} write={write} onResolved={state.close} />
+      )}
     </div>
   );
 }

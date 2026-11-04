@@ -107,7 +107,7 @@ export function DateConflictResolver({ view, write, violations, onResolved, onRe
   const more = violations.some((violation) => violation.chains?.more === true);
   return (
     <div className="stack" data-testid="date-conflict">
-      <strong>That date contradicts the plan: a chain needs more days than it allows.</strong>
+      <strong>This change contradicts the plan: a chain needs more days than it allows.</strong>
       {chains.map((short, at) => (
         <ShortfallView
           key={at}

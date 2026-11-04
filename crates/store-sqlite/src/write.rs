@@ -699,7 +699,8 @@ pub(crate) fn answer_identities(value: &AnswerValue) -> Vec<cairn_schema::Identi
         | AnswerValue::SingleChoice(_)
         | AnswerValue::MultiChoice(_)
         | AnswerValue::Text(_)
-        | AnswerValue::Date(_) => Vec::new(),
+        | AnswerValue::Date(_)
+        | AnswerValue::Days(_) => Vec::new(),
     }
 }
 

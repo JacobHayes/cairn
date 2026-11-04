@@ -7,7 +7,7 @@ use crate::limits::{Limit, LimitExceeded};
 
 /// Declares a `u32` newtype that serializes as a number and checks `$check` on parse.
 macro_rules! bounded_number {
-    ($(#[$doc:meta])* $name:ident, $minimum:expr, $maximum:expr, $check:expr) => {
+    ($(#[$doc:meta])* $name:ident, $minimum:expr, $maximum:expr, $limit:expr, $description:expr, $check:expr) => {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(u32);
@@ -44,7 +44,25 @@ macro_rules! bounded_number {
 
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let value = u32::deserialize(deserializer)?;
+                let value = i64::deserialize(deserializer)?;
+                let value = u32::try_from(value).map_err(|_| {
+                    let limit: Option<Limit> = $limit;
+                    serde::de::Error::custom(match (value < 0, limit) {
+                        (true, Some(limit)) => format!(
+                            "{value} is below the least allowed, {}; at most {} ({}).",
+                            $minimum,
+                            limit.max(),
+                            limit.name()
+                        ),
+                        (true, None) => format!("{value} is below the least allowed, {}.", $minimum),
+                        (false, Some(limit)) => format!(
+                            "{value} is above the most allowed, {} ({}).",
+                            limit.max(),
+                            limit.name()
+                        ),
+                        (false, None) => format!("{value} is above the most allowed, {}.", u32::MAX),
+                    })
+                })?;
                 Self::try_from(value).map_err(serde::de::Error::custom)
             }
         }
@@ -60,6 +78,12 @@ macro_rules! bounded_number {
                 let mut schema = schemars::json_schema!({ "type": "integer", "minimum": minimum });
                 if let Some(maximum) = maximum {
                     schema.insert("maximum".into(), maximum.into());
+                }
+                let description: Option<&str> = $description;
+                if let Some(description) = description {
+                    // A number with a unit says it once, in the sketch of every field that holds it.
+                    schema.insert("description".into(), description.into());
+                    schema.insert("x-sketch".into(), true.into());
                 }
                 schema
             }
@@ -101,12 +125,16 @@ bounded_number!(
     Revision,
     0,
     None,
+    None,
+    None,
     |_| Ok(())
 );
 bounded_number!(
     /// A route version's number, counting from 1 (A11).
     VersionNumber,
     1,
+    None,
+    None,
     None,
     |value| if value == 0 {
         Err(NumberError::Zero)
@@ -119,6 +147,8 @@ bounded_number!(
     Days,
     0,
     Some(crate::limits::OFFSET_DAYS_MAX),
+    Some(Limit::OffsetDays),
+    Some("Whole calendar days in the deployment's time zone"),
     |value| within(Limit::OffsetDays)(value)
 );
 bounded_number!(
@@ -126,6 +156,8 @@ bounded_number!(
     Weight,
     0,
     Some(crate::limits::WEIGHT_MAX),
+    Some(Limit::Weight),
+    None,
     |value| within(Limit::Weight)(value)
 );
 
@@ -254,6 +286,29 @@ mod tests {
         assert!(serde_json::from_str::<Days>("-1").is_err());
         assert!(serde_json::from_str::<Weight>("-1").is_err());
         assert!(serde_json::from_str::<Weight>("1.5").is_err());
+    }
+
+    #[test]
+    fn a_number_too_large_for_the_type_is_called_too_large_not_too_small() {
+        let large = serde_json::from_str::<Days>("4294967296").unwrap_err();
+        assert!(
+            large.to_string().contains("above the most allowed"),
+            "{large}"
+        );
+        assert!(
+            large.to_string().contains(Limit::OffsetDays.name()),
+            "{large}"
+        );
+        let small = serde_json::from_str::<Days>("-1").unwrap_err();
+        assert!(
+            small.to_string().contains("below the least allowed"),
+            "{small}"
+        );
+        let revision = serde_json::from_str::<Revision>("4294967296").unwrap_err();
+        assert!(
+            revision.to_string().contains("above the most allowed"),
+            "{revision}"
+        );
     }
 
     #[test]

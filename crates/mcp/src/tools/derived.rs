@@ -8,11 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use cairn_schema::{
     AgentRow, Annotation, AnswerEffects, AnswerValue, Blocker, Bound, Chain, ChecklistCount,
     Constraint, ConstraintSource, Contribution, Cursor, Date, DisplayState, DueBound,
-    EffectiveDate, EffectiveParticipation, Explained, ExplainedField, ExplanationPage, Guard,
-    Instant, InstantPoint, JourneyId, KeyRefs, KindKey, Level, LevelDateLink, LevelDisplay,
-    LevelNode, LevelQuery, ListFlag, ListQuery, Markdown, Node, NodeDerived, NodeKey, NodeKind,
-    NodeMove, NodeState, Overrides, Progress, Real, Relevance, RelevanceExplanation, RemovalRead,
-    Score, ShortChain, Snapshot, SnoozeTarget, SortBy, StaleReason, StillWaiting, When,
+    EffectiveDate, EffectiveParticipation, EstimateInEffect, Explained, ExplainedField,
+    ExplanationPage, Guard, Instant, InstantPoint, JourneyId, KeyRefs, KindKey, Level,
+    LevelDateLink, LevelDisplay, LevelNode, LevelQuery, ListFlag, ListQuery, Markdown, Node,
+    NodeDerived, NodeKey, NodeKind, NodeMove, NodeState, Overrides, Progress, Real, Relevance,
+    RelevanceExplanation, RemovalRead, Score, ShortChain, Snapshot, SnoozeTarget, SortBy,
+    StaleReason, StillWaiting, When,
 };
 use cairn_service::{Call, ChildEntry, NodeDetail};
 use schemars::JsonSchema;
@@ -427,6 +428,10 @@ pub(crate) struct LeanDates {
     effective_date: Option<EffectiveDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     not_before: Option<Date>,
+    /// The estimate in effect: the answer of the days decision that feeds it (`fed_by`) while
+    /// answered, else the node's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    estimate: Option<EstimateInEffect>,
 }
 
 /// The latest start: its date, and its chain unless that is the due chain.
@@ -450,6 +455,7 @@ impl LeanDates {
             shortfall,
             effective_date,
             not_before,
+            estimate,
             links: _,
         } = dates;
         let latest_start = latest_start.map(|latest| LatestStart {
@@ -468,6 +474,7 @@ impl LeanDates {
             shortfall,
             effective_date,
             not_before,
+            estimate,
         }
     }
 }
@@ -479,7 +486,7 @@ fn repeats_due(key: &NodeKey, latest: &Chain, due: &Chain) -> bool {
         return false;
     }
     let own_estimate = |constraint: &Constraint| {
-        constraint.source == ConstraintSource::Estimate { node: key.clone() }
+        matches!(&constraint.source, ConstraintSource::Estimate { node, .. } if node == key)
             && constraint.after
                 == Instant::Node {
                     node: key.clone(),

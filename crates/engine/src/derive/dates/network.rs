@@ -4,8 +4,11 @@
 //! constraints; the layers seed them onto slots.
 
 use cairn_schema::limits::NODE_COUNT_MAX;
+use std::collections::BTreeMap;
+
 use cairn_schema::{
-    AnswerSpec, DateRule, DateSource, Direction, KeyRefs, Node, NodeKey, Payload, Relevance, State,
+    AnswerSpec, AnswerValue, DateRule, DateSource, Direction, EstimateInEffect, KeyRefs, Node,
+    NodeKey, Payload, Relevance, State,
 };
 
 use crate::derive::dependencies::{
@@ -15,6 +18,7 @@ use crate::derive::relevance::Relevances;
 use crate::derive::skip::Skips;
 use crate::derive::stored_state;
 use crate::graph::Document;
+use crate::validate::state::estimate_feeders;
 
 /// Slots per node: the four instants, [`Point::ALL`].
 const POINTS: usize = Point::ALL.len();
@@ -118,6 +122,8 @@ pub(crate) struct Scope {
     /// Stored `done` or `decided`. Not skipped. A milestone done by its date is not: it has
     /// no recorded finish.
     finished: Vec<bool>,
+    /// The estimate in effect of each deliverable and action that has one (A9, E3).
+    estimates: Vec<Option<EstimateInEffect>>,
 }
 
 impl Scope {
@@ -134,8 +140,9 @@ impl Scope {
     ) -> Self {
         let keys = (0..dependencies.node_count()).filter_map(|at| dependencies.key(index(at)));
         let mut scope = Scope::empty(layer, EdgeSet::Pruned);
+        let feeders = estimate_feeders(document);
         for key in keys {
-            scope.read(document, relevance, skips, key);
+            scope.read(document, relevance, skips, &feeders, key);
         }
         assert_eq!(scope.relevance.len(), dependencies.node_count());
         assert!(
@@ -161,13 +168,28 @@ impl Scope {
             started: Vec::new(),
             underway: Vec::new(),
             finished: Vec::new(),
+            estimates: Vec::new(),
         }
     }
 
     /// Reads one node: relevance, skip, and how far along it is.
-    fn read(&mut self, document: &Document, relevance: &Relevances, skips: &Skips, key: &NodeKey) {
+    fn read(
+        &mut self,
+        document: &Document,
+        relevance: &Relevances,
+        skips: &Skips,
+        feeders: &BTreeMap<&NodeKey, &NodeKey>,
+        key: &NodeKey,
+    ) {
         let layer = self.layer;
         self.relevance.push(relevance.value(key));
+        // Work that is not relevant takes no days; it has no dates to read one against.
+        let in_scope = relevance.value(key) != Relevance::NotRelevant;
+        self.estimates.push(
+            in_scope
+                .then(|| estimate_in_effect(document, relevance, feeders, key))
+                .flatten(),
+        );
         let node = document.nodes.get(key);
         let state = node.map(|node| stored_state(document, node));
         let skipped = node
@@ -217,6 +239,13 @@ impl Scope {
         self.zero.get(node.get()).copied().unwrap_or(false)
     }
 
+    /// The node's estimate in days: the answer that feeds it while in effect, else its own;
+    /// zero without either.
+    #[must_use]
+    pub(crate) fn estimate_days(&self, node: NodeIndex) -> i32 {
+        days_of(self.estimates.get(node.get()).and_then(Option::as_ref))
+    }
+
     /// A recorded start (execution layer): held at its finish, as a start frees nothing.
     #[must_use]
     pub(crate) fn started(&self, node: NodeIndex) -> bool {
@@ -246,6 +275,8 @@ pub(crate) struct Network {
     node_count: usize,
     /// Per node: a decision or milestone, whose start is its finish.
     single: Vec<bool>,
+    /// Per node: its estimate in effect, kept for the chains and the moves that revise it.
+    estimates: Vec<Option<EstimateInEffect>>,
     constraints: Vec<Constraint>,
     /// Constraint positions by `before` slot, with per-slot offsets.
     outgoing: Vec<u32>,
@@ -256,6 +287,12 @@ pub(crate) struct Network {
 }
 
 impl Network {
+    /// The node's estimate in effect (A9, E3): none for a node that has none.
+    #[must_use]
+    pub(crate) fn estimate(&self, node: NodeIndex) -> Option<&EstimateInEffect> {
+        self.estimates.get(node.get()).and_then(Option::as_ref)
+    }
+
     /// Builds the network of a graph from its dependency graph and its scope.
     #[must_use]
     pub(crate) fn build(document: &Document, dependencies: &Dependencies, scope: &Scope) -> Self {
@@ -284,11 +321,12 @@ impl Network {
         let network = Network {
             node_count,
             single,
+            estimates: scope.estimates.clone(),
             ..Network::default()
         };
         let mut constraints = Vec::new();
         for edge in dependencies.edges(scope.edges) {
-            network.push_edge(document, dependencies, scope, *edge, &mut constraints);
+            network.push_edge(scope, *edge, &mut constraints);
         }
         for node in document.nodes.values() {
             let Some(at) = dependencies.node_index(&node.key) else {
@@ -308,22 +346,12 @@ impl Network {
     /// In the execution layer an edge into the start of work that is underway ends at the
     /// node's held instant instead (see [`Network::held`]), exempt once the node is finished:
     /// a recorded finish never answers to what it went ahead of.
-    fn push_edge(
-        &self,
-        document: &Document,
-        dependencies: &Dependencies,
-        scope: &Scope,
-        edge: Edge,
-        out: &mut Vec<Constraint>,
-    ) {
+    fn push_edge(&self, scope: &Scope, edge: Edge, out: &mut Vec<Constraint>) {
         let node = edge.dependent.node;
         let offset_days = match edge.source {
             EdgeSource::Work => {
-                let found = dependencies
-                    .key(node)
-                    .and_then(|key| document.nodes.get(key));
                 let zero = scope.zero(node);
-                found.filter(|_| !zero).map_or(0, estimate_days)
+                if zero { 0 } else { scope.estimate_days(node) }
             }
             EdgeSource::Entry
             | EdgeSource::Chain
@@ -619,12 +647,47 @@ fn undecided(scope: &Scope, node: NodeIndex) -> bool {
     scope.relevance(node) == Relevance::Undecided
 }
 
-/// A9: a deliverable's or action's estimate in days; zero for any other kind or without one.
+/// A9, E3: the estimate in effect of a deliverable or action: the answer of the decision
+/// that feeds it (`feeders`, by node) while that answer is in effect, else the node's own
+/// estimate; none for any other kind, or with neither.
 #[must_use]
-pub(crate) fn estimate_days(node: &Node<KeyRefs>) -> i32 {
-    node.payload
-        .estimate()
-        .map_or(0, |days| i32::try_from(days.get()).unwrap_or(i32::MAX))
+pub(crate) fn estimate_in_effect(
+    document: &Document,
+    relevance: &Relevances,
+    feeders: &BTreeMap<&NodeKey, &NodeKey>,
+    key: &NodeKey,
+) -> Option<EstimateInEffect> {
+    let node = document.nodes.get(key)?;
+    if !matches!(node.payload, Payload::Deliverable(_) | Payload::Action(_)) {
+        return None;
+    }
+    let fed = feeders.get(key).and_then(|decision| {
+        match relevance.answer_in_effect(document, decision)? {
+            AnswerValue::Days(days) => Some(EstimateInEffect {
+                days: *days,
+                fed_by: Some((*decision).clone()),
+            }),
+            AnswerValue::Boolean(_)
+            | AnswerValue::SingleChoice(_)
+            | AnswerValue::MultiChoice(_)
+            | AnswerValue::Text(_)
+            | AnswerValue::Date(_)
+            | AnswerValue::Identity(_)
+            | AnswerValue::IdentityList(_) => None,
+        }
+    });
+    fed.or_else(|| {
+        node.payload
+            .estimate()
+            .map(|days| EstimateInEffect { days, fed_by: None })
+    })
+}
+
+/// The days of an estimate in effect; zero without one.
+fn days_of(estimate: Option<&EstimateInEffect>) -> i32 {
+    estimate.map_or(0, |found| {
+        i32::try_from(found.days.get()).unwrap_or(i32::MAX)
+    })
 }
 
 /// A8: a rule's offset with its direction's sign: positive after its sources, negative

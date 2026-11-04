@@ -220,7 +220,9 @@ fn equal_fits(spec: &AnswerSpec<KeyRefs>, value: &ConditionValue) -> bool {
             AnswerSpec::Text => matches!(value, ConditionValue::Text(_)),
             AnswerSpec::Date { .. } => parses::<Date>(value),
             AnswerSpec::Identity { .. } => parses::<IdentityKey>(value),
-            AnswerSpec::MultiChoice(_) | AnswerSpec::IdentityList { .. } => false,
+            AnswerSpec::MultiChoice(_)
+            | AnswerSpec::Days { .. }
+            | AnswerSpec::IdentityList { .. } => false,
         }
 }
 
@@ -234,6 +236,7 @@ fn member_fits(spec: &AnswerSpec<KeyRefs>, value: &ConditionValue) -> bool {
             AnswerSpec::Boolean
             | AnswerSpec::SingleChoice(_)
             | AnswerSpec::Date { .. }
+            | AnswerSpec::Days { .. }
             | AnswerSpec::Identity { .. } => false,
         }
 }
@@ -276,7 +279,7 @@ fn date_rules(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation>
 }
 
 /// A6 and E3: `fills_role` names a role of matching cardinality; `feeds_milestone` names a
-/// milestone.
+/// milestone; `feeds_estimate` names a deliverable or an action.
 fn answer_spec(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation>) {
     let Payload::Decision(decision) = &node.payload else {
         return;
@@ -305,10 +308,30 @@ fn answer_spec(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation
                 out.push(related_to(found, field, milestone));
             }
         }
+        AnswerSpec::Days {
+            feeds_estimate: Some(work),
+        } => {
+            let field = Some(NodeField::FeedsEstimate);
+            let Some(target) = resolve(check, node, work, field, out) else {
+                return;
+            };
+            if !ReferenceField::FeedsEstimate.takes(target.kind(), None) {
+                let found = at_node(
+                    check.tree,
+                    &node.key,
+                    ViolationCode::FeedsEstimateNotWork,
+                    "a days decision feeds a deliverable or an action",
+                );
+                out.push(related_to(found, field, work));
+            }
+        }
         AnswerSpec::Identity { fills_role: None }
         | AnswerSpec::IdentityList { fills_role: None }
         | AnswerSpec::Date {
             feeds_milestone: None,
+        }
+        | AnswerSpec::Days {
+            feeds_estimate: None,
         }
         | AnswerSpec::Boolean
         | AnswerSpec::SingleChoice(_)
@@ -425,11 +448,12 @@ fn resources(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation>)
 }
 
 /// Invariants: at most one `final` milestone per graph, one filling decision per role, and
-/// one feeding decision per milestone.
+/// one feeding decision per milestone and per estimate.
 fn one_per_graph(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
     let mut finals: Vec<&NodeKey> = Vec::new();
     let mut fillers: BTreeMap<&RoleKey, Vec<&NodeKey>> = BTreeMap::new();
     let mut feeders: BTreeMap<&NodeKey, Vec<&NodeKey>> = BTreeMap::new();
+    let mut estimators: BTreeMap<&NodeKey, Vec<&NodeKey>> = BTreeMap::new();
     for node in check.document.nodes.values() {
         match &node.payload {
             Payload::Milestone(milestone) if milestone.is_final => finals.push(&node.key),
@@ -447,10 +471,18 @@ fn one_per_graph(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
                 } => {
                     feeders.entry(milestone).or_default().push(&node.key);
                 }
+                AnswerSpec::Days {
+                    feeds_estimate: Some(work),
+                } => {
+                    estimators.entry(work).or_default().push(&node.key);
+                }
                 AnswerSpec::Identity { fills_role: None }
                 | AnswerSpec::IdentityList { fills_role: None }
                 | AnswerSpec::Date {
                     feeds_milestone: None,
+                }
+                | AnswerSpec::Days {
+                    feeds_estimate: None,
                 }
                 | AnswerSpec::Boolean
                 | AnswerSpec::SingleChoice(_)
@@ -463,6 +495,18 @@ fn one_per_graph(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
             | Payload::Group => {}
         }
     }
+    report_several(check, finals, fillers, feeders, estimators, out);
+}
+
+/// Reports each holder of a field that only one node may hold, when several do.
+fn report_several(
+    check: &GraphCheck<'_>,
+    finals: Vec<&NodeKey>,
+    fillers: BTreeMap<&RoleKey, Vec<&NodeKey>>,
+    feeders: BTreeMap<&NodeKey, Vec<&NodeKey>>,
+    estimators: BTreeMap<&NodeKey, Vec<&NodeKey>>,
+    out: &mut Vec<Violation>,
+) {
     let groups = std::iter::once((
         ViolationCode::SeveralFinalMilestones,
         NodeField::Final,
@@ -479,6 +523,13 @@ fn one_per_graph(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
         (
             ViolationCode::SeveralFeedingDecisions,
             NodeField::FeedsMilestone,
+            keys,
+        )
+    }))
+    .chain(estimators.into_values().map(|keys| {
+        (
+            ViolationCode::SeveralFeedingDecisions,
+            NodeField::FeedsEstimate,
             keys,
         )
     }));

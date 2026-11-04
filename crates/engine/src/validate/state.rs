@@ -147,7 +147,8 @@ pub(crate) fn role_filled_by(node: &cairn_schema::Node<cairn_schema::KeyRefs>) -
             | AnswerSpec::SingleChoice(_)
             | AnswerSpec::MultiChoice(_)
             | AnswerSpec::Text
-            | AnswerSpec::Date { .. } => None,
+            | AnswerSpec::Date { .. }
+            | AnswerSpec::Days { .. } => None,
         },
         _ => None,
     }
@@ -174,6 +175,28 @@ pub(crate) fn feeding_decisions(document: &cairn_schema::Graph) -> BTreeMap<&Nod
             } = &decision.answer
         {
             feeders.insert(milestone, &node.key);
+        }
+    }
+    feeders
+}
+
+/// The decision that feeds each deliverable's or action's estimate (E3).
+///
+/// Cost: one pass over the nodes building a map of at most one entry per decision, so at most
+/// `node_count_max` entries: O(N log N), run once per layer a derivation reads (the plan's and
+/// the execution's) and once per plan check; each node then costs one O(log N) lookup. The
+/// date network's constraint bound is unchanged, since a fed estimate replaces the node's own
+/// constraint rather than adding one.
+#[must_use]
+pub(crate) fn estimate_feeders(document: &cairn_schema::Graph) -> BTreeMap<&NodeKey, &NodeKey> {
+    let mut feeders = BTreeMap::new();
+    for node in document.nodes.values() {
+        if let Payload::Decision(decision) = &node.payload
+            && let AnswerSpec::Days {
+                feeds_estimate: Some(work),
+            } = &decision.answer
+        {
+            feeders.insert(work, &node.key);
         }
     }
     feeders

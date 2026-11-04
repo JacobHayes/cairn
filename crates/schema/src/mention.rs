@@ -72,7 +72,8 @@ impl Graph {
                 | AnswerValue::SingleChoice(_)
                 | AnswerValue::MultiChoice(_)
                 | AnswerValue::Text(_)
-                | AnswerValue::Date(_) => {}
+                | AnswerValue::Date(_)
+                | AnswerValue::Days(_) => {}
             }
         }
         for (role, identities) in &self.state.role_fills {

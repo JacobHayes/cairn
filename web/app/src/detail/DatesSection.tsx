@@ -7,10 +7,10 @@ import type { ReactNode } from "react";
 
 import { dateLinkId } from "../canvas/pointed.tsx";
 import { dateLinkRowWords } from "../canvas/dates.ts";
-import { dateWords, originWord } from "../status/when.ts";
+import { dateWords, daysWords, originWord } from "../status/when.ts";
 import { ChainView } from "./ChainView.tsx";
 import { parseInstant, type Bound } from "./explain.ts";
-import { nodeOf, titleOf, type Mutation, type NodeDetail, type Ready } from "./model.ts";
+import { estimateFeeder, nodeOf, titleOf, type Mutation, type NodeDetail, type Ready } from "./model.ts";
 import { LinkedDateRow, NodeLink, Section } from "./parts.tsx";
 import { ShortfallView } from "./ShortfallView.tsx";
 import { Words } from "../ui/Words.tsx";
@@ -57,6 +57,24 @@ function BoundWhy({ view, node, label, bound, said = false }: { view: Ready; nod
     <div className="date-row" data-testid="date-why" data-label={label} data-origin={boundOrigin(bound, node)}>
       <span className="date-label">{label}</span> {said ? null : <BoundFact view={view} node={node} bound={bound} />}
       <ChainView view={view} chain={bound.chain} />
+    </div>
+  );
+}
+
+/**
+ * A9, E3: how long the node's own work takes, and where that number comes from: a decision's answer
+ * while it is in effect, the node's own estimate otherwise (said with the decision that will replace it).
+ */
+function Estimate({ view, detail }: { view: Ready; detail: NodeDetail }) {
+  const { estimate } = detail.derived.dates;
+  const feeder = estimate?.fed_by ?? estimateFeeder(view, detail.node.key)?.key;
+  if (estimate == null && feeder === undefined) {
+    return null;
+  }
+  const link = feeder === undefined ? null : <NodeLink view={view} node={feeder} />;
+  return (
+    <div className="date-row" data-testid="estimate" data-fed={estimate?.fed_by ?? undefined}>
+      {estimate == null ? <>No estimate unless {link} sets one</> : <>Takes <strong>{daysWords(estimate.days)}</strong>{estimate.fed_by == null ? (link === null ? null : <>{" "}unless {link} sets it</>) : <>, from {link}</>}</>}
     </div>
   );
 }
@@ -130,6 +148,7 @@ export function DatesSection({
           <span className="date-label">Due</span> <BoundFact view={view} node={key} bound={dates.due} />
         </div>
       )}
+      <Estimate view={view} detail={detail} />
       <Actuals view={view} detail={detail} />
       <LinkedDates view={view} detail={detail} />
       <details className="date-more" data-testid="more-dates">

@@ -48,6 +48,8 @@ function fixWords(each: Schema<"Dangling">, tree: Tree): string {
           return cleared ? `clear its ${name} rule` : `measure its ${name} rule without what is removed`;
         case "feeds_milestone":
           return "stop it pinning the milestone";
+        case "feeds_estimate":
+          return "stop it setting the estimate";
         default:
           return "stop it filling the role";
       }

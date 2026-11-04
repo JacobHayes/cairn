@@ -18,7 +18,7 @@ import { CheckFailed, FieldBox, Picker } from "../authoring/parts.tsx";
 import { useDraft } from "../data/drafts.ts";
 import type { Deployment } from "../data/host.ts";
 import { subjectOf } from "../data/writes.ts";
-import { Input as AnswerInput } from "../detail/AnswerEditor.tsx";
+import { Input as AnswerInput, DaysInput, useDaysCheck } from "../detail/AnswerEditor.tsx";
 import { checklistOf, type Ready } from "../detail/model.ts";
 import { Section } from "../detail/parts.tsx";
 import { fieldWords } from "../status/words.ts";
@@ -166,7 +166,8 @@ const LINE_FIELDS = ["id", "title"] as const;
 const MARKDOWN_FIELDS = ["description", "prompt", "help"] as const;
 const NUMBER_FIELDS = ["weight", "estimate"] as const;
 const FLAG_FIELDS = ["placeholder", "requires_artifact", "requires_note", "requires_checklist", "final", "auto_done"] as const;
-const MILESTONE_FIELDS = ["feeds_milestone"] as const satisfies readonly ReferenceField[];
+/** A field that names the node it sets: the milestone a date pins or the work whose estimate a number is. */
+const NODE_REFERENCE_FIELDS = ["feeds_milestone", "feeds_estimate"] as const satisfies readonly ReferenceField[];
 const includes = <T extends string>(list: readonly T[], field: string): field is T => (list as readonly string[]).includes(field);
 
 /** A field the proposal sets, edited with authoring's controls for that field; a value with a problem is held here, not written. */
@@ -204,7 +205,7 @@ function FieldValueOf({ editor, mutation, onChange, context, node }: { editor: s
   // The items that carry a tick now, from the journey as it is, since the proposal's own graph may already have dropped them: a new item never takes their ids.
   const ticked = context.ready === undefined ? [] : checklistOf(context.ready, node.key).filter((item) => item.ticked).map(({ id, title, byPerson }) => ({ id, title, ...(byPerson ? { by_person: true } : {}) }));
   const props = { kind: node.kind, nodeKey: node.key, draft, change, notes: () => ({ problem }), tree: context.tree, roles: context.roles, ticked, newItem: newItemOf(kept, change) };
-  const targets = includes(MILESTONE_FIELDS, field) ? nodesFor(context.tree, field).map((each) => ({ value: each.key, label: each.title })) : [];
+  const targets = includes(NODE_REFERENCE_FIELDS, field) ? nodesFor(context.tree, field).map((each) => ({ value: each.key, label: each.title })) : [];
   return (
     <FieldBox label={fieldWords(field)} place={field} notes={{ problem }}>
       <CheckFailed failure={form.failure} retry={form.retry} />
@@ -212,7 +213,7 @@ function FieldValueOf({ editor, mutation, onChange, context, node }: { editor: s
       {includes(MARKDOWN_FIELDS, field) ? <textarea aria-label={fieldWords(field)} value={draft[field]} onChange={(event) => { change({ [field]: event.target.value }); }} /> : null}
       {includes(NUMBER_FIELDS, field) ? <Input type="number" min={0} aria-label={fieldWords(field)} value={draft[field]} onChange={(event) => { change({ [field]: event.target.value }); }} /> : null}
       {includes(FLAG_FIELDS, field) ? <PickBox aria-label={fieldWords(field)} checked={draft[field]} onChange={(event) => { change({ [field]: event.target.checked }); }} /> : null}
-      {includes(MILESTONE_FIELDS, field) ? <Picker aria-label={fieldWords(field)} value={draft[field]} none="None" options={targets} onChange={(event) => { change({ [field]: event.target.value }); }} /> : null}
+      {includes(NODE_REFERENCE_FIELDS, field) ? <Picker aria-label={fieldWords(field)} value={draft[field]} none="None" options={targets} onChange={(event) => { change({ [field]: event.target.value }); }} /> : null}
       {field === "fills_role" ? <Picker aria-label={fieldWords(field)} value={draft.fills_role} none="No role" options={rolesForFill(context.roles, draft.answer_type).map((role) => ({ value: role.key, label: role.title ?? role.id }))} onChange={(event) => { change({ fills_role: event.target.value }); }} /> : null}
       {field === "parent" ? <ParentValue mutation={mutation} onChange={onChange} context={context} /> : null}
       {field === "choices" ? <ChoicesEditor props={props} /> : null}
@@ -231,6 +232,51 @@ function ParentValue({ mutation, onChange, context }: { mutation: Extract<Mutati
   );
 }
 
+/** An answer's editor: the input, and the reason. */
+function AnswerChange({ editor, mutation, onChange, context }: { editor: string; mutation: Extract<Mutation, { op: "answer" }>; onChange: (mutation: Mutation) => void; context: ChangesContext }) {
+  const decision = context.tree.byKey.get(mutation.decision);
+  if (context.ready === undefined || decision === undefined) {
+    return null;
+  }
+  const { value } = mutation;
+  return (
+    <>
+      {"days" in value ? (
+        <DaysChange editor={editor} days={value.days} onChange={(days) => { onChange({ ...mutation, value: { days } }); }} context={context} />
+      ) : (
+        <AnswerInput view={context.ready} node={decision} value={value} onChange={(next) => { onChange({ ...mutation, value: next }); }} />
+      )}
+      <label className="stack">
+        <span className="label">Why (optional, markdown)</span>
+        <textarea value={mutation.rationale ?? ""} onChange={(event) => { onChange({ ...mutation, rationale: event.target.value.trim() === "" ? null : event.target.value }); }} />
+      </label>
+    </>
+  );
+}
+
+/** A days answer, kept as typed: the number is written once the engine passes it, and text it refuses holds the proposal. */
+function DaysChange({ editor, days, onChange, context }: { editor: string; days: number; onChange: (days: number) => void; context: ChangesContext }) {
+  const synced = useSyncedDraft<string>(days, () => String(days));
+  const check = useDaysCheck(synced.draft);
+  useInvalid(context, editor, check.held);
+  const edited = useRef<string | undefined>(undefined);
+  // An edit is written once the engine has read it and found nothing wrong.
+  useEffect(() => {
+    if (edited.current === synced.draft && !check.held) {
+      edited.current = undefined;
+      const next = Number(synced.draft);
+      synced.wrote(next);
+      onChange(next);
+    }
+  });
+  return (
+    <>
+      <CheckFailed failure={check.failure} retry={check.retry} />
+      <DaysInput text={synced.draft} problem={check.problem} onText={(text) => { edited.current = text; synced.set(text); }} />
+    </>
+  );
+}
+
 /** The editor a mutation has here, if any. */
 function MutationEditor({ editor, mutation, onChange, context }: { editor: string; mutation: Mutation; onChange: (mutation: Mutation) => void; context: ChangesContext }) {
   switch (mutation.op) {
@@ -240,18 +286,8 @@ function MutationEditor({ editor, mutation, onChange, context }: { editor: strin
       return <FieldValue editor={editor} mutation={mutation} onChange={onChange} context={context} />;
     case "set_pin":
       return <WhenInput label="Pinned date" value={mutation.date} zone={context.ready?.inputs.timezone ?? "UTC"} onChange={(date) => { onChange({ ...mutation, date }); }} />;
-    case "answer": {
-      const decision = context.tree.byKey.get(mutation.decision);
-      return context.ready === undefined || decision === undefined ? null : (
-        <>
-          <AnswerInput view={context.ready} node={decision} value={mutation.value} onChange={(value) => { onChange({ ...mutation, value }); }} />
-          <label className="stack">
-            <span className="label">Why (optional, markdown)</span>
-            <textarea value={mutation.rationale ?? ""} onChange={(event) => { onChange({ ...mutation, rationale: event.target.value.trim() === "" ? null : event.target.value }); }} />
-          </label>
-        </>
-      );
-    }
+    case "answer":
+      return <AnswerChange editor={editor} mutation={mutation} onChange={onChange} context={context} />;
     default:
       return null;
   }

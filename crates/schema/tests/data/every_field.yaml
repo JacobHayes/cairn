@@ -57,6 +57,12 @@ nodes:
   prompt: When should the work wrap up?
   answer_type: date
   feeds_milestone: wrap-up
+- id: plan-days
+  kind: decision
+  title: Plan days
+  prompt: How many days does the plan take?
+  answer_type: days
+  feeds_estimate: plan
 - id: plan
   parent: work
   kind: deliverable

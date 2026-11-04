@@ -111,6 +111,8 @@ pub enum AnswerType {
     Text,
     /// A calendar date.
     Date,
+    /// A whole number of days.
+    Days,
     /// One identity.
     Identity,
     /// A list of identities.
@@ -119,12 +121,13 @@ pub enum AnswerType {
 
 impl AnswerType {
     /// Every answer type.
-    pub const ALL: [AnswerType; 7] = [
+    pub const ALL: [AnswerType; 8] = [
         AnswerType::Boolean,
         AnswerType::SingleChoice,
         AnswerType::MultiChoice,
         AnswerType::Text,
         AnswerType::Date,
+        AnswerType::Days,
         AnswerType::Identity,
         AnswerType::IdentityList,
     ];
@@ -139,7 +142,7 @@ impl AnswerType {
             | AnswerType::Text
             | AnswerType::Date
             | AnswerType::Identity => true,
-            AnswerType::MultiChoice | AnswerType::IdentityList => false,
+            AnswerType::MultiChoice | AnswerType::Days | AnswerType::IdentityList => false,
         }
     }
 
@@ -151,6 +154,7 @@ impl AnswerType {
             AnswerType::Boolean
             | AnswerType::SingleChoice
             | AnswerType::Date
+            | AnswerType::Days
             | AnswerType::Identity => false,
         }
     }
@@ -166,7 +170,8 @@ impl AnswerType {
             | AnswerType::SingleChoice
             | AnswerType::MultiChoice
             | AnswerType::Text
-            | AnswerType::Date => None,
+            | AnswerType::Date
+            | AnswerType::Days => None,
         }
     }
 
@@ -179,6 +184,7 @@ impl AnswerType {
             AnswerType::MultiChoice => "multi_choice",
             AnswerType::Text => "text",
             AnswerType::Date => "date",
+            AnswerType::Days => "days",
             AnswerType::Identity => "identity",
             AnswerType::IdentityList => "identity_list",
         }
@@ -422,6 +428,12 @@ pub enum AnswerSpec<R: References> {
         /// The milestone the answer pins.
         feeds_milestone: Option<R::Node>,
     },
+    /// A whole number of days, optionally the estimate of a deliverable or an action
+    /// (`feeds_estimate`).
+    Days {
+        /// The deliverable or action whose estimate the answer sets.
+        feeds_estimate: Option<R::Node>,
+    },
     /// One identity, optionally filling a single-valued role.
     Identity {
         /// The role the answer fills.
@@ -452,6 +464,7 @@ impl<R: References> AnswerSpec<R> {
                 AnswerSpec::Boolean
                 | AnswerSpec::Text
                 | AnswerSpec::Date { .. }
+                | AnswerSpec::Days { .. }
                 | AnswerSpec::Identity { .. }
                 | AnswerSpec::IdentityList { .. } => true,
             }
@@ -466,6 +479,7 @@ impl<R: References> AnswerSpec<R> {
             AnswerSpec::MultiChoice(_) => AnswerType::MultiChoice,
             AnswerSpec::Text => AnswerType::Text,
             AnswerSpec::Date { .. } => AnswerType::Date,
+            AnswerSpec::Days { .. } => AnswerType::Days,
             AnswerSpec::Identity { .. } => AnswerType::Identity,
             AnswerSpec::IdentityList { .. } => AnswerType::IdentityList,
         }
@@ -996,11 +1010,13 @@ pub enum KindField {
     FillsRole,
     /// `feeds_milestone`: date decisions.
     FeedsMilestone,
+    /// `feeds_estimate`: days decisions.
+    FeedsEstimate,
 }
 
 impl KindField {
     /// Every kind-restricted field.
-    pub const ALL: [KindField; 14] = [
+    pub const ALL: [KindField; 15] = [
         KindField::Estimate,
         KindField::RequiresArtifact,
         KindField::RequiresNote,
@@ -1015,6 +1031,7 @@ impl KindField {
         KindField::Choices,
         KindField::FillsRole,
         KindField::FeedsMilestone,
+        KindField::FeedsEstimate,
     ];
 
     /// The field's name as written.
@@ -1035,6 +1052,7 @@ impl KindField {
             KindField::Choices => "choices",
             KindField::FillsRole => "fills_role",
             KindField::FeedsMilestone => "feeds_milestone",
+            KindField::FeedsEstimate => "feeds_estimate",
         }
     }
 
@@ -1056,7 +1074,8 @@ impl KindField {
             | KindField::Checklist
             | KindField::Choices
             | KindField::FillsRole
-            | KindField::FeedsMilestone => None,
+            | KindField::FeedsMilestone
+            | KindField::FeedsEstimate => None,
         }
     }
 
@@ -1079,7 +1098,8 @@ impl KindField {
             | KindField::AnswerType
             | KindField::Choices
             | KindField::FillsRole
-            | KindField::FeedsMilestone => matches!(kind, NodeKind::Decision),
+            | KindField::FeedsMilestone
+            | KindField::FeedsEstimate => matches!(kind, NodeKind::Decision),
         }
     }
 
@@ -1106,6 +1126,7 @@ impl KindField {
                 matches!(answer, AnswerType::Identity | AnswerType::IdentityList)
             }
             KindField::FeedsMilestone => matches!(answer, AnswerType::Date),
+            KindField::FeedsEstimate => matches!(answer, AnswerType::Days),
             KindField::Estimate
             | KindField::Placeholder
             | KindField::RequiresArtifact
@@ -1234,6 +1255,15 @@ struct NodeWire<R: References> {
     )]
     #[schemars(with = "R::Node")]
     feeds_milestone: Option<R::Node>,
+    /// The deliverable or action whose estimate this answer sets while it is answered.
+    #[schemars(extend("x-sketch" = true))]
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "R::Node")]
+    feeds_estimate: Option<R::Node>,
     #[serde(
         default,
         deserialize_with = "crate::serde_util::present",
@@ -1241,6 +1271,11 @@ struct NodeWire<R: References> {
     )]
     #[schemars(with = "Markdown")]
     help: Option<Markdown>,
+    /// This node's own work, not counting its children's;
+    /// deliverables and actions only. What waits on it starts that much later, and its
+    /// deadlines come that much earlier. A `days` decision that feeds it replaces it while
+    /// answered.
+    #[schemars(extend("x-sketch" = true))]
     #[serde(
         default,
         deserialize_with = "crate::serde_util::present",
@@ -1364,6 +1399,7 @@ pub struct KindColumns<R: References> {
     pub choices: Option<Choices>,
     pub fills_role: Option<R::Role>,
     pub feeds_milestone: Option<R::Node>,
+    pub feeds_estimate: Option<R::Node>,
     pub help: Option<Markdown>,
 }
 
@@ -1383,6 +1419,7 @@ impl<R: References> Default for KindColumns<R> {
             choices: None,
             fills_role: None,
             feeds_milestone: None,
+            feeds_estimate: None,
             help: None,
         }
     }
@@ -1409,6 +1446,9 @@ impl<R: References> KindColumns<R> {
             }
             AnswerSpec::Date { feeds_milestone } => {
                 columns.feeds_milestone.clone_from(feeds_milestone);
+            }
+            AnswerSpec::Days { feeds_estimate } => {
+                columns.feeds_estimate.clone_from(feeds_estimate);
             }
             AnswerSpec::Identity { fills_role } | AnswerSpec::IdentityList { fills_role } => {
                 columns.fills_role.clone_from(fills_role);
@@ -1496,6 +1536,7 @@ impl<R: References> KindColumns<R> {
             choices,
             fills_role,
             feeds_milestone,
+            feeds_estimate,
             help,
         } = self;
         [
@@ -1513,6 +1554,7 @@ impl<R: References> KindColumns<R> {
             (KindField::Choices, choices.is_some()),
             (KindField::FillsRole, fills_role.is_some()),
             (KindField::FeedsMilestone, feeds_milestone.is_some()),
+            (KindField::FeedsEstimate, feeds_estimate.is_some()),
         ]
         .into_iter()
         .filter_map(|(field, present)| present.then_some(field))
@@ -1538,6 +1580,9 @@ impl<R: References> KindColumns<R> {
             AnswerType::Text => AnswerSpec::Text,
             AnswerType::Date => AnswerSpec::Date {
                 feeds_milestone: self.feeds_milestone,
+            },
+            AnswerType::Days => AnswerSpec::Days {
+                feeds_estimate: self.feeds_estimate,
             },
             AnswerType::Identity => AnswerSpec::Identity {
                 fills_role: self.fills_role,
@@ -1635,6 +1680,7 @@ impl<R: References> TryFrom<NodeWire<R>> for Node<R> {
             choices: wire.choices,
             fills_role: wire.fills_role,
             feeds_milestone: wire.feeds_milestone,
+            feeds_estimate: wire.feeds_estimate,
             help: wire.help,
         }
         .into_payload(wire.kind)?;
@@ -1673,6 +1719,7 @@ impl<R: References> From<Node<R>> for NodeWire<R> {
             choices,
             fills_role,
             feeds_milestone,
+            feeds_estimate,
             help,
         } = KindColumns::of(&node.payload).without_defaults();
         NodeWire {
@@ -1688,6 +1735,7 @@ impl<R: References> From<Node<R>> for NodeWire<R> {
             choices,
             fills_role,
             feeds_milestone,
+            feeds_estimate,
             help,
             estimate,
             placeholder,

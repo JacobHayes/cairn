@@ -15,6 +15,7 @@ use crate::domain::{Deployment, Journey};
 use crate::id::{IdentityKey, KindKey, NodeKey, RoleKey};
 use crate::limits::{EXPLANATION_ENTRY_COUNT_MAX, Limit};
 use crate::node::NodeKind;
+use crate::number::Days;
 use crate::state::{AnswerValue, Guard, SnoozeTarget, StaleReason};
 use crate::when::When;
 use jiff::Timestamp;
@@ -522,6 +523,19 @@ pub struct EffectiveDate {
     pub origin: DateOrigin,
 }
 
+// PRD: A9, E3.
+/// The estimate the dates are derived from: the answer of the decision that feeds it while
+/// that answer is in effect, else the node's own estimate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EstimateInEffect {
+    /// The node's own work.
+    pub days: Days,
+    /// The `days` decision whose answer this is; none when it is the node's own estimate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fed_by: Option<NodeKey>,
+}
+
 // PRD: F3, F6.
 /// A node's derived dates. Every bound is null when nothing reaches it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -559,6 +573,11 @@ pub struct NodeDates {
     /// or finished. None when it has no such rule, or no source has a date.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_before: Option<Date>,
+    // PRD: A9, E3.
+    /// The estimate in effect of a deliverable or action; none when it has no estimate and no
+    /// answer feeds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<EstimateInEffect>,
     // PRD: C1.
     /// The date relationships it has directly, in both directions: its own rules, bounds and
     /// answer, and the ones that read it. Sorted.

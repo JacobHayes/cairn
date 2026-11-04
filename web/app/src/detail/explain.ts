@@ -24,7 +24,7 @@ export type Instant = { created: true } | { node: string; point: "start" | "fini
 export type ConstraintSource =
   | { due_by: { node: string } }
   | { not_before: { node: string } }
-  | { estimate: { node: string } }
+  | { estimate: { node: string; fed_by?: string } }
   | { containment: { parent: string; child: string } }
   | { dependency: { node: string; requires: string; via: DependencyVia } };
 
@@ -48,8 +48,9 @@ export function parseSource(text: Schema<"ConstraintSource">): ConstraintSource 
   switch (kind) {
     case "due_by":
     case "not_before":
-    case "estimate":
       return { [kind]: { node: a } } as ConstraintSource;
+    case "estimate":
+      return { estimate: b === "" ? { node: a } : { node: a, fed_by: b } };
     case "containment":
       return { containment: { parent: a, child: b } };
     case "dependency":
@@ -115,11 +116,7 @@ export function viaText(via: DependencyVia, name: Namer): string {
 
 /** Where a constraint comes from (F2), in words. */
 export function sourceText(text: Schema<"ConstraintSource">, name: Namer): string {
-  return parsedSourceText(parseSource(text), name);
-}
-
-/** [`sourceText`] for a source already read. */
-export function parsedSourceText(source: ConstraintSource, name: Namer): string {
+  const source = parseSource(text);
   if ("due_by" in source) {
     return `the due date rule of ${name(source.due_by.node)}`;
   }
@@ -131,7 +128,9 @@ export function parsedSourceText(source: ConstraintSource, name: Namer): string 
     return `${name(node)} requires ${name(requires)}, through ${viaText(via, name)}`;
   }
   if ("estimate" in source) {
-    return `the estimate of ${name(source.estimate.node)}`;
+    const estimate = `the estimate of ${name(source.estimate.node)}`;
+    const fedBy = source.estimate.fed_by;
+    return fedBy === undefined ? estimate : `${estimate}, set by the answer to ${name(fedBy)}`;
   }
   return `${name(source.containment.parent)} contains ${name(source.containment.child)}`;
 }
@@ -160,6 +159,10 @@ export type EditTarget =
 function sourceTarget(text: Schema<"ConstraintSource">, view: Ready): EditTarget | undefined {
   const source = parseSource(text);
   if ("estimate" in source) {
+    // A decision's answer in effect sets the estimate: it is what to change.
+    if (source.estimate.fed_by !== undefined) {
+      return { edit: "answer", decision: source.estimate.fed_by };
+    }
     // A group's own estimate is no field: its contents set its length.
     const estimated = nodeOf(view, source.estimate.node)?.estimate !== undefined;
     return estimated ? { edit: "estimate", node: source.estimate.node } : undefined;

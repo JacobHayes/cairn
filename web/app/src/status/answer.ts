@@ -3,7 +3,7 @@
 // condition compares to, goes through here.
 import type { Schema } from "@cairn/client";
 
-import { dateWords } from "./when.ts";
+import { dateWords, daysWords } from "./when.ts";
 
 export type Choice = Schema<"Choice">;
 type AnswerValue = Schema<"AnswerValue">;
@@ -53,6 +53,9 @@ export function answerWords(value: AnswerValue, names: AnswerNames): string {
   }
   if ("date" in value) {
     return (names.date ?? dateWords)(value.date);
+  }
+  if ("days" in value) {
+    return daysWords(value.days);
   }
   return value.text;
 }

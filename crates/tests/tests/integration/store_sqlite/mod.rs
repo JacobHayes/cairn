@@ -3,6 +3,7 @@
 mod checklists_migration;
 mod complete_anyway_migration;
 mod conformance;
+mod days_migration;
 mod deleted_ids_migration;
 mod evidence_guards_migration;
 mod feedback_migration;

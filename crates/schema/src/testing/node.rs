@@ -83,6 +83,8 @@ fn arb_answer_spec<R: ArbRefs>() -> impl Strategy<Value = AnswerSpec<R>> {
         Just(AnswerSpec::Text),
         prop::option::of(R::arb_node_ref())
             .prop_map(|feeds_milestone| AnswerSpec::Date { feeds_milestone }),
+        prop::option::of(R::arb_node_ref())
+            .prop_map(|feeds_estimate| AnswerSpec::Days { feeds_estimate }),
         prop::option::of(R::arb_role_ref())
             .prop_map(|fills_role| AnswerSpec::Identity { fills_role }),
         prop::option::of(R::arb_role_ref())
@@ -258,5 +260,6 @@ pub fn arb_node_field_value<R: ArbRefs>() -> impl Strategy<Value = NodeFieldValu
         arb_choices().prop_map(NodeFieldValue::Choices),
         prop::option::of(R::arb_role_ref()).prop_map(NodeFieldValue::FillsRole),
         optional_node().prop_map(NodeFieldValue::FeedsMilestone),
+        optional_node().prop_map(NodeFieldValue::FeedsEstimate),
     ]
 }

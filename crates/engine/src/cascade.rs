@@ -161,6 +161,10 @@ fn dangling_on(node: &Node<KeyRefs>, dropping: &mut Dropping, out: &mut Vec<Dang
         let value = NodeFieldValue::FeedsMilestone(after.feeds_milestone);
         push(DanglingKind::FeedsMilestone, field(&node.key, value));
     }
+    if after.feeds_estimate != before.feeds_estimate {
+        let value = NodeFieldValue::FeedsEstimate(after.feeds_estimate);
+        push(DanglingKind::FeedsEstimate, field(&node.key, value));
+    }
     if after.fills_role != before.fills_role {
         let value = NodeFieldValue::FillsRole(after.fills_role);
         push(DanglingKind::FillsRole, field(&node.key, value));

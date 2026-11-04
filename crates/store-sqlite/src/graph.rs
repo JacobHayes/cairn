@@ -26,7 +26,7 @@ use crate::sql::{
 /// The nodes table's columns after `graph_id`, in the order [`node_values`] writes them and
 /// [`node_from_row`] reads them (A1a): the fields every kind shares, then [`KindColumns`].
 /// A node's `requires`, `participations`, and `resources` are rows of their own tables.
-pub(crate) const NODE_COLUMNS: [&str; 26] = [
+pub(crate) const NODE_COLUMNS: [&str; 27] = [
     "key",
     "parent_key",
     "id",
@@ -50,6 +50,7 @@ pub(crate) const NODE_COLUMNS: [&str; 26] = [
     "choices",
     "fills_role",
     "feeds_milestone",
+    "feeds_estimate",
     "help",
     "from_route",
     "from_version",
@@ -117,6 +118,7 @@ fn kind_values(payload: &Payload<KeyRefs>) -> Result<Vec<Value>, StoreError> {
         choices,
         fills_role,
         feeds_milestone,
+        feeds_estimate,
         help,
     } = KindColumns::of(payload);
     let opt_flag = |value: Option<bool>| value.map_or(Value::Null, flag);
@@ -134,6 +136,7 @@ fn kind_values(payload: &Payload<KeyRefs>) -> Result<Vec<Value>, StoreError> {
         opt_json(choices.as_ref())?,
         opt_text(fills_role),
         opt_text(feeds_milestone),
+        opt_text(feeds_estimate),
         opt_text(help),
     ])
 }
@@ -163,7 +166,8 @@ fn payload_from_row(row: &Row, kind: NodeKind) -> Result<Payload<KeyRefs>, Store
         choices: row.opt_json(at(10))?,
         fills_role: row.opt_parse(at(11))?,
         feeds_milestone: row.opt_parse(at(12))?,
-        help: row.opt_parse(at(13))?,
+        feeds_estimate: row.opt_parse(at(13))?,
+        help: row.opt_parse(at(14))?,
     };
     columns
         .into_payload(kind)
@@ -237,8 +241,11 @@ fn node_from_row(row: &Row, children: &mut Children) -> Result<Node<KeyRefs>, St
 
 /// The route version a node was inserted from, from its two columns.
 fn from_route(row: &Row) -> Result<Option<Lineage>, StoreError> {
-    let route = row.opt_parse(24)?;
-    let version = row.opt_int(25)?.map(sql::number).transpose()?;
+    let route = row.opt_parse(NODE_COLUMNS.len() - 2)?;
+    let version = row
+        .opt_int(NODE_COLUMNS.len() - 1)?
+        .map(sql::number)
+        .transpose()?;
     match (route, version) {
         (Some(route), Some(version)) => Ok(Some(Lineage { route, version })),
         (None, None) => Ok(None),

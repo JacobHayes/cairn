@@ -12,6 +12,7 @@ description: Record answers a person gives in conversation as decision answers, 
    - `text`: free text, possibly empty;
    - `date`: a calendar date, or a day with a time (`2026-10-10T08:15+01:00`, with the
      deployment's UTC offset at that time; a wrong offset is refused naming the right one);
+   - `days`: a whole number of days, 0 to 365;
    - `identity`: one identity key; `identity_list`: a list of identity keys.
 2. **People are identities.** An identity answer names an identity's key. If the person named
    someone Cairn does not know, create them in the same patch: a `create_identity` with a new

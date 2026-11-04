@@ -61,6 +61,8 @@ pub enum NodeField {
     FillsRole,
     /// A date decision's `feeds_milestone`.
     FeedsMilestone,
+    /// A days decision's `feeds_estimate`.
+    FeedsEstimate,
 }
 
 impl NodeField {
@@ -89,6 +91,7 @@ impl NodeField {
             NodeField::Choices => KindField::Choices,
             NodeField::FillsRole => KindField::FillsRole,
             NodeField::FeedsMilestone => KindField::FeedsMilestone,
+            NodeField::FeedsEstimate => KindField::FeedsEstimate,
         })
     }
 
@@ -100,7 +103,7 @@ impl NodeField {
     }
 
     /// Every field, in declaration order.
-    pub const ALL: [NodeField; 21] = [
+    pub const ALL: [NodeField; 22] = [
         NodeField::Id,
         NodeField::Parent,
         NodeField::Title,
@@ -122,6 +125,7 @@ impl NodeField {
         NodeField::Choices,
         NodeField::FillsRole,
         NodeField::FeedsMilestone,
+        NodeField::FeedsEstimate,
     ];
 }
 
@@ -174,6 +178,8 @@ pub enum NodeFieldValue<R: References> {
     FillsRole(Option<R::Role>),
     /// A new `feeds_milestone`, or none.
     FeedsMilestone(Option<R::Node>),
+    /// A new `feeds_estimate`, or none.
+    FeedsEstimate(Option<R::Node>),
 }
 
 impl<R: References> NodeFieldValue<R> {
@@ -202,6 +208,7 @@ impl<R: References> NodeFieldValue<R> {
             NodeFieldValue::Choices(_) => NodeField::Choices,
             NodeFieldValue::FillsRole(_) => NodeField::FillsRole,
             NodeFieldValue::FeedsMilestone(_) => NodeField::FeedsMilestone,
+            NodeFieldValue::FeedsEstimate(_) => NodeField::FeedsEstimate,
         }
     }
 
@@ -229,7 +236,8 @@ impl<R: References> NodeFieldValue<R> {
             | NodeField::Help
             | NodeField::Choices
             | NodeField::FillsRole
-            | NodeField::FeedsMilestone => return Self::read_payload(field, &node.payload),
+            | NodeField::FeedsMilestone
+            | NodeField::FeedsEstimate => return Self::read_payload(field, &node.payload),
         })
     }
 
@@ -311,6 +319,12 @@ impl<R: References> NodeFieldValue<R> {
                     Some(NodeFieldValue::FeedsMilestone(feeds_milestone.clone()))
                 }
                 _ => unreachable!("the kind field table allows feeds_milestone only on a date"),
+            },
+            (NodeField::FeedsEstimate, Payload::Decision(decision)) => match &decision.answer {
+                AnswerSpec::Days { feeds_estimate } => {
+                    Some(NodeFieldValue::FeedsEstimate(feeds_estimate.clone()))
+                }
+                _ => unreachable!("the kind field table allows feeds_estimate only on a days"),
             },
             _ => unreachable!("the kind field table allows only the fields read above"),
         }
@@ -412,6 +426,14 @@ impl<R: References> NodeFieldValue<R> {
                         *feeds_milestone = milestone;
                     }
                     _ => unreachable!("the kind field table allows feeds_milestone only on a date"),
+                }
+            }
+            (NodeFieldValue::FeedsEstimate(estimate), Payload::Decision(decision)) => {
+                match &mut decision.answer {
+                    AnswerSpec::Days { feeds_estimate } => {
+                        *feeds_estimate = estimate;
+                    }
+                    _ => unreachable!("the kind field table allows feeds_estimate only on a days"),
                 }
             }
             _ => unreachable!("the kind field table allows only the fields written above"),

@@ -30,6 +30,11 @@
           "type": "string"
         },
         {
+          "const": "days",
+          "description": "A whole number of days.",
+          "type": "string"
+        },
+        {
           "const": "identity",
           "description": "One identity.",
           "type": "string"
@@ -439,6 +444,7 @@
       ]
     },
     "Days": {
+      "description": "Whole calendar days in the deployment's time zone",
       "maximum": 365,
       "minimum": 0,
       "type": "integer"
@@ -571,6 +577,7 @@
               "answer_type": false,
               "auto_done": false,
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false,
               "final": false,
@@ -592,6 +599,7 @@
               "answer_type": false,
               "auto_done": false,
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false,
               "final": false,
@@ -615,6 +623,7 @@
               "checklist": false,
               "choices": false,
               "estimate": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false,
               "help": false,
@@ -641,6 +650,7 @@
               "checklist": false,
               "choices": false,
               "estimate": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false,
               "final": false,
@@ -682,6 +692,7 @@
           "then": {
             "properties": {
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false
             }
@@ -700,6 +711,7 @@
           },
           "then": {
             "properties": {
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false
             },
@@ -721,6 +733,7 @@
           },
           "then": {
             "properties": {
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false
             },
@@ -743,6 +756,7 @@
           "then": {
             "properties": {
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false,
               "fills_role": false
             }
@@ -762,6 +776,26 @@
           "then": {
             "properties": {
               "choices": false,
+              "feeds_estimate": false,
+              "fills_role": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answer_type": {
+                "const": "days"
+              }
+            },
+            "required": [
+              "answer_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "choices": false,
+              "feeds_milestone": false,
               "fills_role": false
             }
           }
@@ -780,6 +814,7 @@
           "then": {
             "properties": {
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false
             }
           }
@@ -798,6 +833,7 @@
           "then": {
             "properties": {
               "choices": false,
+              "feeds_estimate": false,
               "feeds_milestone": false
             }
           }
@@ -841,7 +877,12 @@
           "description": "The latest finish, a node or the journey's creation (a fixed date is a pinned milestone);\na deadline only, it never holds work back."
         },
         "estimate": {
-          "$ref": "#/$defs/Days"
+          "$ref": "#/$defs/Days",
+          "description": "This node's own work, not counting its children's;\ndeliverables and actions only. What waits on it starts that much later, and its\ndeadlines come that much earlier. A `days` decision that feeds it replaces it while\nanswered."
+        },
+        "feeds_estimate": {
+          "$ref": "#/$defs/Path",
+          "description": "The deliverable or action whose estimate this answer sets while it is answered."
         },
         "feeds_milestone": {
           "$ref": "#/$defs/Path"
