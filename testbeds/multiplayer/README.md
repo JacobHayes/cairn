@@ -59,7 +59,7 @@ under `multiplayer-outcome` carries the counts, echoed as `MULTIPLAYER_RESULT`.
 Coverage oracles (`sometimes!`, plus the `reachable!` sites in `cairn_service`'s write path,
 which the campaign also requires): a stale conflict surfaced, a resubmission answered from its receipt
 (client and service), a coalesced tick, a deployment tick after the merge, a stale patch
-completed with what intervened, a stale patch whose original committed meanwhile, a patch that lost at commit, and a resubmission that raced its
+completed with what intervened, a patch that lost at commit, and a resubmission that raced its
 original to commit. The sites out of this testbed's reach, and why, are `out_of_reach` in
 `sim.sh`.
 

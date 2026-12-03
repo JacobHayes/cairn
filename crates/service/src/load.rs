@@ -369,8 +369,7 @@ fn effective_mutations<'a>(records: &'a Records, patch: &'a Patch) -> Vec<&'a Mu
                 records
                     .proposals
                     .get(proposal)
-                    .map(|held| held.draft.mutations.as_slice())
-                    .unwrap_or_default(),
+                    .map_or_default(|held| held.draft.mutations.as_slice()),
             ),
             other => found.push(other),
         }

@@ -11,11 +11,11 @@ import type { Deriver } from "../data/host.ts";
 import { PROJECTION, keyedRead, readView, type ReadEnv, type ReadKey, type ReadSource } from "../data/keyed-read.ts";
 import type { Ready } from "../detail/model.ts";
 import { laidOutKey, projectedKey } from "./hooks.ts";
-import type { Layouts } from "./layouts.ts";
+import { Layouts, type Layouter } from "./layouts.ts";
 import type { CanvasModel } from "./model.ts";
 
 const deriver = {} as Deriver;
-const layouts = {} as Layouts;
+const layouts = new Layouts({} as Layouter);
 const ready = (revision: number): Ready => ({ key: { journey: "j_one", revision, deployment_revision: 1, today: "2026-10-06" } }) as unknown as Ready;
 const model = (): CanvasModel => ({ cards: [], lines: [] });
 

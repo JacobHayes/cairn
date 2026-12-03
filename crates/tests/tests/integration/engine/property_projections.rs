@@ -551,7 +551,7 @@ mod property {
                 container: drill.map(|at| keys[at % keys.len()].clone()),
                 collapsed: collapse.iter().map(|at| keys[at % keys.len()].clone()).collect(),
                 class_shown,
-                top: top_mask.map(kinds).unwrap_or_default(),
+                top: top_mask.map_or_default(kinds),
                 filters: Filters::of(&journey, flags(flag_mask), text),
                 selected: select.map(|at| keys[at % keys.len()].clone()),
             };

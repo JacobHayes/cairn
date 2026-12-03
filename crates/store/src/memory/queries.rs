@@ -64,7 +64,7 @@ impl State {
                 DestinationNow {
                     exists: found.is_some(),
                     name: found.map(|(header, _)| header.name.clone()),
-                    revision: found.map(|(_, revision)| *revision).unwrap_or_default(),
+                    revision: found.map_or_default(|(_, revision)| *revision),
                     status: found.map(|(header, _)| header.status),
                 }
             }
@@ -73,7 +73,7 @@ impl State {
                 DestinationNow {
                     exists: found.is_some(),
                     name: found.map(|(header, _)| header.name.clone()),
-                    revision: found.map(|(_, revision)| *revision).unwrap_or_default(),
+                    revision: found.map_or_default(|(_, revision)| *revision),
                     status: None,
                 }
             }

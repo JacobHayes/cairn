@@ -98,19 +98,35 @@ fn within(limit: Limit) -> impl Fn(u32) -> Result<(), NumberError> {
 bounded_number!(
     /// A revision of a patch domain or proposal (H5). 0 is "does not exist yet": a patch
     /// with base revision 0 creates its target, which it leaves at revision 1 (A17).
-    Revision, 0, None, |_| Ok(())
+    Revision,
+    0,
+    None,
+    |_| Ok(())
 );
 bounded_number!(
     /// A route version's number, counting from 1 (A11).
-    VersionNumber, 1, None, |value| if value == 0 { Err(NumberError::Zero) } else { Ok(()) }
+    VersionNumber,
+    1,
+    None,
+    |value| if value == 0 {
+        Err(NumberError::Zero)
+    } else {
+        Ok(())
+    }
 );
 bounded_number!(
     /// Calendar days in a date offset or estimate, at most `offset_days_max` (A8, A9).
-    Days, 0, Some(crate::limits::OFFSET_DAYS_MAX), |value| within(Limit::OffsetDays)(value)
+    Days,
+    0,
+    Some(crate::limits::OFFSET_DAYS_MAX),
+    |value| within(Limit::OffsetDays)(value)
 );
 bounded_number!(
     /// A node's authored weight, at most `weight_max` (A9).
-    Weight, 0, Some(crate::limits::WEIGHT_MAX), |value| within(Limit::Weight)(value)
+    Weight,
+    0,
+    Some(crate::limits::WEIGHT_MAX),
+    |value| within(Limit::Weight)(value)
 );
 
 /// A signed day count within `offset_days_max` either way: a pin shift (F5 `shift <delta>`).

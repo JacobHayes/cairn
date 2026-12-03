@@ -223,8 +223,7 @@ impl<'a> DerivedJourney<'a> {
         self.derived
             .blocking()
             .stalled()
-            .map(Stalled::nodes)
-            .unwrap_or_default()
+            .map_or_default(Stalled::nodes)
     }
 
     /// C9: one filter.

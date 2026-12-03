@@ -94,8 +94,7 @@ async fn kept(api: &Api, actor: &Actor, target: &Target) -> Answer<Conversation>
     Ok(Json(Conversation {
         conversation: cairn_assistant::conversation::conversation_id(target, &actor.user),
         messages: record
-            .map(|record| record.messages.into_iter().map(Into::into).collect())
-            .unwrap_or_default(),
+            .map_or_default(|record| record.messages.into_iter().map(Into::into).collect()),
     }))
 }
 

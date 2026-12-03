@@ -288,8 +288,7 @@ impl Sketch<'_> {
             .and_then(Value::as_str)
             .map(first_sentence)
             .filter(|sentence| !sentence.is_empty())
-            .map(|sentence| format!("  // {sentence}"))
-            .unwrap_or_default();
+            .map_or_default(|sentence| format!("  // {sentence}"));
         Ok((op.to_owned(), format!("{op} {signature}{comment}")))
     }
 
@@ -637,14 +636,13 @@ fn rule(rule: &Value) -> Rendered<Rule> {
     let needs = then
         .get("required")
         .and_then(Value::as_array)
-        .map(|names| {
+        .map_or_default(|names| {
             names
                 .iter()
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let constant = |field: &str| {
         condition
             .get(field)
@@ -813,8 +811,7 @@ mod tests {
         let properties = schema["properties"].as_object().expect("properties");
         let required: Vec<&str> = schema["required"]
             .as_array()
-            .map(|names| names.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|names| names.iter().filter_map(Value::as_str).collect());
         let written = fields(object);
         let expected: Vec<&String> = properties
             .keys()
@@ -1033,13 +1030,11 @@ mod tests {
             let listed = |key: &str| -> Vec<&str> {
                 rule["then"][key]
                     .as_array()
-                    .map(|v| v.iter().filter_map(Value::as_str).collect())
-                    .unwrap_or_default()
+                    .map_or_default(|v| v.iter().filter_map(Value::as_str).collect())
             };
             let off: Vec<&str> = rule["then"]["properties"]
                 .as_object()
-                .map(|p| p.keys().map(String::as_str).collect())
-                .unwrap_or_default();
+                .map_or_default(|p| p.keys().map(String::as_str).collect());
             if let Some(kind) = condition.get("kind") {
                 let kind = kind["const"].as_str().expect("a kind");
                 banned.entry(kind).or_default().extend(off);
@@ -1120,8 +1115,7 @@ mod tests {
             let mut forbidden: Vec<&str> = body
                 .split("no ")
                 .nth(1)
-                .map(|b| b.split(", ").collect())
-                .unwrap_or_default();
+                .map_or_default(|b| b.split(", ").collect());
             forbidden.sort_unstable();
             let mut off = off.clone();
             off.sort_unstable();

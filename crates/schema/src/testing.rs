@@ -46,47 +46,69 @@ macro_rules! arb_prefixed {
 
 arb_prefixed!(
     /// A node key.
-    arb_node_key, NodeKey, "n_"
+    arb_node_key,
+    NodeKey,
+    "n_"
 );
 arb_prefixed!(
     /// A role key.
-    arb_role_key, RoleKey, "r_"
+    arb_role_key,
+    RoleKey,
+    "r_"
 );
 arb_prefixed!(
     /// A participation kind key.
-    arb_kind_key, KindKey, "k_"
+    arb_kind_key,
+    KindKey,
+    "k_"
 );
 arb_prefixed!(
     /// An identity key.
-    arb_identity_key, IdentityKey, "who_"
+    arb_identity_key,
+    IdentityKey,
+    "who_"
 );
 arb_prefixed!(
     /// An attachment key.
-    arb_attachment_key, AttachmentKey, "a_"
+    arb_attachment_key,
+    AttachmentKey,
+    "a_"
 );
 arb_prefixed!(
     /// An insertion key.
-    arb_insertion_key, InsertionKey, "i_"
+    arb_insertion_key,
+    InsertionKey,
+    "i_"
 );
 arb_prefixed!(
     /// A journey id.
-    arb_journey_id, JourneyId, "j_"
+    arb_journey_id,
+    JourneyId,
+    "j_"
 );
 arb_prefixed!(
     /// A patch id.
-    arb_patch_id, PatchId, "p_"
+    arb_patch_id,
+    PatchId,
+    "p_"
 );
 arb_prefixed!(
     /// A proposal id.
-    arb_proposal_id, ProposalId, "pr_"
+    arb_proposal_id,
+    ProposalId,
+    "pr_"
 );
 arb_prefixed!(
     /// A user id.
-    arb_user_id, UserId, "u_"
+    arb_user_id,
+    UserId,
+    "u_"
 );
 arb_prefixed!(
     /// An agent id.
-    arb_agent_id, AgentId, "ag_"
+    arb_agent_id,
+    AgentId,
+    "ag_"
 );
 
 /// A route id.
@@ -122,6 +144,11 @@ pub fn arb_email() -> impl Strategy<Value = Email> {
 /// A revision.
 pub fn arb_revision() -> impl Strategy<Value = Revision> {
     (0u32..10_000).prop_map(|value| Revision::try_from(value).unwrap_or(Revision::NONE))
+}
+
+/// A revision a write was recorded at, which is never [`Revision::NONE`].
+pub fn arb_recorded_revision() -> impl Strategy<Value = Revision> {
+    (1u32..10_000).prop_map(|value| Revision::try_from(value).unwrap_or(Revision::NONE))
 }
 
 /// A route version number.

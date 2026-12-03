@@ -94,8 +94,7 @@ impl Service {
         let held = self.route(route).await?;
         let versions: Vec<VersionNumber> = held
             .as_ref()
-            .map(|found| found.versions.iter().rev().copied().collect())
-            .unwrap_or_default();
+            .map_or_default(|found| found.versions.iter().rev().copied().collect());
         let domain = cairn_schema::Domain::Route(route.clone());
         // H5: a resubmission is rebuilt once, as it was committed: at the route revision its
         // receipt implies, against the version the draft it opened extended (its import

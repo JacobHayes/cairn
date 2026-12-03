@@ -169,9 +169,9 @@ impl Outcome {
         let mut acks: Vec<Ack> = setup
             .receipts
             .iter()
-            .map(|receipt| Ack {
+            .map(|(receipt, drafted)| Ack {
                 receipt: receipt.clone(),
-                drafted: Revision::NONE,
+                drafted: *drafted,
                 visible: true,
             })
             .collect();
@@ -387,7 +387,10 @@ mod tests {
                 acks: Vec::new(),
             };
             history.land(&patches::create_journey(2), Revision::NONE);
-            history.land(&patches::create_identities(1), Revision::NONE);
+            history.land(
+                &patches::create_identities(1, Revision::NONE),
+                Revision::NONE,
+            );
             history.arrive("p_arrival");
             history
         }

@@ -105,8 +105,7 @@ mod providers {
         pub fn over(tool: &'a str, root: &Value) -> Self {
             let definitions = root["$defs"]
                 .as_object()
-                .map(|defined| defined.keys().cloned().collect())
-                .unwrap_or_default();
+                .map_or_default(|defined| defined.keys().cloned().collect());
             let mut walk = Self {
                 tool,
                 definitions,

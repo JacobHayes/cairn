@@ -196,10 +196,7 @@ fn destination_now(
             DestinationNow {
                 exists: found.is_some(),
                 name: found.as_ref().map(|(header, _)| header.name.clone()),
-                revision: found
-                    .as_ref()
-                    .map(|(_, revision)| *revision)
-                    .unwrap_or_default(),
+                revision: found.as_ref().map_or_default(|(_, revision)| *revision),
                 status: found.map(|(header, _)| header.status),
             }
         }
@@ -208,7 +205,7 @@ fn destination_now(
             DestinationNow {
                 exists: found.is_some(),
                 name: found.as_ref().map(|(header, _)| header.name.clone()),
-                revision: found.map(|(_, revision)| revision).unwrap_or_default(),
+                revision: found.map_or_default(|(_, revision)| revision),
                 status: None,
             }
         }

@@ -441,8 +441,7 @@ impl Priority {
     #[must_use]
     pub fn unlocks_from(&self, key: &NodeKey) -> Vec<Contribution> {
         self.at(key)
-            .map(|at| self.unlocks_at(at, self.owners.get(at)).1)
-            .unwrap_or_default()
+            .map_or_default(|at| self.unlocks_at(at, self.owners.get(at)).1)
     }
 
     /// Word operations, instants, and edges the pass read, for the cost test.

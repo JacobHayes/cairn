@@ -136,8 +136,7 @@ fn role_members(
                 .state
                 .role_fills
                 .get(role)
-                .map(|identities| identities.iter().collect())
-                .unwrap_or_default(),
+                .map_or_default(|identities| identities.iter().collect()),
         };
         let resolved = members.into_iter().map(|key| canonical(deployment, key));
         roles.insert(role.clone(), resolved.collect());

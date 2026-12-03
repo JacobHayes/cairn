@@ -11,7 +11,8 @@ import { openTip } from "./tips.ts";
 
 import { expectTitleLinesAsLaidOut, lineBetween, pointOn, viewportOf } from "./canvas.ts";
 import { journeyName, startJourney } from "./around.ts";
-import { nodeCard, nodePanel, openFromCanvas, openJourney, openSheet, readable, setDepth, setFade, settled, visit, whenSettled } from "./shell.ts";
+import { holdToday, nodeCard, nodePanel, openFromCanvas, openJourney, openSheet, readable, setDepth, setFade, settled, visit, whenSettled } from "./shell.ts";
+import { FIXED_TODAY } from "./views.ts";
 
 /** The open Filter counts what it hides beside its box, and showing the not relevant removes the count. */
 async function filterCountsWhatItHides(page: Page): Promise<void> {
@@ -418,6 +419,8 @@ test("C1: the Dates fold is remembered per kind of node, and the pin action open
 
 test("C1: a date line's far end stays in focus under Frontier, and a published route's inspector lists the same relationships", async ({ page }) => {
   await readable(page);
+  // On the fixtures' day, so what is on the frontier does not move with the calendar.
+  await holdToday(page, FIXED_TODAY);
   await visit(page, "/journeys/j_launch?view=graph&depth=actions");
   await expect(nodeCard(page, "n_launch")).toBeVisible();
   await page.getByTestId("chip-frontier").click();

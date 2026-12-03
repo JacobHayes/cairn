@@ -84,7 +84,7 @@ export function proposalsUnder(destination: Domain) {
 
 /** C14, C16: the open proposals no one destination holds (those waiting on the viewer, those that would create a journey or a route), kept current. */
 export function proposalsListed(scope: Listing) {
-  return (session: Session): LiveSpec<Proposals> => ({
+  return (session: Pick<Session, "host">): LiveSpec<Proposals> => ({
     watching: scope === "waiting" ? ["proposals", "journeys", "routes", "deployment"] : ["proposals", scope === "new_journeys" ? "journeys" : "routes"],
     about: (of) => "proposal" in of || ("domain" in of && of.domain !== "deployment" && (scope === "new_routes" ? "route" in of.domain : "journey" in of.domain)) || (scope === "waiting" && "domain" in of && (of.domain === "deployment" || "route" in of.domain)),
     fetch: () => everyPage((after) => session.host.proposals.listing(scope, after)),

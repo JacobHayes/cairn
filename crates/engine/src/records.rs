@@ -154,11 +154,7 @@ impl Records {
             }
             Record::RouteDraft { route, extends } => {
                 let route = self.route_mut(route);
-                let graph = route
-                    .draft
-                    .take()
-                    .map(|draft| draft.graph)
-                    .unwrap_or_default();
+                let graph = route.draft.take().map_or_default(|draft| draft.graph);
                 route.draft = Some(RouteDraft {
                     extends: *extends,
                     graph,

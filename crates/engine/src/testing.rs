@@ -371,8 +371,7 @@ fn tick(graph: &cairn_schema::Graph, node: Option<&NodeKey>, item: u8, ticked: b
     let items: Vec<String> = node
         .and_then(|key| graph.nodes.get(key))
         .and_then(|found| found.payload.checklist())
-        .map(|list| list.ids().map(ToString::to_string).collect())
-        .unwrap_or_default();
+        .map_or_default(|list| list.ids().map(ToString::to_string).collect());
     let id = items
         .get(usize::from(item) % items.len().max(1))
         .map_or("i0", String::as_str);
@@ -411,8 +410,7 @@ fn add_child(
                 .get(parent)
                 .is_some_and(|node| !node.kind().is_leaf())
         })
-        .map(|parent| format!("\n  parent: {parent}"))
-        .unwrap_or_default();
+        .map_or_default(|parent| format!("\n  parent: {parent}"));
     let decision = match kind {
         NodeKind::Decision => "\n  prompt: Yes?\n  answer_type: boolean".to_owned(),
         // G5: some work carries a checklist, and some of it requires the checklist.

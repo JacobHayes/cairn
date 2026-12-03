@@ -95,7 +95,7 @@ pub fn install_panic_policy() {
     std::panic::set_hook(Box::new(|info| match panic_action() {
         PanicAction::LeaveToTheService => {}
         PanicAction::Abort => {
-            let location = info.location().map(ToString::to_string).unwrap_or_default();
+            let location = info.location().map_or_default(ToString::to_string);
             tracing::error!(panic = %info, location, "a panic outside an engine call: aborting");
             // Not `eprintln!`, which panics if standard error is closed.
             let _ = writeln!(std::io::stderr(), "cairn: {info}");

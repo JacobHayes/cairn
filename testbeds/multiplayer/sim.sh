@@ -31,6 +31,10 @@ command -v cargo-patina >/dev/null || fail "cargo-patina is missing: run mise in
 # Coverage oracles in the binary that this testbed cannot reach, by label. The campaign's own gate is waived for these alone: any other oracle that
 # never fires fails leg 4, and one of these firing is reported so it can leave the list.
 out_of_reach=(
+  # A resubmission answered stale whose original committed between its receipt lookup and
+  # its load: the fault sites hang on commit points, so none holds a write in that window,
+  # and a resubmission beside a held commit meets its receipt at commit instead.
+  service-duplicate-original-committed-meanwhile
   # The derived-read memo: the views refetch the journey document, never a derived read.
   service-derived-read-answered-from-memo
   # The proposal and route-import paths: the testbed drafts no proposal and
@@ -42,14 +46,11 @@ out_of_reach=(
   service-proposal-draft-resubmitted
   service-proposal-patch-answered-from-receipt
   service-proposal-refreshed-against-destination
-  # The assistant: its tool loop, turn limits, and write wrapper. The testbed never drives
+  # The assistant: its tool loop and turn limits. The testbed never drives
   # the assistant, so no turn runs.
-  assistant-structural-write-proposed
-  assistant-direct-write-applied
   assistant-iteration-limit-reached
   assistant-provider-call-timed-out
   assistant-tool-call-past-deadline
-  assistant-turn-overflow-proposed
 )
 
 # Builds the artifact first, so `target` (a managed symlink on some hosts) exists. rustfmt and

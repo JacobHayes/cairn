@@ -90,17 +90,23 @@ macro_rules! bounded_text {
 
 bounded_text!(
     /// A node title, or another single-line label: a name, a role or kind title.
-    Title, check_line, Limit::TitleBytes,
+    Title,
+    check_line,
+    Limit::TitleBytes,
     "Single-line text, at most title_bytes_max (256) bytes."
 );
 bounded_text!(
     /// Markdown free text: a description, prompt, help text, note, or tip.
-    Markdown, check_body, Limit::BodyBytes,
+    Markdown,
+    check_body,
+    Limit::BodyBytes,
     "Markdown, at most body_bytes_max (64 KiB) bytes."
 );
 bounded_text!(
     /// The reason a skip, override, or bypass requires.
-    Reason, check_body, Limit::ReasonBytes,
+    Reason,
+    check_body,
+    Limit::ReasonBytes,
     "A reason, at most reason_bytes_max (4 KiB) bytes."
 );
 

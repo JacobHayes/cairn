@@ -38,58 +38,58 @@ async-trait = "0.1.92"
 base64 = "0.23.1"
 axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "query", "tokio"] }
 chrono = { version = "0.4.45", default-features = false }
-cookie = "0.18.2"
+cookie = "0.18.3"
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["pem"] }
 getrandom = "0.4.3"
 http-body-util = "0.1.5"
-hyper = { version = "1.12.0", default-features = false, features = ["client", "http1"] }
+hyper = { version = "1.13.0", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
-ipnet = { version = "2.12.2", default-features = false, features = ["std"] }
+ipnet = { version = "2.12.3", default-features = false, features = ["std"] }
 # The OIDC client (ARCHITECTURE, Auth; PRACTICES names it): discovery, the code exchange
 # with PKCE, and ID token verification. Its default features bring reqwest 0.12 on tokio
 # with rustls (ring, webpki roots): the HTTP client and TLS stack for issuer calls.
-openidconnect = "4.0.1"
+openidconnect = "4.1.0"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 subtle = "2.6.1"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
-url = "2.5.8"
+url = "2.5.9"
 # The HTTP API (ARCHITECTURE, HTTP API; Observability): futures-core for the SSE body's
 # stream trait (already in the tree under axum); tracing for structured request logs (in
 # the tree under hyper-util and rmcp); metrics, the facade 4.7 attaches an exporter to, for request,
 # patch, and panic counts and latencies; metrics-util only to read them back in tests.
 futures-core = "0.3.34"
-metrics = "0.24.6"
-metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
+metrics = "0.25.1"
+metrics-util = { version = "0.21.0", default-features = false, features = ["debugging"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 # The binary (ARCHITECTURE, Build, run, deploy; Observability): clap for its commands; toml
 # for the configuration file; rust-embed to embed the web build, with each file's media
 # type; socket2 to set TCP_USER_TIMEOUT and keepalive on accepted connections (in the tree
 # under tokio); tracing-subscriber for JSON logs; the Prometheus exporter for `/metrics`,
 # without its own HTTP listener or push gateway.
-clap = { version = "4.6.7", features = ["derive"] }
-metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
-rust-embed = { version = "8.13.0", features = ["mime-guess"] }
+clap = { version = "4.6.10", features = ["derive"] }
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 # Media types for `cairn`'s `web-dir` feature, the guess rust-embed makes when it embeds.
 mime_guess = { version = "2.0.5", default-features = false }
 socket2 = { version = "0.6.5", features = ["all"] }
-toml = { version = "1.1.8", default-features = false, features = ["parse", "serde", "std"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "std"] }
-jsonschema = { version = "0.60.1", default-features = false }
+jsonschema = { version = "0.64.1", default-features = false }
 # The MCP endpoint (ARCHITECTURE, MCP endpoint names it): rmcp's server over Streamable HTTP
 # as a tower service the API mounts; its client only drives the endpoint in tests.
-rmcp = { version = "3.7.0", default-features = false }
+rmcp = { version = "3.12.1", default-features = false }
 # The assistant's providers (ARCHITECTURE, Assistant): one JSON POST per model call over
 # HTTPS. reqwest is already in the tree under openidconnect with these features (rustls,
 # webpki roots), so the assistant adds no new crate.
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
-jiff = { version = "0.2.38", default-features = false, features = ["serde", "std"] }
+jiff = { version = "0.2.46", default-features = false, features = ["serde", "std"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std", "bit-set"] }
 schemars = { version = "1.2.3", features = ["jiff02"] }
 serde = { version = "1.0", features = ["derive"] }
-serde-saphyr = "2.0.0"
+serde-saphyr = "2.2.0"
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde_path_to_error = "0.1.20"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 # Compresses the stamped page at startup (the rest of the web build is compressed when built).
 brotli = { version = "9", default-features = false, features = ["std"] }
 flate2 = "1"
@@ -98,12 +98,12 @@ flate2 = "1"
 # prepared-statement cache; tokio for the SQLite backend's waits for a connection alone.
 # rustix, on Linux only, for the safe `posix_fadvise` the SQLite backend evicts cached
 # database pages with at open (already in the tree under other crates).
-rusqlite = { version = "0.41.0", default-features = false, features = ["bundled", "cache"] }
-rustix = { version = "1.1.5", default-features = false, features = ["fs", "std"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 tokio ={ version = "1.54.1", default-features = false }
 # The browser's wasm engine (ARCHITECTURE, Web UI): the Rust half of the wasm bindings. Pinned exactly,
 # because the `wasm-bindgen` CLI in mise.toml must be this same version to generate them.
-wasm-bindgen = "=0.2.129"
+wasm-bindgen = "=0.2.130"
 # The patina SDK (PRACTICES, Simulation with patina), at one revision: the one `cargo-patina` is
 # pinned to in mise.toml, and the one the testbed manifests name (they are separate workspaces).
 patina-dst = { git = "https://github.com/JacobHayes/patina", rev = "1dee57b448d57c390af26a9d5af5f2d3a8820cc8" }

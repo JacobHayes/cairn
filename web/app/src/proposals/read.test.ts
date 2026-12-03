@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Session } from "../data/session.ts";
 import { proposalsListed } from "./read.ts";
 
-const spec = (scope: "waiting" | "new_routes" | "new_journeys") => proposalsListed(scope)({} as Session);
+const spec = (scope: "waiting" | "new_routes" | "new_journeys") => proposalsListed(scope)({} as Pick<Session, "host">);
 
 describe("what keeps a list of proposals current (H6)", () => {
   it("refreshes what is waiting on the viewer when a route, a journey or the deployment moves", () => {

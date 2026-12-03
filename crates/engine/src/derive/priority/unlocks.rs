@@ -184,13 +184,12 @@ impl<'a> Simulation<'a> {
                 Point::Finish => self
                     .kept_by
                     .get(instant.node.get())
-                    .map(|skips| {
+                    .map_or_default(|skips| {
                         skips
                             .iter()
                             .map(|&skip| Instant::new(skip, Point::Finish))
                             .collect()
-                    })
-                    .unwrap_or_default(),
+                    }),
                 Point::Start | Point::Entry | Point::ConditionEntry => Vec::new(),
             };
             for dependent in dependents {

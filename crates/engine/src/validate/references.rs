@@ -66,8 +66,7 @@ fn requires(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation>) 
     let gated_on: Vec<&NodeKey> = node
         .relevant_when
         .as_ref()
-        .map(cairn_schema::Condition::decisions)
-        .unwrap_or_default();
+        .map_or_default(cairn_schema::Condition::decisions);
     for requirement in node.requires.iter() {
         if resolve(check, node, requirement, None, out).is_none() {
             continue;

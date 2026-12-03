@@ -149,8 +149,7 @@ mod property {
             .state
             .role_fills
             .get(role)
-            .map(|set| set.iter().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|set| set.iter().cloned().collect())
     }
 
     /// E2 by its definition, walking up from the node.
