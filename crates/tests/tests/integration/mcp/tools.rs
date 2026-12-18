@@ -48,7 +48,12 @@ fn the_mutation_vocabulary_is_spelled_out_by_the_tools_that_take_a_patch() {
             .get("$defs")
             .map(|defs| defs["Mutation"].clone());
         match mutation {
-            Some(Value::Object(schema)) if schema.contains_key("properties") => {
+            Some(Value::Object(schema))
+                if schema
+                    .get("properties")
+                    .and_then(|properties| properties.pointer("/op/enum"))
+                    .is_some() =>
+            {
                 spelled.push(tool.name);
             }
             Some(Value::Object(_)) => cited.push(tool.name),
@@ -62,8 +67,9 @@ fn the_mutation_vocabulary_is_spelled_out_by_the_tools_that_take_a_patch() {
 /// What the providers refuse in a tool's arguments, from their documentation: Anthropic
 /// refuses a root that is not a plain object (no union at the top level), `OpenAI` documents
 /// `allOf`, `not`, `if` and the dependent keywords unsupported and wants its unions written
-/// `anyOf`, both fix the characters of tool and property names, and every provider needs a
-/// reference to resolve and caps the counts of tools, properties and enum values.
+/// `anyOf`, Gemini requires every name listed in `required` to be declared in `properties`,
+/// tool and property names are ASCII identifiers, and every provider needs a reference to
+/// resolve and caps the counts of tools, properties and enum values.
 mod providers {
     use std::collections::BTreeSet;
 
@@ -120,6 +126,19 @@ mod providers {
             let Value::Object(object) = schema else {
                 return;
             };
+            if let Some(Value::Array(required)) = object.get("required") {
+                let declared = object.get("properties").and_then(Value::as_object);
+                for name in required {
+                    let Some(name) = name.as_str() else {
+                        panic!("{} has a non-string entry in `required`: {name}", self.tool);
+                    };
+                    assert!(
+                        declared.is_some_and(|named| named.contains_key(name)),
+                        "{} requires `{name}`, which is not declared in `properties`",
+                        self.tool
+                    );
+                }
+            }
             for (keyword, value) in object {
                 let tool = self.tool;
                 assert!(
@@ -205,11 +224,19 @@ fn a_mutation_is_an_object_with_an_op_and_named_fields() {
         };
         let name = tool.name;
         assert_eq!(mutation["required"], json!(["op"]), "{name}");
-        let Some(fields) = mutation.get("properties").and_then(Value::as_object) else {
+        let Some(ops) = mutation
+            .pointer("/properties/op/enum")
+            .and_then(Value::as_array)
+        else {
+            assert_eq!(mutation["properties"]["op"]["type"], "string", "{name}");
+            assert!(
+                mutation.get("additionalProperties").is_none(),
+                "{name} cited Mutation leaves additionalProperties unset"
+            );
             continue;
         };
+        let fields = mutation["properties"].as_object().unwrap();
         assert_eq!(mutation["additionalProperties"], false, "{name}");
-        let ops = mutation["properties"]["op"]["enum"].as_array().unwrap();
         for write in &written {
             assert!(ops.contains(&write["op"]), "{name} lists {}", write["op"]);
             for field in write.as_object().unwrap().keys() {

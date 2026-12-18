@@ -176,6 +176,7 @@ fn cited<T: JsonSchema>(citations: &[Citation]) -> Map<String, Value> {
             let mut cited = serde_json::json!({ "type": "object", "description": description });
             if *name == MUTATION.0 {
                 cited["required"] = serde_json::json!(["op"]);
+                cited["properties"] = serde_json::json!({ "op": { "type": "string" } });
             }
             if definitions.contains_key(*name) {
                 definitions.insert((*name).to_owned(), cited);
