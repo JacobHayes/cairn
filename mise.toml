@@ -3,8 +3,8 @@
 # ladder, `check:fast` the inner loop (the steps are scripts/steps/), `gen` every generator.
 
 [env]
-CAIRN_REVIEW_MODEL = "gpt-6.1-sol"
-CAIRN_REVIEW_EFFORT = "high"
+CAIRN_REVIEW_MODEL = "gpt-6.2-sol"
+CAIRN_REVIEW_EFFORT = "medium"
 
 [settings]
 # For `[deps]`, mise's project-dependency installer.
