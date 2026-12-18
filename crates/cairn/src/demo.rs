@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, Redirect};
@@ -321,7 +322,10 @@ async fn script(State(script): State<Arc<Script>>, Json(steps): Json<Vec<Step>>)
 }
 
 /// The model's endpoint: the next step as a chat completion.
-async fn complete(State(script): State<Arc<Script>>) -> Json<Value> {
+///
+/// Drains the request body before replying: responding early on HTTP/1.1 while a large
+/// chat-completions request is still in flight lets the kernel reset the client's socket.
+async fn complete(State(script): State<Arc<Script>>, _body: Bytes) -> Json<Value> {
     let step = locked(&script.0).pop_front().unwrap_or_else(|| Step {
         say: Some(UNSCRIPTED.to_owned()),
         calls: Vec::new(),
