@@ -697,7 +697,7 @@ async fn a_provider_failure_stops_the_turn_without_echoing_what_it_said() {
 /// before it stand.
 #[tokio::test(start_paused = true)]
 async fn a_provider_timeout_is_reported_and_the_writes_before_it_stand() {
-    let world = World::new().await;
+    let world = World::paused();
     let lead = user("u_lead");
     world.vendor_journey().await;
     world.script([
@@ -716,7 +716,7 @@ async fn a_provider_timeout_is_reported_and_the_writes_before_it_stand() {
 /// call, and no tool call runs past its deadline.
 #[tokio::test(start_paused = true)]
 async fn a_turn_ends_at_its_duration_limit() {
-    let world = World::new().await;
+    let world = World::paused();
     let lead = user("u_lead");
     world.vendor_journey().await;
     let read = || Step::call("get_snapshot", json!({ "journey": VENDOR }));
@@ -733,7 +733,7 @@ async fn a_turn_ends_at_its_duration_limit() {
 /// PRACTICES, Explicit limits: past the turns in flight, a turn is refused at once.
 #[tokio::test(start_paused = true)]
 async fn turns_past_the_in_flight_limit_are_refused() {
-    let world = Arc::new(World::new().await);
+    let world = Arc::new(World::paused());
     let lead = user("u_lead");
     world.vendor_journey().await;
     world.script((0..TURN_IN_FLIGHT_COUNT_MAX).map(|_| Step::hang()));
@@ -763,7 +763,7 @@ async fn turns_past_the_in_flight_limit_are_refused() {
 /// messages; another user's conversation is not held up.
 #[tokio::test(start_paused = true)]
 async fn a_conversation_runs_one_turn_at_a_time() {
-    let world = Arc::new(World::new().await);
+    let world = Arc::new(World::paused());
     let lead = user("u_lead");
     world.vendor_journey().await;
     world.script([Step::hang(), Step::say("Hello.")]);
@@ -789,7 +789,7 @@ async fn a_conversation_runs_one_turn_at_a_time() {
 #[tokio::test(start_paused = true)]
 async fn a_commit_landing_just_past_the_deadline_is_reported() {
     let faults = cairn_store::Faults::default();
-    let world = World::with_faults(faults.clone()).await;
+    let world = World::paused_with_faults(faults.clone());
     let lead = user("u_lead");
     world.vendor_journey().await;
     // A second past the turn's deadline (its limit less the save reserve).
@@ -812,7 +812,7 @@ async fn a_commit_landing_just_past_the_deadline_is_reported() {
 #[tokio::test(start_paused = true)]
 async fn a_stalled_commit_cannot_hold_a_turn_past_its_limit() {
     let faults = cairn_store::Faults::default();
-    let world = World::with_faults(faults.clone()).await;
+    let world = World::paused_with_faults(faults.clone());
     let lead = user("u_lead");
     world.vendor_journey().await;
     faults.pause_with(Arc::new(|_| Box::pin(std::future::pending())));

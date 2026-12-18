@@ -6,8 +6,8 @@
 
 pub mod mcp;
 
-use crate::assistant::provider::{KEY, Provider};
-use cairn_assistant::chat::{Credential, ProviderConfig};
+use crate::assistant::provider::Provider;
+use cairn_assistant::chat::Chat;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -123,12 +123,18 @@ impl World {
     /// As [`World::start`], for a host whose root assembled the assistant over `provider`
     /// (I5): its capabilities offer it and its endpoints are served.
     pub async fn start_with_assistant(provider: &Provider) -> Self {
-        let config = ProviderConfig {
-            endpoint: provider.url().parse().unwrap(),
-            model: "scripted".to_owned(),
-            credential: Some(Credential::new(KEY.to_owned())),
-        };
-        Self::begin(Some(config), start_clock(), &Front::Team).await
+        Self::begin(
+            Some(Chat::new(provider.config())),
+            start_clock(),
+            &Front::Team,
+        )
+        .await
+    }
+
+    /// As [`World::start_with_assistant`], calling `provider` in process for paused-clock
+    /// tests.
+    pub async fn start_with_paused_assistant(provider: &Provider) -> Self {
+        Self::begin(Some(provider.chat()), start_clock(), &Front::Team).await
     }
 
     /// As [`World::start`], for a root whose providers accept no agent tokens.
@@ -159,7 +165,7 @@ impl World {
         (Self::begin(None, clock, &front).await, google)
     }
 
-    async fn begin(assistant: Option<ProviderConfig>, clock: TestClock, front: &Front) -> Self {
+    async fn begin(assistant: Option<Chat>, clock: TestClock, front: &Front) -> Self {
         let faults = Faults::default();
         let store = Arc::new(MemoryStore::with_faults(faults.clone()));
         let notifier = Arc::new(InProcessNotifier::new());
@@ -195,9 +201,9 @@ impl World {
                 version: "dev".to_owned(),
             },
         });
-        let assistant = assistant.map(|config| {
+        let assistant = assistant.map(|chat| {
             let store = Arc::<MemoryStore>::clone(&store);
-            cairn_assistant::Assistant::new(service.clone(), store, clock.clock(), config)
+            cairn_assistant::Assistant::with_chat(service.clone(), store, clock.clock(), chat)
         });
         let app = front.in_front_of(cairn_api::router_with_assistant(
             service.clone(),

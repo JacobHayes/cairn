@@ -5,6 +5,9 @@
 //! stored or logged.
 
 use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use url::Url;
@@ -126,10 +129,22 @@ impl Completion {
     }
 }
 
+/// The future a custom chat transport returns: an HTTP status code and response body.
+pub type PostFuture = Pin<Box<dyn Future<Output = Result<(u16, Vec<u8>), ProviderError>> + Send>>;
+
+/// Posts a JSON chat-completions body to a URL with an optional bearer token, returning the
+/// HTTP status code and response body bytes.
+pub type Poster = Arc<dyn Fn(String, Option<String>, String) -> PostFuture + Send + Sync>;
+
+enum Transport {
+    Http(reqwest::Client),
+    Custom(Poster),
+}
+
 /// The HTTPS client of one configured provider.
 pub struct Chat {
     config: ProviderConfig,
-    client: reqwest::Client,
+    transport: Transport,
 }
 
 impl Chat {
@@ -138,7 +153,17 @@ impl Chat {
     pub fn new(config: ProviderConfig) -> Self {
         Self {
             config,
-            client: reqwest::Client::new(),
+            transport: Transport::Http(reqwest::Client::new()),
+        }
+    }
+
+    /// As [`Chat::new`], sending each request through `post` instead of opening an HTTP
+    /// connection.
+    #[must_use]
+    pub fn with_poster(config: ProviderConfig, post: Poster) -> Self {
+        Self {
+            config,
+            transport: Transport::Custom(post),
         }
     }
 
@@ -166,30 +191,53 @@ impl Chat {
             "{}/chat/completions",
             self.config.endpoint.as_str().trim_end_matches('/')
         );
-        let mut request = self
-            .client
-            .post(url)
-            .header("content-type", "application/json")
-            .body(body.to_string());
-        if let Some(key) = key {
-            request = request.bearer_auth(key);
-        }
-        let mut response = request.send().await.map_err(transport)?;
-        let status = response.status();
-        let bytes = read_bounded(&mut response, PROVIDER_RESPONSE_BYTES_MAX).await?;
+        let (status, bytes) = self.post(url, key, body.to_string()).await?;
         let answer: Result<Value, _> = serde_json::from_slice(&bytes);
-        if !status.is_success() {
+        if !(200..300).contains(&status) {
             let message = match &answer {
                 Ok(answer) => error_message(answer),
                 Err(_) => String::from_utf8_lossy(&bytes).chars().take(512).collect(),
             };
             return Err(ProviderError::Rejected {
-                status: status.as_u16(),
+                status,
                 message: redact(message, key),
             });
         }
         let answer = answer.map_err(|error| failed(&format!("the answer is not JSON: {error}")))?;
         completion(&answer)
+    }
+
+    async fn post(
+        &self,
+        url: String,
+        key: Option<&str>,
+        body: String,
+    ) -> Result<(u16, Vec<u8>), ProviderError> {
+        match &self.transport {
+            Transport::Http(client) => {
+                let mut request = client
+                    .post(url)
+                    .header("content-type", "application/json")
+                    .body(body);
+                if let Some(key) = key {
+                    request = request.bearer_auth(key);
+                }
+                let mut response = request.send().await.map_err(transport)?;
+                let status = response.status().as_u16();
+                let bytes = read_bounded(&mut response, PROVIDER_RESPONSE_BYTES_MAX).await?;
+                Ok((status, bytes))
+            }
+            Transport::Custom(post) => {
+                let (status, bytes) = post(url, key.map(str::to_owned), body).await?;
+                let limit = usize::try_from(PROVIDER_RESPONSE_BYTES_MAX).unwrap_or(usize::MAX);
+                if bytes.len() > limit {
+                    return Err(failed(&format!(
+                        "the answer is over {PROVIDER_RESPONSE_BYTES_MAX} bytes"
+                    )));
+                }
+                Ok((status, bytes))
+            }
+        }
     }
 }
 

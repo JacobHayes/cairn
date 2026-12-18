@@ -8,11 +8,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::{Body, to_bytes};
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use cairn_assistant::chat::{Chat, Credential, ProviderConfig, ProviderError};
 use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use url::Url;
 
 /// The key the assistant is configured with, which the server insists on.
 pub const KEY: &str = "test-key";
@@ -97,26 +101,87 @@ struct Played {
     requests: Vec<Value>,
 }
 
-/// The loopback server and what it has been sent.
+/// The loopback (or in-process) server and what it has been sent.
 pub struct Provider {
     url: String,
+    router: Router,
     played: Arc<Mutex<Played>>,
 }
 
 impl Provider {
-    /// Serves on a loopback port, with nothing scripted yet.
-    pub async fn start() -> Self {
+    fn routed() -> (Arc<Mutex<Played>>, Router) {
         let played = Arc::new(Mutex::new(Played::default()));
         let router = Router::new()
             .route("/v1/chat/completions", post(complete))
             .with_state(Arc::clone(&played));
+        (played, router)
+    }
+
+    /// Serves on a loopback port, with nothing scripted yet.
+    pub async fn start() -> Self {
+        let (played, router) = Self::routed();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let served = router.clone();
+        tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
         Self {
             url: format!("http://{address}/v1"),
+            router,
             played,
         }
+    }
+
+    /// The same server without a TCP listener, called through [`Provider::chat`] in
+    /// paused-clock tests where loopback TCP delivery races Tokio's auto-advance.
+    pub fn in_process() -> Self {
+        let (played, router) = Self::routed();
+        Self {
+            url: "http://in-process.invalid/v1".to_owned(),
+            router,
+            played,
+        }
+    }
+
+    /// The [`ProviderConfig`] pointing at this provider with its test credential.
+    pub fn config(&self) -> ProviderConfig {
+        ProviderConfig {
+            endpoint: self.url.parse().unwrap(),
+            model: "scripted".to_owned(),
+            credential: Some(Credential::new(KEY.to_owned())),
+        }
+    }
+
+    /// A [`Chat`] client calling this provider's router in process, without loopback TCP.
+    pub fn chat(&self) -> Chat {
+        let router = self.router.clone();
+        Chat::with_poster(
+            self.config(),
+            Arc::new(move |url, key, body| {
+                let router = router.clone();
+                Box::pin(async move {
+                    let parsed = Url::parse(&url).unwrap();
+                    let path = match parsed.query() {
+                        Some(query) => format!("{}?{query}", parsed.path()),
+                        None => parsed.path().to_owned(),
+                    };
+                    let mut builder =
+                        Request::post(path).header("content-type", "application/json");
+                    if let Some(key) = key {
+                        builder = builder.header("authorization", format!("Bearer {key}"));
+                    }
+                    let request = builder.body(Body::from(body)).unwrap();
+                    let Ok(response) = router.oneshot(request).await;
+                    let status = response.status().as_u16();
+                    let bytes =
+                        to_bytes(response.into_body(), usize::MAX)
+                            .await
+                            .map_err(|error| ProviderError::Failed {
+                                message: error.to_string(),
+                            })?;
+                    Ok((status, bytes.to_vec()))
+                })
+            }),
+        )
     }
 
     /// The endpoint the assistant is configured with.

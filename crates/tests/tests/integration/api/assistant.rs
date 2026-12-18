@@ -256,30 +256,32 @@ mod in_process {
         assert_eq!(provider.request_count(), 0, "no provider call was made");
     }
 
+    async fn post_in_process(world: &World, path: &str, message: &str) -> axum::response::Response {
+        let body = json!({ "message": message }).to_string();
+        let request = Request::post(path)
+            .header("authorization", "Bearer team-ann")
+            .header("content-type", "application/json")
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))))
+            .body(Body::from(body))
+            .unwrap();
+        world.router.clone().oneshot(request).await.unwrap()
+    }
+
     /// PRACTICES, Explicit limits: a turn is not held to the API's five-second request
     /// duration; a provider call past its own limit ends the turn, reported.
     #[tokio::test(start_paused = true)]
     async fn a_turn_runs_past_the_request_duration_under_its_own_limits() {
-        let provider = scripted(vec![
+        let provider = Provider::in_process();
+        provider.script([
             Step::say("Done, slowly.").after(Duration::from_secs(30)),
             Step::hang(),
-        ])
-        .await;
-        let world = with_assistant(&provider).await;
+        ]);
+        let world = World::start_with_paused_assistant(&provider).await;
         world.vendor_after(1).await;
-        let turn = |message: &str| {
-            let body = json!({ "message": message }).to_string();
-            let request = Request::post(at::ASSISTANT_JOURNEY.path_with(&[JOURNEY]))
-                .header("authorization", "Bearer team-ann")
-                .header("content-type", "application/json")
-                .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))))
-                .body(Body::from(body))
-                .unwrap();
-            world.router.clone().oneshot(request)
-        };
+        let path = at::ASSISTANT_JOURNEY.path_with(&[JOURNEY]);
         let mut stopped = Vec::new();
         for message in ["Slowly.", "Again."] {
-            let response = turn(message).await.unwrap();
+            let response = post_in_process(&world, &path, message).await;
             assert_eq!(response.status(), StatusCode::OK, "{message}");
             let body = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await
@@ -299,14 +301,20 @@ mod in_process {
     /// to wait, with its own problem code, not the one for an overloaded process.
     #[tokio::test(start_paused = true)]
     async fn a_message_sent_during_a_reply_is_told_to_wait() {
-        let provider = scripted(vec![Step::hang()]).await;
-        let world = with_assistant(&provider).await;
-        let ann = world.vendor_after(1).await;
-        let said = json!({ "message": "Hello." });
+        let provider = Provider::in_process();
+        provider.script([Step::hang()]);
+        let world = World::start_with_paused_assistant(&provider).await;
+        world.vendor_after(1).await;
         let target = at::ASSISTANT_JOURNEY.path_with(&[JOURNEY]);
-        let (_, again) = tokio::join!(post(&ann, &target, &said), post(&ann, &target, &said));
-        assert_eq!(again.status, StatusCode::CONFLICT);
-        let problem = again.json::<Problem>().unwrap();
+        let (_, again) = tokio::join!(
+            post_in_process(&world, &target, "Hello."),
+            post_in_process(&world, &target, "Hello."),
+        );
+        assert_eq!(again.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(again.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let problem: Problem = serde_json::from_slice(&body).unwrap();
         assert_eq!(problem.error, ProblemCode::TurnInProgress);
     }
 }

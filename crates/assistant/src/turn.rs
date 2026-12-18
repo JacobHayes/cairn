@@ -159,6 +159,12 @@ impl Assistant {
         clock: Clock,
         config: ProviderConfig,
     ) -> Self {
+        Self::with_chat(service, store, clock, Chat::new(config))
+    }
+
+    /// As [`Assistant::new`], with a prebuilt [`Chat`] client.
+    #[must_use]
+    pub fn with_chat(service: Service, store: Arc<dyn Store>, clock: Clock, chat: Chat) -> Self {
         // I7: applying a proposal is the user's click, and importing a file is the user's
         // too.
         let offered = ToolSet::definitions()
@@ -173,7 +179,7 @@ impl Assistant {
             offered,
             service,
             store,
-            chat: Arc::new(Chat::new(config)),
+            chat: Arc::new(chat),
             clock,
             in_flight: Arc::new(Semaphore::new(TURN_IN_FLIGHT_COUNT_MAX as usize)),
             busy: Arc::default(),

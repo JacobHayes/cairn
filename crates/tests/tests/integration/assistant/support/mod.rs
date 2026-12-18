@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use cairn_assistant::chat::{Credential, ProviderConfig};
+use cairn_assistant::chat::Chat;
 use cairn_assistant::{Assistant, Target, TurnReply, assistant_agent};
 use cairn_auth::Clock;
 use cairn_mcp::{ToolError, ToolSet};
@@ -33,8 +33,27 @@ impl World {
         Self::with_faults(cairn_store::Faults::default()).await
     }
 
+    /// As [`World::new`], calling the scripted provider in process for paused-clock tests.
+    pub fn paused() -> Self {
+        Self::paused_with_faults(cairn_store::Faults::default())
+    }
+
     /// As [`World::new`], over a memory store whose commits `faults` can fail or hold.
     pub async fn with_faults(faults: cairn_store::Faults) -> Self {
+        let provider = Provider::start().await;
+        let chat = Chat::new(provider.config());
+        Self::build(faults, provider, chat)
+    }
+
+    /// As [`World::with_faults`], calling the scripted provider in process for paused-clock
+    /// tests.
+    pub fn paused_with_faults(faults: cairn_store::Faults) -> Self {
+        let provider = Provider::in_process();
+        let chat = provider.chat();
+        Self::build(faults, provider, chat)
+    }
+
+    fn build(faults: cairn_store::Faults, provider: Provider, chat: Chat) -> Self {
         let settings = crate::fixtures::settings();
         let store = Arc::new(MemoryStore::with_faults(faults));
         let service = Service::new(Parts {
@@ -52,16 +71,11 @@ impl World {
         let seconds = Arc::clone(&now);
         let clock =
             Clock::from_fn(move || Timestamp::from_second(seconds.load(Ordering::SeqCst)).unwrap());
-        let provider = Provider::start().await;
-        let assistant = Assistant::new(
+        let assistant = Assistant::with_chat(
             service.clone(),
             Arc::<MemoryStore>::clone(&store),
             clock.clone(),
-            ProviderConfig {
-                endpoint: provider.url().parse().unwrap(),
-                model: "scripted".to_owned(),
-                credential: Some(Credential::new(KEY.to_owned())),
-            },
+            chat,
         );
         let world = Self {
             assistant,
