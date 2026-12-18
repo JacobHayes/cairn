@@ -79,6 +79,9 @@ pub struct RelayClient {
     pub client_id: String,
     /// The client's secret at Google.
     pub client_secret: String,
+    /// Exact https redirect URIs allowed beside loopback addresses, for local clients whose
+    /// sign-in finishes on a hosted callback page.
+    pub allowed_redirect_uris: Vec<String>,
 }
 
 impl std::fmt::Debug for RelayClient {
@@ -87,6 +90,7 @@ impl std::fmt::Debug for RelayClient {
             .debug_struct("RelayClient")
             .field("client_id", &self.client_id)
             .field("client_secret", &"<redacted>")
+            .field("allowed_redirect_uris", &self.allowed_redirect_uris)
             .finish()
     }
 }
@@ -164,7 +168,8 @@ impl GcpIapProvider {
     /// # Errors
     ///
     /// The audience is not an IAP resource, an endpoint is neither https nor this machine,
-    /// the relay's client id or secret is empty or padded, or the HTTP client cannot start.
+    /// the relay's client id, secret, or allowed redirect URIs are invalid, or the HTTP
+    /// client cannot start.
     pub fn with_endpoints(
         config: GcpIapConfig,
         clock: Clock,

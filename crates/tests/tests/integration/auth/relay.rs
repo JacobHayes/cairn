@@ -49,6 +49,10 @@ mod relay {
     }
 
     async fn setup() -> Setup {
+        setup_with(Vec::new()).await
+    }
+
+    async fn setup_with(allowed_redirect_uris: Vec<String>) -> Setup {
         let world = World::new();
         let google = Issuer::start_google(world.clock.clock(), GOOGLE_CLIENT, GOOGLE_SECRET).await;
         let endpoints = GoogleEndpoints {
@@ -62,6 +66,7 @@ mod relay {
             relay: Some(RelayClient {
                 client_id: GOOGLE_CLIENT.to_owned(),
                 client_secret: GOOGLE_SECRET.to_owned(),
+                allowed_redirect_uris,
             }),
         };
         let clock = world.clock.clock();
@@ -85,8 +90,17 @@ mod relay {
 
     async fn begin(setup: &Setup, extra: &[(&str, &str)]) -> Begun {
         let client = client_id(&setup.router).await;
+        begin_at(setup, client, REDIRECT, extra).await
+    }
+
+    async fn begin_at(
+        setup: &Setup,
+        client: String,
+        redirect: &str,
+        extra: &[(&str, &str)],
+    ) -> Begun {
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
-        let uri = authorize_uri(&client, REDIRECT, challenge.as_str(), extra);
+        let uri = authorize_uri(&client, redirect, challenge.as_str(), extra);
         let to_google = get(&setup.router, &uri, "").await;
         assert_eq!(to_google.status(), StatusCode::SEE_OTHER);
         Begun {
@@ -125,10 +139,121 @@ mod relay {
         );
         let web = register(&setup.router, "https://client.example/callback").await;
         assert_eq!(web.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(json_of(web).await["error"], "invalid_redirect_uri");
+        let web = json_of(web).await;
+        assert_eq!(web["error"], "invalid_redirect_uri");
+        assert!(
+            !web["error_description"]
+                .as_str()
+                .unwrap()
+                .contains("only https"),
+            "{web}"
+        );
         let later = setup.world.clock.clock().now() + jiff::SignedDuration::from_hours(24 * 3650);
         let expired = setup.world.store.remove_expired(later).await.unwrap();
         assert!(setup.world.log().await.is_empty() && expired == 0);
+    }
+
+    async fn register_client(router: &Router, uri: &str) -> String {
+        let registered = register(router, uri).await;
+        assert_eq!(registered.status(), StatusCode::CREATED);
+        json_of(registered).await["client_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn register_uris(router: &Router, uris: &[&str]) -> Response<Body> {
+        let body = json!({ "redirect_uris": uris }).to_string();
+        send(
+            router,
+            request("/api/oauth/register", LOCAL)
+                .method("POST")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+    }
+
+    /// I2: an exact https redirect URI configured in `allowed_redirect_uris` registers and
+    /// completes the full relay sign-in (at the maximum URI byte length); another https URI,
+    /// an oversized registration, or a different port on the allowed host is refused, while
+    /// loopback http URIs stay port-agnostic.
+    #[tokio::test]
+    async fn configured_https_redirect_uris_sign_in_and_match_exactly() {
+        let max_len = cairn_auth::limits::RELAY_ALLOWED_REDIRECT_URI_BYTES_MAX as usize;
+        let max_path = |tag: &str| {
+            let prefix = format!("https://client.example/{tag}/");
+            format!("/{tag}/{}", "a".repeat(max_len - prefix.len()))
+        };
+        let path = max_path("oauth-callback");
+        let allowed = format!("https://client.example{path}");
+        let wrong_port = format!("https://client.example:8443{path}");
+        let extra = [
+            format!("https://client.example{}", max_path("b")),
+            format!("https://client.example{}", max_path("c")),
+        ];
+        let setup = setup_with(vec![allowed.clone(), extra[0].clone(), extra[1].clone()]).await;
+        let router = &setup.router;
+
+        let foreign = register(router, "https://other.example/oauth-callback").await;
+        assert_eq!(foreign.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_of(foreign).await["error"], "invalid_redirect_uri");
+
+        let oversized = register_uris(router, &[&allowed, &extra[0], &extra[1]]).await;
+        assert_eq!(oversized.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_of(oversized).await["error"], "invalid_client_metadata");
+
+        let client = register_client(router, &allowed).await;
+        let (challenge, _) = PkceCodeChallenge::new_random_sha256();
+        let refused = get(
+            router,
+            &authorize_uri(&client, &wrong_port, challenge.as_str(), &[]),
+            "",
+        )
+        .await;
+        assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+        assert!(!refused.headers().contains_key(LOCATION));
+
+        let begun = begin_at(&setup, client.clone(), &allowed, &[]).await;
+        let back = come_back(&setup, &begun).await;
+        let back_location = location(&back);
+        assert!(back_location.starts_with(&allowed), "{back_location}");
+        let code = query(&back_location)["code"].clone();
+
+        let exchange_with = async |redirect_uri: &str| {
+            let form = [
+                ("grant_type", "authorization_code"),
+                ("code", code.as_str()),
+                ("redirect_uri", redirect_uri),
+                ("client_id", client.as_str()),
+                ("code_verifier", begun.verifier.as_str()),
+            ];
+            post_form(router, "/api/oauth/token", "", &form).await
+        };
+        let refused_token = exchange_with(&wrong_port).await;
+        assert_eq!(refused_token.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(json_of(refused_token).await["error"], "invalid_grant");
+
+        let answered = exchange_with(&allowed).await;
+        assert_eq!(answered.status(), StatusCode::OK);
+        let id_token = json_of(answered).await["access_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(setup.google.verified(&id_token, GOOGLE_CLIENT).is_some());
+
+        let loopback_client = client_id(router).await;
+        let other_port = authorize_uri(
+            &loopback_client,
+            "http://127.0.0.1:59412/callback",
+            challenge.as_str(),
+            &[],
+        );
+        assert_eq!(
+            get(router, &other_port, "").await.status(),
+            StatusCode::SEE_OTHER
+        );
     }
 
     /// The client request in Google's `state` as Cairn sent it, with `change` made to it.

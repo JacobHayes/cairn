@@ -275,16 +275,36 @@ fn provider(
 /// H1, I2: Google Cloud IAP, and its relay when given the Google client MCP clients sign
 /// in through, whose id and secret come together.
 fn gcp_iap(name: Option<Slug>, written: GcpIapFile, at: &mut At<'_>) -> Option<Provider> {
+    let allowed =
+        cairn_auth::oauth::client::check_allowed_redirect_uris(&written.allowed_redirect_uris);
+    if let Err(errors) = &allowed {
+        for error in errors {
+            at.push("allowed_redirect_uris", error.clone());
+        }
+    }
     let relay = match (written.client_id, written.client_secret) {
-        (None, None) => None,
+        (None, None) => {
+            if !written.allowed_redirect_uris.is_empty() {
+                at.push(
+                    "allowed_redirect_uris",
+                    "needs client_id: only the IAP relay uses allowed_redirect_uris",
+                );
+                return None;
+            }
+            None
+        }
         (Some(client_id), _) if client_id.is_empty() || client_id.trim() != client_id => {
             at.push("client_id", "is empty or padded");
             return None;
         }
-        (Some(client_id), Some(client_secret)) => Some(RelayClient {
-            client_id,
-            client_secret,
-        }),
+        (Some(client_id), Some(client_secret)) => {
+            allowed.ok()?;
+            Some(RelayClient {
+                client_id,
+                client_secret,
+                allowed_redirect_uris: written.allowed_redirect_uris,
+            })
+        }
         (Some(_), None) => {
             at.push(
                 "client_secret",

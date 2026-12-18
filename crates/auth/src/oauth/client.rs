@@ -14,6 +14,10 @@ use cairn_schema::{Limit, Title};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::limits::{
+    RELAY_ALLOWED_REDIRECT_URI_BYTES_MAX, RELAY_ALLOWED_REDIRECT_URI_COUNT_MAX,
+    RELAY_CLIENT_BYTES_MAX,
+};
 use crate::outbound::is_trusted_origin;
 
 /// The prefix of every client id this server issues.
@@ -30,12 +34,21 @@ const RESPONSE_PARAMETERS: [&str; 6] = [
     "error_uri",
 ];
 
+/// Which redirect URIs a server allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RedirectPolicy {
+    /// Any https URI or loopback http URI, matched exactly.
+    TrustedOrigins,
+    /// Any loopback http URI (matched on any port, RFC 8252 section 7.3), plus these
+    /// exact https URIs configured by the deployment.
+    LoopbackOr(Vec<String>),
+}
+
 /// What a server registers.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
-    /// Redirects to a loopback address only, matched on any port (RFC 8252 section 7.3);
-    /// otherwise https or loopback, matched exactly.
-    pub loopback_only: bool,
+    /// Which redirect URIs may be registered and how they are matched.
+    pub redirects: RedirectPolicy,
     /// The grant types it offers, `authorization_code` first.
     pub grant_types: &'static [&'static str],
 }
@@ -43,16 +56,85 @@ pub struct Policy {
 /// The built-in server: any https or loopback client, codes only (its tokens last until
 /// revoked, so there is nothing to refresh).
 pub const BUILT_IN: Policy = Policy {
-    loopback_only: false,
+    redirects: RedirectPolicy::TrustedOrigins,
     grant_types: &["authorization_code"],
 };
 
-/// The IAP relay: local clients only, so a code goes only to the machine of the person
-/// signing in, which refresh Google's hour-long ID token.
-pub const RELAY: Policy = Policy {
-    loopback_only: true,
-    grant_types: &["authorization_code", "refresh_token"],
-};
+impl Policy {
+    /// The IAP relay: loopback clients, plus any exact https redirect URIs the deployment
+    /// configured, with refresh tokens for Google's hour-long ID token.
+    #[must_use]
+    pub fn relay(allowed_redirect_uris: Vec<String>) -> Self {
+        Self {
+            redirects: RedirectPolicy::LoopbackOr(allowed_redirect_uris),
+            grant_types: &["authorization_code", "refresh_token"],
+        }
+    }
+}
+
+/// Checks the allowlist of exact https redirect URIs configured for the IAP relay, collecting
+/// every violation without echoing raw URLs (which might hold credentials).
+///
+/// # Errors
+///
+/// Returns every violation when the list exceeds `RELAY_ALLOWED_REDIRECT_URI_COUNT_MAX` or
+/// any entry is not a valid allowlisted https redirect URI.
+pub fn check_allowed_redirect_uris(uris: &[String]) -> Result<(), Vec<String>> {
+    let mut errors = Vec::new();
+    if uris.len() > RELAY_ALLOWED_REDIRECT_URI_COUNT_MAX as usize {
+        errors.push(format!(
+            "at most {RELAY_ALLOWED_REDIRECT_URI_COUNT_MAX} allowed redirect URIs"
+        ));
+    }
+    for (index, uri) in uris.iter().enumerate() {
+        if let Err(reason) = check_allowed_redirect_uri(uri) {
+            errors.push(format!("entry {index}: {reason}"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+/// Checks one exact https redirect URI configured for the IAP relay without echoing the input.
+fn check_allowed_redirect_uri(uri: &str) -> Result<(), String> {
+    if uri.is_empty() || uri.trim() != uri {
+        return Err("empty or padded".to_owned());
+    }
+    if uri.len() > RELAY_ALLOWED_REDIRECT_URI_BYTES_MAX as usize {
+        return Err(format!(
+            "longer than {RELAY_ALLOWED_REDIRECT_URI_BYTES_MAX} bytes"
+        ));
+    }
+    let url = Url::parse(uri).map_err(|error| format!("not a valid URL: {error}"))?;
+    if !uri.starts_with("https://") || url.scheme() != "https" || url.host().is_none() {
+        return Err("must be an https URL".to_owned());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("must not include credentials".to_owned());
+    }
+    if url.fragment().is_some() {
+        return Err("a redirect URI has no fragment".to_owned());
+    }
+    if sets_response_parameter(&url) {
+        return Err("a redirect URI does not set a parameter of the answer".to_owned());
+    }
+    if url.as_str() != uri {
+        return Err("must be a canonical https URL".to_owned());
+    }
+    Ok(())
+}
+
+fn is_loopback_http(url: &Url) -> bool {
+    url.scheme() == "http" && is_trusted_origin(url)
+}
+
+fn sets_response_parameter(url: &Url) -> bool {
+    url.query_pairs()
+        .any(|(name, _)| RESPONSE_PARAMETERS.contains(&name.as_ref()))
+}
 
 /// A registered client, as its id encodes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,20 +217,29 @@ impl Client {
         format!("{CLIENT_ID_PREFIX}{}", URL_SAFE_NO_PAD.encode(json))
     }
 
-    /// Whether `uri` is one of the client's redirect URIs: compared exactly, or for a
-    /// loopback-only policy, exactly but for the port.
+    /// Whether `uri` is one of the client's redirect URIs: compared exactly, except loopback
+    /// http URIs under a loopback-or-allowlist policy, which match on any port (RFC 8252
+    /// section 7.3).
     #[must_use]
     pub fn redirects_to(&self, uri: &str, policy: &Policy) -> bool {
-        let key = |uri: &str| {
-            if !policy.loopback_only {
-                return Some(uri.to_owned());
+        let loopback_key = |candidate: &str| {
+            let mut url = Url::parse(candidate).ok()?;
+            if !is_loopback_http(&url) {
+                return None;
             }
-            let mut url = Url::parse(uri).ok()?;
             url.set_port(None).ok()?;
-            Some(url.into())
+            Some(String::from(url))
         };
-        let asked = key(uri);
-        asked.is_some() && self.redirect_uris.iter().any(|known| key(known) == asked)
+        match &policy.redirects {
+            RedirectPolicy::TrustedOrigins => self.redirect_uris.iter().any(|known| known == uri),
+            RedirectPolicy::LoopbackOr(_) => match loopback_key(uri) {
+                Some(asked) => self
+                    .redirect_uris
+                    .iter()
+                    .any(|known| loopback_key(known).as_deref() == Some(asked.as_str())),
+                None => self.redirect_uris.iter().any(|known| known == uri),
+            },
+        }
     }
 
     /// At least one redirect URI, each allowed, and the whole within the body limit.
@@ -165,22 +256,45 @@ impl Client {
             if url.fragment().is_some() {
                 return Err(refuse("a redirect URI has no fragment"));
             }
-            let sets_answer = url
-                .query_pairs()
-                .any(|(name, _)| RESPONSE_PARAMETERS.contains(&name.as_ref()));
-            if sets_answer {
+            if sets_response_parameter(&url) {
                 return Err(refuse(
                     "a redirect URI does not set a parameter of the answer",
                 ));
             }
-            if !is_trusted_origin(&url) || (policy.loopback_only && url.scheme() != "http") {
-                return Err(refuse("only https, or http to a loopback address"));
+            match &policy.redirects {
+                RedirectPolicy::TrustedOrigins => {
+                    if !is_trusted_origin(&url) {
+                        return Err(refuse("only https, or http to a loopback address"));
+                    }
+                }
+                RedirectPolicy::LoopbackOr(allowed) => {
+                    if !is_loopback_http(&url) && !allowed.iter().any(|entry| entry == uri) {
+                        let reason = if allowed.is_empty() {
+                            "only http to a loopback address"
+                        } else {
+                            "only http to a loopback address, or an allowed redirect URI"
+                        };
+                        return Err(refuse(reason));
+                    }
+                }
             }
         }
         let size = serde_json::to_vec(self).map_or(usize::MAX, |json| json.len());
-        Limit::BodyBytes
-            .check(size)
-            .map_err(|error| client_error("invalid_client_metadata", error.to_string()))
+        match &policy.redirects {
+            RedirectPolicy::TrustedOrigins => Limit::BodyBytes
+                .check(size)
+                .map_err(|error| client_error("invalid_client_metadata", error.to_string())),
+            RedirectPolicy::LoopbackOr(_) => {
+                if size > RELAY_CLIENT_BYTES_MAX as usize {
+                    Err(client_error(
+                        "invalid_client_metadata",
+                        format!("registration exceeds {RELAY_CLIENT_BYTES_MAX} bytes"),
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
+        }
     }
 }
 

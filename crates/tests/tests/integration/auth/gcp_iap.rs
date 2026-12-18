@@ -44,6 +44,7 @@ mod gcp_iap {
             relay: Some(RelayClient {
                 client_id: "relay-client".to_owned(),
                 client_secret: "relay-secret".to_owned(),
+                allowed_redirect_uris: Vec::new(),
             }),
             ..config()
         }
@@ -361,6 +362,15 @@ mod gcp_iap {
         };
         assert!(made(config(), plain).is_err());
         assert!(made(relay_config(), GoogleEndpoints::google()).is_ok());
+        let bad_redirect = GcpIapConfig {
+            relay: Some(RelayClient {
+                client_id: "relay-client".to_owned(),
+                client_secret: "relay-secret".to_owned(),
+                allowed_redirect_uris: vec!["http://localhost:8080/callback".to_owned()],
+            }),
+            ..config()
+        };
+        assert!(made(bad_redirect, GoogleEndpoints::google()).is_err());
     }
 
     /// A Google ID token, as the relay hands one to a client: IAP checks it; Cairn only

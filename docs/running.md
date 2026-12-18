@@ -52,8 +52,7 @@ Each provider kind's settings: `dev` (`user`, `verified_emails`, which must hold
 `token`, `allow_off_loopback`), `oidc` (`issuer`, `client_id`, `client_secret`),
 `builtin_oauth` (`sign_in_with`), `tailscale` (`trusted_proxies`, the addresses or networks `tailscale serve` or another proxy connects
 from: 127.0.0.1 for `tailscale serve` on this machine), `gcp_iap` (`audience`, the
-IAP-protected backend service as `/projects/<number>/global/backendServices/<id>`; and, for MCP clients, `client_id`, the Google OAuth client they sign in
-through). Behind Google Cloud Identity-Aware Proxy, `gcp_iap` verifies the signed
+IAP-protected backend service as `/projects/<number>/global/backendServices/<id>`; and, for MCP clients, `client_id` and optional `allowed_redirect_uris`, described below). Behind Google Cloud Identity-Aware Proxy, `gcp_iap` verifies the signed
 assertion IAP adds to every request (`x-goog-iap-jwt-assertion`) against Google's keys, so
 each person is signed in as their Google account with no sign-in step of Cairn's own.
 Only Google accounts sign in: an Identity Platform (external) identity's email is its own
@@ -89,8 +88,10 @@ Each person then connects their agent from the app's Connect an agent page, whic
 the address and the commands for it, and signs in with Google in the browser.
 
 The client refreshes the hour-long ID token by itself for as long as Google's grant lasts.
-Only clients on the person's own machine can sign in this way (their redirects go to
-loopback); cloud connectors cannot.
+By default only loopback redirect URIs are allowed, so only local clients can sign in; for a
+local client that finishes sign-in on a hosted copy-paste callback page, list that exact
+`https://` URL in `allowed_redirect_uris` on the `gcp_iap` provider. Cloud connectors that
+hold credentials on a vendor's servers are still unsupported behind IAP.
 
 ## Behind a proxy
 

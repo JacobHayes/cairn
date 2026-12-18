@@ -325,6 +325,7 @@ impl Front {
                     relay: Some(RelayClient {
                         client_id: GOOGLE_CLIENT.to_owned(),
                         client_secret: GOOGLE_SECRET.to_owned(),
+                        allowed_redirect_uris: Vec::new(),
                     }),
                 };
                 let iap = GcpIapProvider::with_endpoints(config, clock, base, endpoints.clone());

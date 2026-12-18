@@ -4,7 +4,8 @@
 //! Google's refresh token lives with the client.
 //!
 //! The handshake runs against Cairn's own metadata, so the client hears Cairn as the issuer:
-//! registration is the shared one (loopback redirects only); authorize checks the request as
+//! registration is the shared one (loopback redirects, plus any exact https redirect URIs
+//! configured on the provider); authorize checks the request as
 //! the built-in server does, then sends the browser to Google with Cairn's callback, the
 //! client's PKCE challenge, and the client's request carried in Google's `state`, bound to
 //! the browser by a cookie holding the state's digest; the callback checks the cookie and
@@ -47,7 +48,7 @@ use crate::cookies;
 use crate::lifetimes::BROWSER_STEP_LIFETIME;
 use crate::limits::{PROVIDER_CALL_DURATION_MAX, RELAY_REQUEST_IN_FLIGHT_COUNT_MAX};
 use crate::oauth::authorize::{AuthorizeQuery, Checked};
-use crate::oauth::client::{Client, RELAY, Registration};
+use crate::oauth::client::{Client, Policy, Registration, check_allowed_redirect_uris};
 use crate::oauth::metadata::{AUTHORIZE, Metadata, REGISTER, TOKEN};
 use crate::oauth::reply::{Back, no_store, oauth_error, page, redirect, registered};
 use crate::outbound::Outbound;
@@ -69,6 +70,7 @@ type GoogleClient =
 pub(super) struct Relay {
     /// The Google client's id: the audience of the ID tokens it hands out.
     client_id: String,
+    policy: Policy,
     metadata: Arc<Metadata>,
     callback: Url,
     authorization: Url,
@@ -97,6 +99,10 @@ impl Relay {
                 return Err(format!("the relay's {field} is empty or padded"));
             }
         }
+        if let Err(errors) = check_allowed_redirect_uris(&client.allowed_redirect_uris) {
+            return Err(errors.join("; "));
+        }
+        let policy = Policy::relay(client.allowed_redirect_uris.clone());
         let callback = base
             .join(CALLBACK.trim_start_matches('/'))
             .map_err(|error| error.to_string())?;
@@ -110,9 +116,11 @@ impl Relay {
         .set_token_uri(TokenUrl::from_url(endpoints.token.clone()))
         .set_redirect_uri(RedirectUrl::from_url(callback.clone()))
         .set_auth_type(AuthType::RequestBody);
+        let metadata = Arc::new(Metadata::new(base, policy.grant_types));
         Ok(Self {
             client_id: client.client_id.clone(),
-            metadata: Arc::new(Metadata::new(base, &RELAY)),
+            policy,
+            metadata,
             callback,
             authorization: endpoints.authorization.clone(),
             google,
@@ -204,8 +212,11 @@ async fn deadline(request: Request, next: Next) -> Response {
 }
 
 /// RFC 7591, under the relay's policy.
-async fn register(Json(registration): Json<Registration>) -> Response {
-    registered(Client::register(registration, &RELAY), &RELAY)
+async fn register(
+    State(relay): State<Arc<Relay>>,
+    Json(registration): Json<Registration>,
+) -> Response {
+    registered(Client::register(registration, &relay.policy), &relay.policy)
 }
 
 /// The client's request, carried through Google in its `state` and back.
@@ -240,7 +251,7 @@ async fn authorize(
     State(relay): State<Arc<Relay>>,
     Query(query): Query<AuthorizeQuery>,
 ) -> Response {
-    let (checked, _) = match Checked::of(query, &relay.metadata, &RELAY) {
+    let (checked, _) = match Checked::of(query, &relay.metadata, &relay.policy) {
         Ok(checked) => checked,
         Err(refused) => return *refused,
     };
@@ -314,8 +325,8 @@ fn forward(relay: &Relay, state: &str, query: &CallbackQuery) -> Response {
     let Some(carried) = Carried::decode(state) else {
         return refused();
     };
-    let registered = Client::from_id(&carried.client_id, &RELAY)
-        .is_ok_and(|client| client.redirects_to(&carried.redirect_uri, &RELAY));
+    let registered = Client::from_id(&carried.client_id, &relay.policy)
+        .is_ok_and(|client| client.redirects_to(&carried.redirect_uri, &relay.policy));
     if !registered {
         return refused();
     }
@@ -348,7 +359,7 @@ async fn token(State(relay): State<Arc<Relay>>, Form(form): Form<TokenForm>) -> 
     let refuse =
         |error: &str, description: &str| oauth_error(StatusCode::BAD_REQUEST, error, description);
     let client_id = form.client_id.as_deref().unwrap_or_default();
-    let Ok(client) = Client::from_id(client_id, &RELAY) else {
+    let Ok(client) = Client::from_id(client_id, &relay.policy) else {
         return refuse("invalid_client", "unknown client_id");
     };
     if form
@@ -363,7 +374,9 @@ async fn token(State(relay): State<Arc<Relay>>, Form(form): Form<TokenForm>) -> 
             let code = form.code.unwrap_or_default();
             let verifier = form.code_verifier.unwrap_or_default();
             let redirect_uri = form.redirect_uri.unwrap_or_default();
-            if code.is_empty() || verifier.is_empty() || !client.redirects_to(&redirect_uri, &RELAY)
+            if code.is_empty()
+                || verifier.is_empty()
+                || !client.redirects_to(&redirect_uri, &relay.policy)
             {
                 return refuse("invalid_grant", "the code, verifier, or redirect URI");
             }

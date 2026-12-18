@@ -63,7 +63,7 @@ impl OAuthServer {
         let inner = Server {
             config,
             accounts,
-            metadata: Arc::new(Metadata::new(base, &client::BUILT_IN)),
+            metadata: Arc::new(Metadata::new(base, client::BUILT_IN.grant_types)),
         };
         Self {
             inner: Arc::new(inner),

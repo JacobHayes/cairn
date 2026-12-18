@@ -12,8 +12,6 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use url::Url;
 
-use super::client::Policy;
-
 /// RFC 9728's well-known path, unsuffixed for the deployment as a whole.
 pub(crate) const PROTECTED_RESOURCE: &str = "/.well-known/oauth-protected-resource";
 /// RFC 8414's well-known path.
@@ -30,14 +28,17 @@ pub(crate) const TOKEN: &str = "/api/oauth/token";
 pub(crate) struct Metadata {
     /// The issuer identifier: the public base URL without its trailing slash.
     issuer: String,
-    policy: &'static Policy,
+    grant_types: &'static [&'static str],
 }
 
 impl Metadata {
-    /// The metadata of a server at the public `base` URL registering under `policy`.
-    pub(crate) fn new(base: &Url, policy: &'static Policy) -> Self {
+    /// The metadata of a server at the public `base` URL offering `grant_types`.
+    pub(crate) fn new(base: &Url, grant_types: &'static [&'static str]) -> Self {
         let issuer = base.as_str().trim_end_matches('/').to_owned();
-        Self { issuer, policy }
+        Self {
+            issuer,
+            grant_types,
+        }
     }
 
     /// The issuer: what every authorization response names as `iss` (RFC 9207).
@@ -109,7 +110,7 @@ async fn server(State(metadata): State<Arc<Metadata>>) -> Json<Value> {
         "token_endpoint": metadata.endpoint(TOKEN),
         "registration_endpoint": metadata.endpoint(REGISTER),
         "response_types_supported": ["code"],
-        "grant_types_supported": metadata.policy.grant_types,
+        "grant_types_supported": metadata.grant_types,
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
         "authorization_response_iss_parameter_supported": true,

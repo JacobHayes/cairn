@@ -238,8 +238,17 @@ fn the_iap_relay_is_configured_by_its_google_client() {
     let relay = cairn_auth::RelayClient {
         client_id: "relay".to_owned(),
         client_secret: "relay-secret".to_owned(),
+        allowed_redirect_uris: Vec::new(),
     };
     assert_eq!(relays(IAP_RELAY), [Some(relay)]);
+    let with_allowed =
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"https://client.example/oauth-callback\"]\n");
+    let relay_with_allowed = cairn_auth::RelayClient {
+        client_id: "relay".to_owned(),
+        client_secret: "relay-secret".to_owned(),
+        allowed_redirect_uris: vec!["https://client.example/oauth-callback".to_owned()],
+    };
+    assert_eq!(relays(&with_allowed), [Some(relay_with_allowed)]);
     let without = IAP_RELAY
         .replace("client_id = \"relay\"\n", "")
         .replace("client_secret = \"relay-secret\"\n", "");
@@ -247,7 +256,7 @@ fn the_iap_relay_is_configured_by_its_google_client() {
 }
 
 /// One OAuth server per deployment: the relay beside the built-in server is refused,
-/// whichever comes first; and the relay's client id and secret come together.
+/// whichever comes first, and the relay's client id and secret come together.
 #[test]
 fn iap_relay_mistakes_are_named_by_provider() {
     let builtin = "[[auth]]\nkind = \"builtin_oauth\"\nname = \"agents\"\n";
@@ -273,6 +282,50 @@ fn iap_relay_mistakes_are_named_by_provider() {
             vec![key],
             "{added}"
         );
+    }
+}
+
+/// `allowed_redirect_uris` requires a relay, enforces exact https URLs within the relay's
+/// length and count limits, and never echoes raw URLs (which might carry credentials).
+#[test]
+fn iap_relay_allowed_redirect_uris_mistakes_are_named_and_redacted() {
+    let without_relay = IAP_RELAY
+        .replace("client_id = \"relay\"\n", "")
+        .replace("client_secret = \"relay-secret\"\n", "");
+    let too_long = format!(
+        "https://client.example/{}",
+        "a".repeat(cairn_auth::limits::RELAY_ALLOWED_REDIRECT_URI_BYTES_MAX as usize)
+    );
+    let too_many = (0..=cairn_auth::limits::RELAY_ALLOWED_REDIRECT_URI_COUNT_MAX)
+        .map(|index| format!("\"https://client.example/cb/{index}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let cases = [
+        format!("{without_relay}allowed_redirect_uris = [\"https://client.example/cb\"]\n"),
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"http://localhost:8080/cb\"]\n"),
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"https:/client.example/cb\"]\n"),
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"https://client.example/cb#frag\"]\n"),
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"https://client.example/cb?code=1\"]\n"),
+        format!(
+            "{IAP_RELAY}allowed_redirect_uris = [\"https://user:secret-pw@client.example/cb\"]\n"
+        ),
+        format!("{IAP_RELAY}allowed_redirect_uris = [\"{too_long}\"]\n"),
+        format!("{IAP_RELAY}allowed_redirect_uris = [{too_many}]\n"),
+    ];
+    for added in cases {
+        let problems = parsed(&format!("{MINIMAL}\n{added}")).unwrap_err();
+        let keys: Vec<&str> = problems
+            .iter()
+            .map(|problem| problem.key.as_str())
+            .collect();
+        assert_eq!(keys, vec!["auth.iap.allowed_redirect_uris"], "{added}");
+        for problem in &problems {
+            assert!(
+                !problem.message.contains("secret-pw"),
+                "validation error leaked credential: {}",
+                problem.message
+            );
+        }
     }
 }
 

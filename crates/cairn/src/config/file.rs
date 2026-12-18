@@ -104,6 +104,9 @@ pub(crate) struct GcpIapFile {
     /// relay.
     pub client_id: Option<String>,
     pub client_secret: Option<String>,
+    /// Exact https redirect URIs the relay allows beside loopback addresses.
+    #[serde(default)]
+    pub allowed_redirect_uris: Vec<String>,
 }
 
 /// The assistant's provider (ARCHITECTURE, Assistant).
