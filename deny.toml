@@ -5,8 +5,8 @@
 [advisories]
 ignore = [
   # The Marvin attack: timing leaks an RSA private key. Cairn holds no RSA private key; it
-  # uses openidconnect's `rsa` only to verify RS256 signatures, with public keys. No fixed
-  # release exists.
+  # uses openidconnect's `rsa` only to verify RS256 signatures, with public keys. The fix
+  # is in rsa 0.10, but openidconnect 4.1.0 requires rsa ^0.9.2.
   { id = "RUSTSEC-2023-0071", reason = "no RSA private key: rsa only verifies signatures" },
   # chrono is unmaintained, with no release to move to. openidconnect and oauth2 (their newest
   # releases) require it, and take its DateTime in the API Cairn calls: the clock ID tokens are

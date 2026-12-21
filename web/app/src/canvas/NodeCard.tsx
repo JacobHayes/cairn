@@ -7,7 +7,7 @@
 // drawn whole and only scales with the zoom; below the near zoom an open container's head is
 // simplified, in CSS (`data-lod` on the canvas root), to its title and, on a stage, the state chip.
 // The hidden-prerequisites marker opens the trace.
-import { Handle, Position, useStore, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext, type CSSProperties } from "react";
 
 import type { ContextGroup } from "../ui/ContextMenu.tsx";
@@ -326,7 +326,7 @@ function Hanging({ data }: { data: CardData }) {
 function HeadChip({ card, box }: { card: Card; box: { width: number; height: number } }) {
   const journey = card.journey;
   const word = journey === undefined ? "" : statusWord(journey.state, card.kind);
-  const show = useStore((state) => !isNear(state.transform[2]) && headChipFits(card.title, word.length, box, state.transform[2]));
+  const show = useViewportStore((state) => !isNear(state.transform[2]) && headChipFits(card.title, word.length, box, state.transform[2]));
   if (journey === undefined || !show) {
     return null;
   }

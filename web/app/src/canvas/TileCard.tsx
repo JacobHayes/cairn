@@ -5,7 +5,7 @@
 // root's `--z` divides them), so the words read at one size whatever the zoom; what fits is
 // worked out from the tile's size on screen (`tileLayoutOf`) and the card re-renders only when
 // that changes. Nothing here moves: the node is the box the layout gave the container.
-import { Handle, Position, useStore } from "@xyflow/react";
+import { Handle, Position, useViewportStore } from "@xyflow/react";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 
 import { Meter } from "../ui/kit.tsx";
@@ -92,7 +92,7 @@ function TileBlock({ card, pieces, layout }: { card: Card; pieces: TilePieces; l
 }
 
 export function TileCard({ card, pieces, overlay, faded, selected, picked, edgeEnd, place, width = 0, height = 0, children }: TileProps) {
-  const zoom = useStore((state) => Math.round(state.transform[2] * ZOOM_STEP) / ZOOM_STEP);
+  const zoom = useViewportStore((state) => Math.round(state.transform[2] * ZOOM_STEP) / ZOOM_STEP);
   const layout = useMemo(() => tileLayoutOf({ width: width * zoom, height: height * zoom }, pieces), [width, height, zoom, pieces]);
   const journey = card.journey;
   const classes = [...nodeClasses(card, { overlay, faded }), "node-tile", selected ? "node-selected" : "", picked ? "node-picked" : "", edgeEnd ? "node-edge-end" : ""];

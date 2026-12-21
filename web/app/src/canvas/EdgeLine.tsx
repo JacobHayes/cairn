@@ -5,7 +5,7 @@
 // sentence in a tip (GraphCanvas), which is also the edge's accessible name, and a click selects it. The line is steel, and an overlay's trace colours it. A date relationship
 // (`DateEdgeLine`) is a different thing, drawn only for the selected node while its Dates section is open: a dashed ink line with an
 // open arrowhead at its later end where the order is fixed.
-import { BaseEdge, useStore, type Edge, type EdgeProps } from "@xyflow/react";
+import { BaseEdge, useViewportStore, type Edge, type EdgeProps } from "@xyflow/react";
 
 import { stepsBack, usePointedDate } from "./pointed.tsx";
 import type { Point } from "./layout.ts";
@@ -112,7 +112,7 @@ export interface Box {
 
 export function EdgeLine({ id, data, selected }: EdgeProps<LineEdge>) {
   // Rounded, so the lines redraw when the size changes visibly, not on every zoom tick.
-  const scale = useStore((state) => Math.round(markerScale(state.transform[2]) * 10) / 10);
+  const scale = useViewportStore((state) => Math.round(markerScale(state.transform[2]) * 10) / 10);
   if (data === undefined || data.route === undefined || data.route.length < 2) {
     return null;
   }
@@ -146,7 +146,7 @@ export function EdgeLine({ id, data, selected }: EdgeProps<LineEdge>) {
 
 /** C1: one date relationship, drawn for the selected node: dashed ink, an open arrowhead at the later end when the order is fixed. */
 export function DateEdgeLine({ id, data }: EdgeProps<DateEdge>) {
-  const scale = useStore((state) => Math.round(markerScale(state.transform[2]) * 10) / 10);
+  const scale = useViewportStore((state) => Math.round(markerScale(state.transform[2]) * 10) / 10);
   const pointed = usePointedDate();
   if (data === undefined || data.route.length < 2) {
     return null;

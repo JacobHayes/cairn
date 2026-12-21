@@ -14,7 +14,7 @@
 import "@xyflow/react/dist/base.css";
 import "./canvas.css";
 
-import { ControlButton, Controls, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStore, useStoreApi, type EdgeChange, type NodeChange } from "@xyflow/react";
+import { ControlButton, Controls, ReactFlow, ReactFlowProvider, useNodesInitialized, useOptionsStore, useReactFlow, useReactFlowStoreApi, useViewportStore, type EdgeChangeset, type NodeChangeset } from "@xyflow/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 
 import { useFrameState } from "../shell/frame.tsx";
@@ -311,11 +311,13 @@ function coveredBy(column: HTMLElement | null | undefined, canvas: HTMLElement |
  * leaves are read from. React Flow learns a new size from its resize observer, which reports on
  * the next frame the browser draws; a fit asked before that frame would fit the old size.
  */
-function measureCanvas(store: ReturnType<typeof useStoreApi>): void {
-  const node = store.getState().domNode;
-  if (node !== null && node.offsetWidth > 0 && node.offsetHeight > 0) {
-    store.setState({ width: node.offsetWidth, height: node.offsetHeight });
+function measureCanvas({ optionsStore, viewportStore }: ReturnType<typeof useReactFlowStoreApi>) {
+  const { domNode } = optionsStore.getState();
+  if (domNode !== null && domNode.offsetWidth > 0 && domNode.offsetHeight > 0) {
+    viewportStore.setState({ width: domNode.offsetWidth, height: domNode.offsetHeight });
   }
+  const { width, height } = viewportStore.getState();
+  return { domNode, width, height };
 }
 
 /**
@@ -353,12 +355,12 @@ function cardBox(flow: ReturnType<typeof useReactFlow>, id: string): { x: number
  */
 function useFit(table: TileTable): (nodes?: string | readonly string[]) => Promise<unknown> {
   const sheet = useFrameState()?.inspector?.parentElement;
-  const store = useStoreApi();
+  const store = useReactFlowStoreApi();
   const flow = useReactFlow();
   return useCallback(
     (nodes?: string | readonly string[]) => {
-      measureCanvas(store);
-      const covered = coveredBy(sheet, store.getState().domNode);
+      const { width, height, domNode } = measureCanvas(store);
+      const covered = coveredBy(sheet, domNode);
       const padding = { ...FIT_PADDING, bottom: px(PAD.bottom + covered) };
       const wanted = nodes === undefined ? [] : typeof nodes === "string" ? [nodes] : nodes;
       if (nodes === undefined) {
@@ -370,7 +372,6 @@ function useFit(table: TileTable): (nodes?: string | readonly string[]) => Promi
         return flow.fitView({ ...FIT, padding });
       }
       const frame = frames.reduce(unionOf);
-      const { width, height } = store.getState();
       const room = roomOf({ width, height }, PAD, covered);
       const fits = zoomFitting(frame, room);
       // One card framed alone lands at least at the zoom it is drawn as itself at, so it is not left inside a tile.
@@ -386,7 +387,7 @@ function useFit(table: TileTable): (nodes?: string | readonly string[]) => Promi
  */
 function useKeepPickInView(selected: string | undefined, table: TileTable): void {
   const flow = useReactFlow();
-  const store = useStoreApi();
+  const store = useReactFlowStoreApi();
   const sheet = useFrameState()?.inspector?.parentElement;
   const work = useWork();
   useEffect(() => {
@@ -402,8 +403,7 @@ function useKeepPickInView(selected: string | undefined, table: TileTable): void
       }
       const { x, y } = card.internals.positionAbsolute;
       const zoom = flow.getZoom();
-      measureCanvas(store);
-      const { width, height, domNode } = store.getState();
+      const { width, height, domNode } = measureCanvas(store);
       const covered = coveredBy(sheet, domNode);
       // The room the sheet and the controls leave. A card already whole inside it stays where it is, so its neighbours stay in view; one outside is moved by the least that brings it in (centred if it is larger than the room).
       const room = roomOf({ width, height }, PAD, covered);
@@ -532,9 +532,9 @@ function useEdgeFocus(model: CanvasModel, tip: PointTip) {
  */
 function useZoomRange(props: GraphCanvasProps, root: RefObject<HTMLDivElement | null>): { minZoom: number; fit: number } {
   const flow = useReactFlow();
-  const [width, height] = [useStore((state) => state.width), useStore((state) => state.height)];
+  const [width, height] = [useViewportStore((state) => state.width), useViewportStore((state) => state.height)];
   // The room a fit has is what a sheet over the canvas's lower part leaves.
-  const covered = coveredBy(useFrameState()?.inspector?.parentElement, useStore((state) => state.domNode));
+  const covered = coveredBy(useFrameState()?.inspector?.parentElement, useOptionsStore((state) => state.domNode));
   // Before the canvas has a size there is nothing to fit.
   const fit = useMemo(() => (width === 0 || height === 0 ? 1 : fitZoom(boundsOf(props.model, props.layout), { width, height: Math.max(1, height - covered) }, PAD)), [props.model, props.layout, width, height, covered]);
   const minZoom = minZoomOf(fit);
@@ -560,9 +560,9 @@ function useZoomRange(props: GraphCanvasProps, root: RefObject<HTMLDivElement | 
  */
 function useFirstFit(props: GraphCanvasProps, fit: number): void {
   const flow = useReactFlow();
-  const [initialized, sized] = [useNodesInitialized(), useStore((state) => state.width > 0 && state.height > 0)];
+  const [initialized, sized] = [useNodesInitialized(), useViewportStore((state) => state.width > 0 && state.height > 0)];
   const sheet = useFrameState()?.inspector?.parentElement;
-  const store = useStoreApi();
+  const store = useReactFlowStoreApi();
   const done = useRef(false);
   const target = firstFitCards(props.firstFit, props.model.cards);
   const work = useWork();
@@ -572,8 +572,7 @@ function useFirstFit(props: GraphCanvasProps, fit: number): void {
       return;
     }
     done.current = true;
-    measureCanvas(store);
-    const { width, height, domNode } = store.getState();
+    const { width, height, domNode } = measureCanvas(store);
     // Where the inspector's sheet lies over the canvas's lower part, fit into what it leaves.
     const covered = coveredBy(sheet, domNode);
     const boxes = (target ?? []).flatMap((id) => cardBox(flow, id));
@@ -594,8 +593,8 @@ function useFirstFit(props: GraphCanvasProps, fit: number): void {
  */
 function useTourFraming(framing: Framing | undefined, layout: Layout): void {
   const flow = useReactFlow();
-  const store = useStoreApi();
-  const [initialized, sized] = [useNodesInitialized(), useStore((state) => state.width > 0 && state.height > 0)];
+  const store = useReactFlowStoreApi();
+  const [initialized, sized] = [useNodesInitialized(), useViewportStore((state) => state.width > 0 && state.height > 0)];
   const sheet = useFrameState()?.inspector?.parentElement;
   const done = useRef<number | undefined>(undefined);
   const work = useWork();
@@ -610,8 +609,7 @@ function useTourFraming(framing: Framing | undefined, layout: Layout): void {
     }
     return onNextFrame(work, () => {
       done.current = framing.id;
-      measureCanvas(store);
-      const { width, height, domNode } = store.getState();
+      const { width, height, domNode } = measureCanvas(store);
       const canvas = domNode?.getBoundingClientRect();
       if (canvas === undefined) {
         return undefined;
@@ -629,7 +627,7 @@ function useTourFraming(framing: Framing | undefined, layout: Layout): void {
 
 /** The zoom, as `--z` on the canvas root, so a zoomed-out head can set its title to a readable size on screen without the cards re-rendering. */
 function useZoomVariable(root: RefObject<HTMLDivElement | null>): void {
-  const store = useStoreApi();
+  const { viewportStore } = useReactFlowStoreApi();
   useLayoutEffect(() => {
     let last: number | undefined;
     const set = (zoom: number) => {
@@ -638,9 +636,9 @@ function useZoomVariable(root: RefObject<HTMLDivElement | null>): void {
         root.current?.style.setProperty("--z", String(zoom));
       }
     };
-    set(store.getState().transform[2]);
-    return store.subscribe((state) => { set(state.transform[2]); });
-  }, [store, root]);
+    set(viewportStore.getState().transform[2]);
+    return viewportStore.subscribe((state) => { set(state.transform[2]); });
+  }, [viewportStore, root]);
 }
 
 /** What xyflow tells us was picked: the lasso's cards, added to the selection as the box moves, or the edge chosen by click or key. */
@@ -659,29 +657,27 @@ function useChanges({ selection, model, onEdge, onBackground }: GraphCanvasProps
       boxed.current = new Set();
     },
     onSelectionEnd: () => { lassoing.current = false; },
-    onNodesChange: (changes: NodeChange[]) => {
+    onNodesChange: (changes: NodeChangeset<CardNode>) => {
       // A click on a card selects it in xyflow's terms too; only a box adds, a click is ours (onNodeClick).
       if (selection === undefined || !lassoing.current) {
         return;
       }
-      for (const change of changes) {
-        if (change.type === "select") {
-          if (change.selected) {
-            boxed.current.add(change.id);
-          } else {
-            boxed.current.delete(change.id);
-          }
+      for (const change of changes.getByType("select")) {
+        if (change.selected) {
+          boxed.current.add(change.id);
+        } else {
+          boxed.current.delete(change.id);
         }
       }
       selection.set([...new Set([...before.current, ...boxed.current])]);
     },
-    onEdgesChange: (changes: EdgeChange[]) => {
+    onEdgesChange: (changes: EdgeChangeset<LineEdge | DateEdge>) => {
       // A box also selects the lines between the cards it holds; it is the cards that are wanted.
       if (lassoing.current) {
         return;
       }
-      for (const change of changes) {
-        const line = change.type === "select" && change.selected ? model.lines.find((each) => each.id === change.id) : undefined;
+      for (const change of changes.getByType("select")) {
+        const line = change.selected ? model.lines.find((each) => each.id === change.id) : undefined;
         if (line?.selectable === true) {
           onEdge?.(line);
         }
@@ -786,7 +782,9 @@ function FitControls({ focus, table }: { focus: readonly string[] | undefined; t
   const fitTo = useFit(table);
   const work = useWork();
   const flow = useReactFlow();
-  const [atMin, atMax] = [useStore((state) => state.transform[2] <= state.minZoom), useStore((state) => state.transform[2] >= state.maxZoom)];
+  const minZoom = useOptionsStore((state) => state.minZoom);
+  const atMin = useViewportStore((state) => state.transform[2] <= minZoom);
+  const atMax = useViewportStore((state) => state.transform[2] >= ZOOM_MAX);
   // The date lines frame with the card only while they are drawn.
   const framing = focus !== undefined && focus.length > 1 ? "Frame the selected card and its dates" : "Frame the selected card";
   return (
@@ -867,7 +865,7 @@ function useTileFocus(root: RefObject<HTMLDivElement | null>, tiling: Tiling): v
  */
 function useTiles(props: GraphCanvasProps) {
   const table = useMemo(() => tileTableOf(props.model.cards, (key) => props.layout.nodes[key]), [props.model, props.layout]);
-  const band = useStore((state) => bandOf(table, state.transform[2]));
+  const band = useViewportStore((state) => bandOf(table, state.transform[2]));
   const tiling = useMemo(() => tilingIn(table, band), [table, band]);
   const tiled = useMemo(() => tileLinesOf(props.model.lines, tiling, props.layout.routes, boxesOf(props.model, props.layout)), [props.model, props.layout, tiling]);
   const overlay = useMemo(() => tileOverlay(props.overlay, tiling, tiled), [props.overlay, tiling, tiled]);
@@ -887,7 +885,7 @@ function Flow(props: GraphCanvasProps) {
   const dateEdges = useMemo(() => dateEdgesOf({ model, layout, dates }, tiling), [model, layout, dates, tiling]);
   const edges = useMemo<(LineEdge | DateEdge)[]>(() => [...edgesOf(withEmphasis(shown)), ...dateEdges], [shown, dateEdges]);
   const { menu, menus, openMenu, closeMenu } = useNodeMenu(props);
-  const near = useStore((state) => isNear(state.transform[2]));
+  const near = useViewportStore((state) => isNear(state.transform[2]));
   const { minZoom, fit } = useZoomRange(props, root);
   useFirstFit(props, fit);
   useTourFraming(useFraming(), props.layout);
@@ -932,7 +930,7 @@ function Flow(props: GraphCanvasProps) {
           minZoom={minZoom}
           maxZoom={ZOOM_MAX}
           proOptions={{ hideAttribution: true }}
-          colorMode={theme}
+          forceColorMode={theme}
           aria-label={props.label}
           data-lod={near ? "near" : "out"}
         >
