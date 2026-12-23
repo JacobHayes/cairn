@@ -30,6 +30,8 @@ pub struct Caller {
     /// name and verified emails it carried at its last sign-in, in provider and subject
     /// order.
     pub logins: Vec<LoginRecord>,
+    /// Whether any of the caller's verified emails is a configured deployment admin.
+    pub is_admin: bool,
 }
 
 /// A user and the name people see for them (H3).
@@ -56,11 +58,25 @@ impl Service {
         let user = call.actor.user.clone();
         let logins = sorted(self.store.logins_of(&user).await?);
         let deployment = self.deployment().await?;
+        let is_admin = self.logins_are_admin(&logins);
         Ok(Caller {
             identities: identities_of(&logins, &deployment),
             user,
             logins,
+            is_admin,
         })
+    }
+
+    /// Whether any verified email in `logins` is in the deployment's `admin_emails`.
+    #[must_use]
+    pub(crate) fn logins_are_admin(&self, logins: &[LoginRecord]) -> bool {
+        let admins = self.settings.admin_emails();
+        if admins.is_empty() {
+            return false;
+        }
+        logins
+            .iter()
+            .any(|login| login.verified_emails.iter().any(|e| admins.contains(e)))
     }
 
     /// H3: a user's arrival, once per request after authentication and before any handler.

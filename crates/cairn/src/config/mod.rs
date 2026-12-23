@@ -12,12 +12,13 @@ pub mod env;
 mod file;
 mod values;
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use cairn_auth::{DevConfig, GcpIapConfig, OAuthConfig, OidcConfig, TailscaleConfig};
-use cairn_schema::TimeZoneName;
+use cairn_schema::{Email, TimeZoneName};
 use cairn_service::DeploymentSettings;
 use jiff::tz::TimeZone;
 use url::Url;
@@ -42,6 +43,8 @@ pub struct Config {
     pub auth: Vec<Provider>,
     /// The assistant's provider, when the deployment offers the assistant (I5).
     pub assistant: Option<cairn_assistant::chat::ProviderConfig>,
+    /// Verified emails granted deployment admin privileges (e.g. feedback triage queue).
+    pub admin_emails: BTreeSet<Email>,
 }
 
 impl Config {
@@ -49,6 +52,7 @@ impl Config {
     #[must_use]
     pub fn settings(&self) -> DeploymentSettings {
         DeploymentSettings::new(self.timezone.clone(), self.zone.clone())
+            .with_admin_emails(self.admin_emails.clone())
     }
 }
 

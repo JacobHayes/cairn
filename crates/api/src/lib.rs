@@ -27,7 +27,7 @@ pub mod wire;
 
 use axum::Router;
 use axum::middleware;
-use axum::routing::{MethodRouter, any, delete, get, post, put};
+use axum::routing::{MethodRouter, any, delete, get, patch, post, put};
 use cairn_assistant::Assistant;
 use cairn_auth::Auth;
 use cairn_schema::Actor;
@@ -97,6 +97,19 @@ fn served(assistant: bool) -> Served {
         (&at::REVOKE_TOKEN, delete(handle::users::revoke_token)),
         (&at::TOUR_GET, get(handle::users::tour)),
         (&at::TOUR_PUT, put(handle::users::put_tour)),
+        (&at::FEEDBACK_LIST, get(handle::feedback::list)),
+        (&at::FEEDBACK_CREATE, post(handle::feedback::create)),
+        (&at::FEEDBACK_UPDATE, patch(handle::feedback::update)),
+        (&at::FEEDBACK_DELETE, delete(handle::feedback::delete)),
+        (&at::ADMIN_FEEDBACK_LIST, get(handle::feedback::admin_list)),
+        (
+            &at::ADMIN_FEEDBACK_UPDATE,
+            patch(handle::feedback::admin_update),
+        ),
+        (
+            &at::ADMIN_FEEDBACK_DELETE,
+            delete(handle::feedback::admin_delete),
+        ),
     ];
     served.extend(handle::projections::served());
     served.extend(handle::proposals::served());

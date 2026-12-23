@@ -24,6 +24,9 @@ use cairn_schema::{
 use crate::backend::{self, Shape, StoredReceipt};
 use crate::commit::{Commit, CommitError, Committed, Precondition, StoreError};
 use crate::faults::{CommitPoint, Faults};
+use crate::feedback::{
+    FeedbackCounts, FeedbackQuery, FeedbackRecord, FeedbackUpdate, NewFeedbackRecord,
+};
 use crate::query::PageSize;
 use crate::query::{
     EventQuery, JourneyMatches, JourneyQuery, JourneySummary, LoggedEvent, Page, Revisions,
@@ -34,7 +37,7 @@ use crate::records::{
     LoggedAuthEntry, LoginRecord, OAuthStateRecord, SecretHash, SessionRecord, TourMark,
     TourRecord, UserRecord,
 };
-use crate::store::{AuthStore, ConversationStore, Store};
+use crate::store::{AuthStore, ConversationStore, FeedbackStore, Store};
 use crate::target::{Document, LoadTarget};
 
 use domains::Domains;
@@ -586,5 +589,39 @@ impl ConversationStore for MemoryStore {
 
     async fn remove_conversation(&self, id: &ConversationId) -> Result<bool, StoreError> {
         Ok(self.state().outside.remove_conversation(id))
+    }
+}
+
+#[async_trait]
+impl FeedbackStore for MemoryStore {
+    async fn create_feedback(&self, item: NewFeedbackRecord) -> Result<FeedbackRecord, StoreError> {
+        Ok(self.state().outside.create_feedback(item))
+    }
+
+    async fn feedback(&self, id: u64) -> Result<Option<FeedbackRecord>, StoreError> {
+        Ok(self.state().outside.feedback(id))
+    }
+
+    async fn list_feedback(
+        &self,
+        query: &FeedbackQuery,
+    ) -> Result<Vec<FeedbackRecord>, StoreError> {
+        Ok(self.state().outside.list_feedback(query))
+    }
+
+    async fn count_feedback(&self, author: Option<&UserId>) -> Result<FeedbackCounts, StoreError> {
+        Ok(self.state().outside.count_feedback(author))
+    }
+
+    async fn update_feedback(
+        &self,
+        id: u64,
+        update: FeedbackUpdate,
+    ) -> Result<Option<FeedbackRecord>, StoreError> {
+        Ok(self.state().outside.update_feedback(id, update))
+    }
+
+    async fn delete_feedback(&self, id: u64) -> Result<bool, StoreError> {
+        Ok(self.state().outside.delete_feedback(id))
     }
 }

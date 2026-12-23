@@ -4,12 +4,18 @@
 //! service's answers and the store's query results a wire shape. The HTTP API and the
 //! cairn demo both serialize these types, so a body is the same bytes from either.
 
+mod feedback;
 mod projections;
 mod proposals;
 mod reads;
 mod users;
 
 pub use crate::{AgentSignIn, AuthKind, AuthMethod, Capabilities, McpAccess};
+pub use feedback::{
+    CreateFeedbackRequest, ElementRect, FeedbackCategory, FeedbackCounts, FeedbackDeletedResponse,
+    FeedbackElement, FeedbackItem, FeedbackItemResponse, FeedbackList, FeedbackMode,
+    FeedbackStatus, FeedbackStatusFilter, UpdateFeedbackRequest, ViewportSize,
+};
 pub use projections::{ChildEntry, History, Mine, NodeDetail, Projected};
 pub use proposals::{
     DestinationNow, ProposalAnswer, ProposalApply, ProposalCursor, ProposalEdit, ProposalList,
@@ -206,6 +212,8 @@ pub enum ProblemCode {
     // PRD: H2.
     /// Only a user may do this, not an agent acting for one.
     UserOnly,
+    /// The caller lacks permission to perform this action.
+    Forbidden,
     // PRD: H2.
     /// This deployment has no sign-in that accepts agent tokens, so one cannot be made.
     TokensNotAccepted,

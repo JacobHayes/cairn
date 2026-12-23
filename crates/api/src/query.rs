@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
 use crate::extract::parse_text;
-use cairn_service::wire::ProblemCode;
+use cairn_service::wire::{FeedbackStatusFilter, ProblemCode};
 
 /// One query parameter an endpoint takes.
 #[derive(Clone, Copy, Debug)]
@@ -91,6 +91,12 @@ fn page_size(_: &mut SchemaGenerator) -> Schema {
         "maximum": PAGE_ITEM_COUNT_MAX,
     })
 }
+
+/// `GET /api/feedback` and `GET /api/admin/feedback`.
+pub const FEEDBACK_PARAMS: &[ParamSpec] = &[
+    ParamSpec::one::<FeedbackStatusFilter>("status", "Filter by status: open, resolved, or all."),
+    ParamSpec::one::<u32>("limit", "Maximum number of feedback items to return."),
+];
 
 /// `GET /api/journeys` (C16).
 pub const JOURNEY_PARAMS: &[ParamSpec] = &[

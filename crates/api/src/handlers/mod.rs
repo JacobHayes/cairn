@@ -4,6 +4,7 @@
 //! never bypasses it (ARCHITECTURE, Service layer and composition).
 pub mod assistant;
 pub mod bulk;
+pub mod feedback;
 pub mod projections;
 pub mod proposals;
 pub mod reads;

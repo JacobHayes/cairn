@@ -330,6 +330,31 @@ pub static TOUR_GET: Endpoint = for_users(Method::GET, "/api/users/me/tour", "ge
 /// `PUT /api/users/me/tour`: moves the caller's place in the tour, only over the record the
 /// writer expected.
 pub static TOUR_PUT: Endpoint = for_users(Method::PUT, "/api/users/me/tour", "putTour");
+/// `GET /api/feedback`: lists the caller's own submitted feedback items.
+pub static FEEDBACK_LIST: Endpoint = for_users(Method::GET, "/api/feedback", "listFeedback");
+/// `POST /api/feedback`: submits a new page or element feedback item.
+pub static FEEDBACK_CREATE: Endpoint = for_users(Method::POST, "/api/feedback", "createFeedback");
+/// `PATCH /api/feedback/{id}`: edits the caller's own feedback item.
+pub static FEEDBACK_UPDATE: Endpoint =
+    for_users(Method::PATCH, "/api/feedback/{id}", "updateFeedback");
+/// `DELETE /api/feedback/{id}`: deletes the caller's own feedback item.
+pub static FEEDBACK_DELETE: Endpoint =
+    for_users(Method::DELETE, "/api/feedback/{id}", "deleteFeedback");
+/// `GET /api/admin/feedback`: lists all feedback items across the deployment (admins only).
+pub static ADMIN_FEEDBACK_LIST: Endpoint =
+    for_users(Method::GET, "/api/admin/feedback", "listAdminFeedback");
+/// `PATCH /api/admin/feedback/{id}`: resolves, reopens, notes, or edits any feedback item (admins only).
+pub static ADMIN_FEEDBACK_UPDATE: Endpoint = for_users(
+    Method::PATCH,
+    "/api/admin/feedback/{id}",
+    "updateAdminFeedback",
+);
+/// `DELETE /api/admin/feedback/{id}`: deletes any feedback item (admins only).
+pub static ADMIN_FEEDBACK_DELETE: Endpoint = for_users(
+    Method::DELETE,
+    "/api/admin/feedback/{id}",
+    "deleteAdminFeedback",
+);
 
 /// `POST /api/journeys/{id}/assistant`: one assistant turn about a journey (I5), when the host
 /// offers the assistant.
@@ -361,7 +386,7 @@ pub static ASSISTANT_ROUTE_DRAFT_CONVERSATION: Endpoint = for_users(
 );
 
 /// Every endpoint, in the order the OpenAPI document lists them.
-pub static ALL: [&Endpoint; 66] = [
+pub static ALL: [&Endpoint; 73] = [
     &HEALTH,
     &CAPABILITIES,
     &PATCH_JOURNEY,
@@ -424,6 +449,13 @@ pub static ALL: [&Endpoint; 66] = [
     &REVOKE_TOKEN,
     &TOUR_GET,
     &TOUR_PUT,
+    &FEEDBACK_LIST,
+    &FEEDBACK_CREATE,
+    &FEEDBACK_UPDATE,
+    &FEEDBACK_DELETE,
+    &ADMIN_FEEDBACK_LIST,
+    &ADMIN_FEEDBACK_UPDATE,
+    &ADMIN_FEEDBACK_DELETE,
     &ASSISTANT_JOURNEY,
     &ASSISTANT_ROUTE_DRAFT,
     &ASSISTANT_JOURNEY_CONVERSATION,

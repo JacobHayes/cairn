@@ -6,6 +6,7 @@ import type { DerivationHandle, Derived, Loaded } from "@cairn/wasm";
 import { SimulatedClock } from "xstate";
 
 import type { AssistantHost } from "./assistant.ts";
+import type { FeedbackHost } from "./feedback.ts";
 import { HandHost } from "../assistant/hand-host.test-support.ts";
 import type { Answer, Command } from "./edit-command.ts";
 import type { Domain, ProposalHost, ProposalWritten } from "./proposals.ts";
@@ -44,6 +45,15 @@ export class FakeHost implements Host {
     mint: () => Promise.reject(new Error("no token is minted in this fake")),
     revoke: () => Promise.resolve(),
   };
+  feedback: FeedbackHost = {
+    list: () => Promise.resolve({ items: [], counts: { open: 0, resolved: 0, total: 0 } }),
+    create: () => Promise.reject(new Error("no feedback created in this fake")),
+    update: () => Promise.reject(new Error("no feedback updated in this fake")),
+    remove: () => Promise.resolve(),
+    adminList: () => Promise.resolve({ items: [], counts: { open: 0, resolved: 0, total: 0 } }),
+    adminUpdate: () => Promise.reject(new Error("no feedback updated in this fake")),
+    adminRemove: () => Promise.resolve(),
+  };
 
   capabilities() {
     return Promise.resolve({ auth: [], assistant: this.offersAssistant, mcp: { url: "http://127.0.0.1/api/mcp", sign_in: [], tokens: false }, version: "dev" });
@@ -51,7 +61,7 @@ export class FakeHost implements Host {
 
   /** The index queries asked, in turn. */
   readonly queries: (JourneyIndexQuery | undefined)[] = [];
-  callerHeld: Caller = { user: "u_fake", identities: [], logins: [] };
+  callerHeld: Caller = { user: "u_fake", identities: [], logins: [], is_admin: false };
 
   journeys(query?: JourneyIndexQuery): Promise<JourneyPage> {
     this.queries.push(query);

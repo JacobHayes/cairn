@@ -19,6 +19,7 @@ pub mod commit;
 #[cfg(feature = "conformance")]
 pub mod conformance;
 pub mod faults;
+pub mod feedback;
 pub mod limits;
 pub mod memory;
 pub mod notifier;
@@ -29,6 +30,10 @@ pub mod target;
 
 pub use commit::{Commit, CommitError, Committed, Precondition, StoreError};
 pub use faults::{CommitPoint, Faults, PauseHook};
+pub use feedback::{
+    ElementRect, FeedbackCategory, FeedbackCounts, FeedbackElement, FeedbackMode, FeedbackQuery,
+    FeedbackRecord, FeedbackStatus, FeedbackUpdate, NewFeedbackRecord, ViewportSize,
+};
 pub use memory::MemoryStore;
 pub use notifier::{
     InProcessNotifier, Notifier, Ready, SubscriberLimit, Subscription, Take, Tick, Watch,
@@ -44,5 +49,5 @@ pub use records::{
     OAuthStateKind, OAuthStateRecord, SecretHash, SessionRecord, TourMark, TourRecord, TourState,
     UserRecord,
 };
-pub use store::{AuthStore, ConversationStore, Store};
+pub use store::{AuthStore, ConversationStore, FeedbackStore, Store};
 pub use target::{Document, LoadTarget};

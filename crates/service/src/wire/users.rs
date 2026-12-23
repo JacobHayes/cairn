@@ -20,6 +20,9 @@ pub struct Caller {
     pub identities: BTreeSet<IdentityKey>,
     /// The logins they sign in with, by provider and subject.
     pub logins: Vec<LinkedLogin>,
+    /// Whether the caller has deployment admin privileges.
+    #[serde(default)]
+    pub is_admin: bool,
 }
 
 impl Caller {
@@ -32,6 +35,7 @@ impl Caller {
             agent,
             identities: caller.identities,
             logins: caller.logins.into_iter().map(Into::into).collect(),
+            is_admin: caller.is_admin,
         }
     }
 }

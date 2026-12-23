@@ -62,7 +62,9 @@ pub fn status_of(code: ProblemCode) -> StatusCode {
         ProblemCode::NotFound | ProblemCode::NoSuchEndpoint => StatusCode::NOT_FOUND,
         ProblemCode::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
         ProblemCode::PageMoved | ProblemCode::TurnInProgress => StatusCode::CONFLICT,
-        ProblemCode::UserOnly | ProblemCode::TokensNotAccepted => StatusCode::FORBIDDEN,
+        ProblemCode::UserOnly | ProblemCode::Forbidden | ProblemCode::TokensNotAccepted => {
+            StatusCode::FORBIDDEN
+        }
         ProblemCode::Overloaded
         | ProblemCode::SubscriberLimit
         | ProblemCode::StoreBusy

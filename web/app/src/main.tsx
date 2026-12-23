@@ -6,6 +6,7 @@ import { Failed } from "./ui/Failed.tsx";
 import "@design/tokens.css";
 import "@design/base.css";
 import "./ui/app.css";
+import "./feedback/feedback.css";
 
 import { lazy, StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,6 +31,8 @@ const You = lazy(() => import("./people/You.tsx").then((module) => ({ default: m
 const NewRoutePage = lazy(() => import("./routes/NewRoute.tsx").then((module) => ({ default: module.NewRoutePage })));
 const RouteIndex = lazy(() => import("./routes/RouteIndex.tsx").then((module) => ({ default: module.RouteIndex })));
 const RoutePage = lazy(() => import("./screens/RoutePage.tsx").then((module) => ({ default: module.RoutePage })));
+const FeedbackPage = lazy(() => import("./feedback/FeedbackPage.tsx").then((module) => ({ default: module.FeedbackPage })));
+const AdminFeedbackPage = lazy(() => import("./feedback/FeedbackPage.tsx").then((module) => ({ default: module.AdminFeedbackPage })));
 
 /** The screen each address pattern shows (address.ts); a journey's or route's `/proposals` opens its page with the inspector on the Proposals tab. */
 const SCREENS: Record<AddressName, ReactElement> = {
@@ -57,6 +60,8 @@ const SCREENS: Record<AddressName, ReactElement> = {
   deploymentProposal: <Identities />,
   me: <You />,
   agents: <Agents />,
+  feedback: <FeedbackPage />,
+  adminFeedback: <AdminFeedbackPage />,
 };
 
 function App({ session, layouts }: { session: Session; layouts: Layouts }) {

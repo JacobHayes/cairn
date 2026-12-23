@@ -22,10 +22,11 @@ use cairn_schema::{
     RouteId, RouteVersion, Snapshot, StatusSummary, Timeline, Trace, VersionNumber,
 };
 use cairn_service::wire::{
-    Caller, Capabilities, EventPage, Health, History, IdentityReferences, JourneyPage, Mine,
+    Caller, Capabilities, CreateFeedbackRequest, EventPage, FeedbackDeletedResponse,
+    FeedbackItemResponse, FeedbackList, Health, History, IdentityReferences, JourneyPage, Mine,
     NodeDetail, PatchAnswer, PatchRequest, PatchSubmitted, Problem, Projected, ProposalAnswer,
     ProposalApply, ProposalEdit, ProposalList, ProposalReview, ProposalStep, RouteDetail,
-    RouteImport, RoutePage, SearchPage, Tick, Tour, TourWrite, UserName,
+    RouteImport, RoutePage, SearchPage, Tick, Tour, TourWrite, UpdateFeedbackRequest, UserName,
 };
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
@@ -115,6 +116,7 @@ fn operations() -> Vec<Operation> {
     all.extend(node_reads());
     all.extend(rest);
     all.extend(users());
+    all.extend(feedback());
     all.extend(assistant());
     all
 }
@@ -514,6 +516,72 @@ fn users() -> Vec<Operation> {
                 &at::TOUR_PUT,
                 "Moves the caller's place in the tour of Cairn, only over the record the write \
                  expects.",
+            )
+        },
+    ]
+}
+
+/// Feedback queue endpoints (`/api/feedback` and `/api/admin/feedback`).
+fn feedback() -> Vec<Operation> {
+    use crate::endpoints as at;
+    const FEEDBACK_ID: (&str, &str, SchemaFn) = ("id", "The feedback item id.", schema_of::<u64>);
+    vec![
+        Operation {
+            query: query::FEEDBACK_PARAMS,
+            success: json::<FeedbackList>(),
+            ..operation(
+                &at::FEEDBACK_LIST,
+                "Lists the caller's own submitted feedback items.",
+            )
+        },
+        Operation {
+            body: Some(schema_of::<CreateFeedbackRequest>),
+            success: Success::Json(201, schema_of::<FeedbackItemResponse>),
+            ..operation(
+                &at::FEEDBACK_CREATE,
+                "Submits a new page or element feedback item.",
+            )
+        },
+        Operation {
+            path: &[FEEDBACK_ID],
+            body: Some(schema_of::<UpdateFeedbackRequest>),
+            success: json::<FeedbackItemResponse>(),
+            ..operation(
+                &at::FEEDBACK_UPDATE,
+                "Edits the caller's own feedback item.",
+            )
+        },
+        Operation {
+            path: &[FEEDBACK_ID],
+            success: json::<FeedbackDeletedResponse>(),
+            ..operation(
+                &at::FEEDBACK_DELETE,
+                "Deletes the caller's own feedback item.",
+            )
+        },
+        Operation {
+            query: query::FEEDBACK_PARAMS,
+            success: json::<FeedbackList>(),
+            ..operation(
+                &at::ADMIN_FEEDBACK_LIST,
+                "Lists all feedback items across the deployment (admins only).",
+            )
+        },
+        Operation {
+            path: &[FEEDBACK_ID],
+            body: Some(schema_of::<UpdateFeedbackRequest>),
+            success: json::<FeedbackItemResponse>(),
+            ..operation(
+                &at::ADMIN_FEEDBACK_UPDATE,
+                "Resolves, reopens, notes, or edits any feedback item (admins only).",
+            )
+        },
+        Operation {
+            path: &[FEEDBACK_ID],
+            success: json::<FeedbackDeletedResponse>(),
+            ..operation(
+                &at::ADMIN_FEEDBACK_DELETE,
+                "Deletes any feedback item (admins only).",
             )
         },
     ]

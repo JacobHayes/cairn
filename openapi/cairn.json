@@ -581,6 +581,11 @@
             "type": "array",
             "uniqueItems": true
           },
+          "is_admin": {
+            "default": false,
+            "description": "Whether the caller has deployment admin privileges.",
+            "type": "boolean"
+          },
           "logins": {
             "description": "The logins they sign in with, by provider and subject.",
             "items": {
@@ -1580,6 +1585,102 @@
         "minLength": 1,
         "pattern": "^cv_[a-z0-9][a-z0-9_-]*$",
         "type": "string"
+      },
+      "CreateFeedbackRequest": {
+        "additionalProperties": false,
+        "description": "Request body for `POST /api/feedback`.",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/FeedbackCategory",
+            "default": "ux",
+            "description": "Category."
+          },
+          "comment": {
+            "description": "Feedback comment.",
+            "type": "string"
+          },
+          "element_rect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElementRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First element's rect."
+          },
+          "element_role": {
+            "description": "First element's role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_selector": {
+            "description": "First element's selector.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_tag": {
+            "description": "First element's tag.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_text": {
+            "description": "First element's text snippet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "elements": {
+            "default": [],
+            "description": "Picked DOM elements.",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackElement"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FeedbackMode",
+            "default": "page",
+            "description": "Page or element mode."
+          },
+          "page_url": {
+            "description": "Full http(s) page URL.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route_path": {
+            "description": "Path and query string.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewportSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Viewport size."
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "type": "object"
       },
       "Cursor": {
         "description": "A position in a projection's order: where the next page starts. Valid for the\nsame journey revision and derive inputs; a page read at another revision starts over.",
@@ -2690,6 +2791,39 @@
         ],
         "type": "object"
       },
+      "ElementRect": {
+        "additionalProperties": false,
+        "description": "Bounding box of a picked DOM element in viewport pixels.",
+        "properties": {
+          "height": {
+            "description": "Height in pixels.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "width": {
+            "description": "Width in pixels.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "x": {
+            "description": "Left edge in viewport pixels.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "y": {
+            "description": "Top edge in viewport pixels.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
       "Email": {
         "description": "An email address, at most email_bytes_max (254) bytes; stored trimmed and lower-cased.",
         "maxLength": 254,
@@ -3046,6 +3180,360 @@
           "total"
         ],
         "type": "object"
+      },
+      "FeedbackCategory": {
+        "description": "The kind of feedback submitted.",
+        "oneOf": [
+          {
+            "const": "ux",
+            "description": "Usability or visual polish.",
+            "type": "string"
+          },
+          {
+            "const": "bug",
+            "description": "Something broken.",
+            "type": "string"
+          },
+          {
+            "const": "feature",
+            "description": "A requested capability.",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "Anything else.",
+            "type": "string"
+          }
+        ]
+      },
+      "FeedbackCounts": {
+        "additionalProperties": false,
+        "description": "Queue counts by status.",
+        "properties": {
+          "open": {
+            "description": "Open items.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved": {
+            "description": "Resolved items.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total items.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "resolved",
+          "total"
+        ],
+        "type": "object"
+      },
+      "FeedbackDeletedResponse": {
+        "additionalProperties": false,
+        "description": "Response confirming feedback deletion.",
+        "properties": {
+          "deleted": {
+            "description": "Always true.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Deleted item id.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ],
+        "type": "object"
+      },
+      "FeedbackElement": {
+        "additionalProperties": false,
+        "description": "One picked DOM element attached to a feedback item.",
+        "properties": {
+          "rect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElementRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bounding box at capture time."
+          },
+          "role": {
+            "description": "Explicit or implicit ARIA role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selector": {
+            "description": "Stable CSS selector path.",
+            "type": "string"
+          },
+          "tag": {
+            "description": "Lowercase HTML tag name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "Collapsed text snippet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "selector"
+        ],
+        "type": "object"
+      },
+      "FeedbackItem": {
+        "additionalProperties": false,
+        "description": "A feedback item returned by the API.",
+        "properties": {
+          "author_email": {
+            "description": "Author's email or display name.",
+            "type": "string"
+          },
+          "author_user": {
+            "$ref": "#/components/schemas/UserId",
+            "description": "Author's user id."
+          },
+          "category": {
+            "$ref": "#/components/schemas/FeedbackCategory",
+            "description": "Category."
+          },
+          "comment": {
+            "description": "Comment text.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "Creation timestamp.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "element_rect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElementRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First element's bounding box."
+          },
+          "element_role": {
+            "description": "First element's role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_selector": {
+            "description": "First element's selector.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_tag": {
+            "description": "First element's tag.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "element_text": {
+            "description": "First element's text snippet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "elements": {
+            "default": [],
+            "description": "All picked elements.",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackElement"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Item number.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FeedbackMode",
+            "description": "Page or element mode."
+          },
+          "page_url": {
+            "description": "Full page URL when submitted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution_note": {
+            "description": "Optional admin resolution note.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "description": "Resolution timestamp.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_by": {
+            "description": "Resolver identity.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route_path": {
+            "description": "Path and query string when submitted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/FeedbackStatus",
+            "description": "Triage status."
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewportSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Browser viewport size."
+          }
+        },
+        "required": [
+          "id",
+          "author_user",
+          "author_email",
+          "mode",
+          "category",
+          "comment",
+          "status",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "FeedbackItemResponse": {
+        "additionalProperties": false,
+        "description": "Response wrapping a single feedback item.",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/FeedbackItem",
+            "description": "The created or updated feedback item."
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "FeedbackList": {
+        "additionalProperties": false,
+        "description": "Response for `GET /api/feedback` and `GET /api/admin/feedback`.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/FeedbackCounts",
+            "description": "Counts across open and resolved items in this scope."
+          },
+          "items": {
+            "description": "Matching feedback items, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "FeedbackMode": {
+        "description": "Whether a feedback item targets the whole page or one or more picked DOM elements.",
+        "oneOf": [
+          {
+            "const": "page",
+            "description": "Whole-page feedback.",
+            "type": "string"
+          },
+          {
+            "const": "element",
+            "description": "Anchored to one or more DOM elements.",
+            "type": "string"
+          }
+        ]
+      },
+      "FeedbackStatus": {
+        "description": "Triage status of a feedback item.",
+        "oneOf": [
+          {
+            "const": "open",
+            "description": "Open and awaiting triage.",
+            "type": "string"
+          },
+          {
+            "const": "resolved",
+            "description": "Resolved by an admin.",
+            "type": "string"
+          }
+        ]
+      },
+      "FeedbackStatusFilter": {
+        "description": "Status filter for listing feedback items.",
+        "oneOf": [
+          {
+            "const": "open",
+            "description": "Open items only.",
+            "type": "string"
+          },
+          {
+            "const": "resolved",
+            "description": "Resolved items only.",
+            "type": "string"
+          },
+          {
+            "const": "all",
+            "description": "All items regardless of status.",
+            "type": "string"
+          }
+        ]
       },
       "FixedBy": {
         "description": "What fixes an instant on a chain: a pin, an actual date, a date answer, or today. A chain always ends at one of these.",
@@ -9757,6 +10245,11 @@
             "type": "string"
           },
           {
+            "const": "forbidden",
+            "description": "The caller lacks permission to perform this action.",
+            "type": "string"
+          },
+          {
             "const": "tokens_not_accepted",
             "description": "This deployment has no sign-in that accepts agent tokens, so one cannot be made.",
             "type": "string"
@@ -14070,6 +14563,49 @@
         ],
         "type": "object"
       },
+      "UpdateFeedbackRequest": {
+        "additionalProperties": false,
+        "description": "Request body for `PATCH /api/feedback/{id}` and `PATCH /api/admin/feedback/{id}`.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Updated category."
+          },
+          "comment": {
+            "description": "Updated comment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution_note": {
+            "description": "New resolution note (admin only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New status (admin only)."
+          }
+        },
+        "type": "object"
+      },
       "Url": {
         "description": "A URL: scheme:rest, no whitespace, at most link_bytes_max (4 KiB) bytes.",
         "maxLength": 4096,
@@ -14134,6 +14670,29 @@
       "VersionNumber": {
         "minimum": 1,
         "type": "integer"
+      },
+      "ViewportSize": {
+        "additionalProperties": false,
+        "description": "Browser viewport size at submission time.",
+        "properties": {
+          "height": {
+            "description": "Height in pixels.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "description": "Width in pixels.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
       },
       "Violation": {
         "additionalProperties": false,
@@ -14410,6 +14969,340 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/feedback": {
+      "get": {
+        "operationId": "listAdminFeedback",
+        "parameters": [
+          {
+            "description": "Filter by status: open, resolved, or all.",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FeedbackStatusFilter"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Maximum number of feedback items to return.",
+            "explode": true,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackList"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Lists all feedback items across the deployment (admins only)."
+      }
+    },
+    "/api/admin/feedback/{id}": {
+      "delete": {
+        "operationId": "deleteAdminFeedback",
+        "parameters": [
+          {
+            "description": "The feedback item id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackDeletedResponse"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Deletes any feedback item (admins only)."
+      },
+      "patch": {
+        "operationId": "updateAdminFeedback",
+        "parameters": [
+          {
+            "description": "The feedback item id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackItemResponse"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is over the request size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is not application/json."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Resolves, reopens, notes, or edits any feedback item (admins only)."
+      }
+    },
     "/api/capabilities": {
       "get": {
         "operationId": "getCapabilities",
@@ -15935,6 +16828,446 @@
           }
         },
         "summary": "Revision ticks as server-sent `tick` events, current revisions first."
+      }
+    },
+    "/api/feedback": {
+      "get": {
+        "operationId": "listFeedback",
+        "parameters": [
+          {
+            "description": "Filter by status: open, resolved, or all.",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FeedbackStatusFilter"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Maximum number of feedback items to return.",
+            "explode": true,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackList"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Lists the caller's own submitted feedback items."
+      },
+      "post": {
+        "operationId": "createFeedback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackItemResponse"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is over the request size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is not application/json."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Submits a new page or element feedback item."
+      }
+    },
+    "/api/feedback/{id}": {
+      "delete": {
+        "operationId": "deleteFeedback",
+        "parameters": [
+          {
+            "description": "The feedback item id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackDeletedResponse"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Deletes the caller's own feedback item."
+      },
+      "patch": {
+        "operationId": "updateFeedback",
+        "parameters": [
+          {
+            "description": "The feedback item id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackItemResponse"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is malformed."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No credential, or one that is refused (the auth layer, in text)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is over the request size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is not application/json."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The server failed; the request id names it in the logs."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`)."
+          }
+        },
+        "summary": "Edits the caller's own feedback item."
       }
     },
     "/api/journeys": {

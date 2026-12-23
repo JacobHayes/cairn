@@ -255,6 +255,8 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   deploymentProposal: [{ name: "gone", reach: (page) => indexAt(page, "/identities/proposals/pr_gone"), ready: (page) => page.getByTestId("layer-band") }],
   me: [{ name: "me", reach: (page) => indexAt(page, "/me"), ready: (page) => page.getByTestId("you-screen") }],
   agents: [{ name: "agents", reach: (page) => indexAt(page, "/agents"), ready: (page) => page.getByTestId("agents-screen") }],
+  feedback: [{ name: "feedback", reach: (page) => indexAt(page, "/feedback"), ready: (page) => page.getByTestId("feedback-page") }],
+  adminFeedback: [{ name: "admin-feedback", reach: (page) => indexAt(page, "/admin/feedback"), ready: (page) => page.getByTestId("admin-feedback-page") }],
 };
 
 /** The day the fixtures' last scenario patch applies, so the dates every walk shows read as one history. */
@@ -269,7 +271,7 @@ export const WALK_VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { 
  * three seconds a visit, and every state or width added multiplies; this holds them to about what
  * the step spends on them now, so growth fails a check instead of slowing every one.
  */
-export const MAX_STATE_VISITS = 250;
+export const MAX_STATE_VISITS = 260;
 
 /** The states of `address` a walk visits at a phone's width or a desktop's. */
 export function statesFor(address: AddressName, phone: boolean): State[] {

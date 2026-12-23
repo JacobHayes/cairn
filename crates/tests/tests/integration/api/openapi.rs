@@ -89,6 +89,13 @@ mod in_process {
             under_each("refresh_proposal", |set| &set.refresh),
             ("import_route", vec![&at::IMPORT_ROUTE]),
             ("export_route", vec![&at::EXPORT_ROUTE]),
+            ("list_feedback", vec![&at::FEEDBACK_LIST]),
+            ("create_feedback", vec![&at::FEEDBACK_CREATE]),
+            ("update_feedback", vec![&at::FEEDBACK_UPDATE]),
+            ("delete_feedback", vec![&at::FEEDBACK_DELETE]),
+            ("admin_list_feedback", vec![&at::ADMIN_FEEDBACK_LIST]),
+            ("admin_update_feedback", vec![&at::ADMIN_FEEDBACK_UPDATE]),
+            ("admin_delete_feedback", vec![&at::ADMIN_FEEDBACK_DELETE]),
         ]
     }
 

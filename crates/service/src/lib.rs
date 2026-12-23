@@ -17,6 +17,7 @@ mod derived;
 mod document;
 mod drafting;
 mod error;
+mod feedback;
 mod load;
 mod notices;
 mod observe;
@@ -36,6 +37,7 @@ pub use compose::{
 };
 pub use drafting::{ProposeError, Proposing};
 pub use error::ServiceError;
+pub use feedback::{FEEDBACK_LIST_LIMIT_DEFAULT, FEEDBACK_LIST_LIMIT_MAX, FeedbackError};
 pub use observe::{DERIVE_DURATION, engine_call_active};
 pub use play::{PlayError, play, publish_route, publisher, route_patch, time_zone};
 pub use projections::{ChildEntry, History, NodeDetail, Projected, ReadError};

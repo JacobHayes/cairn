@@ -64,6 +64,7 @@ database = "in-memory"
 listen = "{listen}"
 public_url = "http://{listen}/"
 timezone = "{zone}"
+admin_emails = ["ana@example.org"]
 
 [[auth]]
 kind = "builtin_oauth"

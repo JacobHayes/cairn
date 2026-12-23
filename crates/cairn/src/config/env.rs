@@ -40,6 +40,8 @@ pub(crate) const VALUE_OVERRIDES: [(&str, &str); 4] = [
 
 /// The assistant's credential.
 const ASSISTANT_KEY: &str = "CAIRN_ASSISTANT_API_KEY";
+/// Comma-separated verified emails granted deployment admin privileges.
+const ADMIN_EMAILS_KEY: &str = "CAIRN_ADMIN_EMAILS";
 
 /// The `CAIRN_` variables of a process.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -132,6 +134,14 @@ pub(crate) fn apply(file: &mut FileConfig, environment: &Environment) -> (Origin
                 "is set, but no [assistant] is configured",
             )),
         }
+    }
+    if let Some(admins) = environment.get(ADMIN_EMAILS_KEY) {
+        file.admin_emails = admins
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect();
     }
     for (variable, value) in environment.values.range(AUTH_PREFIX.to_owned()..) {
         let Some(rest) = variable.strip_prefix(AUTH_PREFIX) else {

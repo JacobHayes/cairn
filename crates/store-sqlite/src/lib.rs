@@ -13,6 +13,7 @@
 mod commit;
 mod conditions;
 mod durable;
+mod feedback;
 mod graph;
 mod load;
 mod migrate;
@@ -47,8 +48,9 @@ use cairn_schema::{
 use cairn_store::{
     AgentTokenRecord, AuthLogEntry, AuthLogQuery, AuthStore, Commit, CommitError, Committed,
     ConversationRecord, ConversationStore, ConversationSummary, Document, EventQuery, Faults,
-    JourneyMatches, JourneyQuery, JourneySummary, LoadTarget, LoggedAuthEntry, LoggedEvent,
-    LoginRecord, OAuthStateRecord, Page, PageSize, ProposalPage, ProposalQuery, Revisions,
+    FeedbackCounts, FeedbackQuery, FeedbackRecord, FeedbackStore, FeedbackUpdate, JourneyMatches,
+    JourneyQuery, JourneySummary, LoadTarget, LoggedAuthEntry, LoggedEvent, LoginRecord,
+    NewFeedbackRecord, OAuthStateRecord, Page, PageSize, ProposalPage, ProposalQuery, Revisions,
     RouteDetail, SearchQuery, SecretHash, SessionRecord, Store, StoreError, TourMark, TourRecord,
     UserRecord,
 };
@@ -429,5 +431,40 @@ impl ConversationStore for SqliteStore {
 
     async fn remove_conversation(&self, id: &ConversationId) -> Result<bool, StoreError> {
         in_transaction!(self, [id] connection => records::remove_conversation(connection, &id))
+    }
+}
+
+#[async_trait]
+impl FeedbackStore for SqliteStore {
+    async fn create_feedback(&self, item: NewFeedbackRecord) -> Result<FeedbackRecord, StoreError> {
+        in_transaction!(self, [] connection => feedback::create(connection, &item))
+    }
+
+    async fn feedback(&self, id: u64) -> Result<Option<FeedbackRecord>, StoreError> {
+        read!(self, [] connection => feedback::get(connection, id))
+    }
+
+    async fn list_feedback(
+        &self,
+        query: &FeedbackQuery,
+    ) -> Result<Vec<FeedbackRecord>, StoreError> {
+        read!(self, [query] connection => feedback::list(connection, &query))
+    }
+
+    async fn count_feedback(&self, author: Option<&UserId>) -> Result<FeedbackCounts, StoreError> {
+        let author = author.cloned();
+        read!(self, [] connection => feedback::count(connection, author.as_ref()))
+    }
+
+    async fn update_feedback(
+        &self,
+        id: u64,
+        update: FeedbackUpdate,
+    ) -> Result<Option<FeedbackRecord>, StoreError> {
+        in_transaction!(self, [] connection => feedback::update(connection, id, &update))
+    }
+
+    async fn delete_feedback(&self, id: u64) -> Result<bool, StoreError> {
+        in_transaction!(self, [] connection => feedback::delete(connection, id))
     }
 }

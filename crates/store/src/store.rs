@@ -10,6 +10,9 @@ use cairn_schema::{
 };
 
 use crate::commit::{Commit, CommitError, Committed, StoreError};
+use crate::feedback::{
+    FeedbackCounts, FeedbackQuery, FeedbackRecord, FeedbackUpdate, NewFeedbackRecord,
+};
 use crate::query::{
     EventQuery, JourneyMatches, JourneyQuery, JourneySummary, LoggedEvent, Page, ProposalPage,
     ProposalQuery, Revisions, RouteDetail, SearchQuery,
@@ -31,7 +34,7 @@ use crate::target::{Document, LoadTarget};
 /// reached it settles that before it answers anything, or errs on every call until it is
 /// reopened.
 #[async_trait]
-pub trait Store: AuthStore + ConversationStore + Send + Sync {
+pub trait Store: AuthStore + ConversationStore + FeedbackStore + Send + Sync {
     /// One read of one graph by typed target: a journey, a route with its draft, a published
     /// version, or the deployment. `None` when it does not exist; the deployment always
     /// does. Derive needs no events, so none are loaded.
@@ -236,4 +239,31 @@ pub trait ConversationStore: Send + Sync {
 
     /// Removes a conversation; whether there was one.
     async fn remove_conversation(&self, id: &ConversationId) -> Result<bool, StoreError>;
+}
+
+/// User-submitted UI feedback items, outside every domain (ARCHITECTURE, Store trait).
+#[async_trait]
+pub trait FeedbackStore: Send + Sync {
+    /// Creates a feedback item and returns the persisted record with its assigned id.
+    async fn create_feedback(&self, item: NewFeedbackRecord) -> Result<FeedbackRecord, StoreError>;
+
+    /// A feedback item by id.
+    async fn feedback(&self, id: u64) -> Result<Option<FeedbackRecord>, StoreError>;
+
+    /// Lists feedback items matching `query`, newest first.
+    async fn list_feedback(&self, query: &FeedbackQuery)
+    -> Result<Vec<FeedbackRecord>, StoreError>;
+
+    /// Open, resolved, and total counts, optionally scoped to one author.
+    async fn count_feedback(&self, author: Option<&UserId>) -> Result<FeedbackCounts, StoreError>;
+
+    /// Applies `update` to item `id`; returns `None` when no such item exists.
+    async fn update_feedback(
+        &self,
+        id: u64,
+        update: FeedbackUpdate,
+    ) -> Result<Option<FeedbackRecord>, StoreError>;
+
+    /// Deletes feedback item `id`; whether one existed.
+    async fn delete_feedback(&self, id: u64) -> Result<bool, StoreError>;
 }

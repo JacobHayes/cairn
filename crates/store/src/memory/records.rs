@@ -6,6 +6,10 @@ use cairn_schema::{AgentId, ConversationId, Email, Slug, Timestamp, Title, UserI
 
 use crate::backend;
 use crate::commit::StoreError;
+use crate::feedback::{
+    FeedbackCounts, FeedbackQuery, FeedbackRecord, FeedbackStatus, FeedbackUpdate,
+    NewFeedbackRecord,
+};
 use crate::query::{Page, PageSize};
 use crate::records::{
     AgentTokenRecord, AuthLogEntry, AuthLogQuery, ConversationRecord, ConversationSummary,
@@ -24,6 +28,8 @@ pub(super) struct Outside {
     tours: BTreeMap<UserId, TourRecord>,
     auth_log: Vec<LoggedAuthEntry>,
     conversations: BTreeMap<ConversationId, ConversationRecord>,
+    feedback: BTreeMap<u64, FeedbackRecord>,
+    next_feedback_id: u64,
 }
 
 impl Outside {
@@ -209,5 +215,101 @@ impl Outside {
 
     pub fn remove_conversation(&mut self, id: &ConversationId) -> bool {
         self.conversations.remove(id).is_some()
+    }
+
+    pub fn create_feedback(&mut self, item: NewFeedbackRecord) -> FeedbackRecord {
+        self.next_feedback_id += 1;
+        let id = self.next_feedback_id;
+        let record = FeedbackRecord {
+            id,
+            author_user: item.author_user,
+            author_email: item.author_email,
+            mode: item.mode,
+            page_url: item.page_url,
+            route_path: item.route_path,
+            element_selector: item.element_selector,
+            element_tag: item.element_tag,
+            element_role: item.element_role,
+            element_text: item.element_text,
+            element_rect: item.element_rect,
+            elements: item.elements,
+            viewport: item.viewport,
+            category: item.category,
+            comment: item.comment,
+            status: FeedbackStatus::Open,
+            resolution_note: None,
+            created_at: item.created_at,
+            resolved_at: None,
+            resolved_by: None,
+        };
+        self.feedback.insert(id, record.clone());
+        record
+    }
+
+    pub fn feedback(&self, id: u64) -> Option<FeedbackRecord> {
+        self.feedback.get(&id).cloned()
+    }
+
+    pub fn list_feedback(&self, query: &FeedbackQuery) -> Vec<FeedbackRecord> {
+        let limit = usize::try_from(query.limit).unwrap_or(usize::MAX);
+        self.feedback
+            .values()
+            .rev()
+            .filter(|item| query.status.is_none_or(|status| item.status == status))
+            .filter(|item| {
+                query
+                    .author
+                    .as_ref()
+                    .is_none_or(|author| item.author_user == *author)
+            })
+            .take(limit)
+            .cloned()
+            .collect()
+    }
+
+    pub fn count_feedback(&self, author: Option<&UserId>) -> FeedbackCounts {
+        let mut counts = FeedbackCounts::default();
+        for item in self.feedback.values() {
+            if author.is_some_and(|user| item.author_user != *user) {
+                continue;
+            }
+            match item.status {
+                FeedbackStatus::Open => counts.open = counts.open.saturating_add(1),
+                FeedbackStatus::Resolved => counts.resolved = counts.resolved.saturating_add(1),
+            }
+        }
+        counts.total = counts.open.saturating_add(counts.resolved);
+        counts
+    }
+
+    pub fn update_feedback(&mut self, id: u64, change: FeedbackUpdate) -> Option<FeedbackRecord> {
+        let record = self.feedback.get_mut(&id)?;
+        if let Some(status) = change.status {
+            record.status = status;
+            match status {
+                FeedbackStatus::Resolved => {
+                    record.resolved_at = change.resolved_at;
+                    record.resolved_by = change.resolved_by;
+                }
+                FeedbackStatus::Open => {
+                    record.resolved_at = None;
+                    record.resolved_by = None;
+                }
+            }
+        }
+        if let Some(note) = change.resolution_note {
+            record.resolution_note = note;
+        }
+        if let Some(comment) = change.comment {
+            record.comment = comment;
+        }
+        if let Some(category) = change.category {
+            record.category = category;
+        }
+        Some(record.clone())
+    }
+
+    pub fn delete_feedback(&mut self, id: u64) -> bool {
+        self.feedback.remove(&id).is_some()
     }
 }

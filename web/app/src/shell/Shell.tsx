@@ -21,6 +21,7 @@ import { useFrame } from "./useFrame.ts";
 import { PointedProvider } from "../canvas/pointed.tsx";
 import { Pending } from "../ui/Pending.tsx";
 import { Tip, TipLayer } from "../ui/Tip.tsx";
+import { FeedbackWidget } from "../feedback/FeedbackWidget.tsx";
 
 /** The screens, as links; the one the viewer is on is marked. */
 function Rail({ pathname }: { pathname: string }) {
@@ -109,6 +110,7 @@ export function Shell() {
             assistantRef={frame.setAssistant}
             proposalsRef={frame.setProposals}
           />
+          <FeedbackWidget />
         </div>
         </TourProvider>
       </FrameStateContext>

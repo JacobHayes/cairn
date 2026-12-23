@@ -45,6 +45,7 @@ pub(crate) fn build(
         None => Some(None),
         Some(built) => built.map(Some),
     };
+    let admin_emails = admin_emails(&file.admin_emails, problems);
     let (timezone, zone) = timezone?;
     Some(Config {
         database: database?,
@@ -54,7 +55,26 @@ pub(crate) fn build(
         zone,
         auth: auth?,
         assistant: assistant?,
+        admin_emails: admin_emails?,
     })
+}
+
+/// Verified emails granted deployment admin privileges.
+fn admin_emails(written: &[String], problems: &mut Vec<Problem>) -> Option<BTreeSet<Email>> {
+    let mut parsed = BTreeSet::new();
+    let mut valid = true;
+    for email in written {
+        match email.parse::<Email>() {
+            Ok(address) => {
+                parsed.insert(address);
+            }
+            Err(error) => {
+                problems.push(Problem::new("admin_emails", format!("{email:?}: {error}")));
+                valid = false;
+            }
+        }
+    }
+    valid.then_some(parsed)
 }
 
 /// A value a deployment must choose: no default, so a missing one is a problem naming the

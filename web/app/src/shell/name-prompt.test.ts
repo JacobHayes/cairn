@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Caller, Deployment } from "../data/host.ts";
 import { asksName } from "./name-prompt.ts";
 
-const caller = (...identities: string[]) => ({ user: "u_1", identities, logins: [] }) as Caller;
+const caller = (...identities: string[]) => ({ user: "u_1", identities, logins: [], is_admin: false }) as Caller;
 const deployment = (...identities: object[]) => ({ revision: 1, identities }) as unknown as Deployment;
 
 describe("when Cairn asks what to call the caller (H3)", () => {

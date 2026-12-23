@@ -25,7 +25,8 @@ pub fn settings() -> DeploymentSettings {
     let text = std::fs::read_to_string(fixtures_root().join("deployment.yaml")).unwrap();
     let name = cairn_service::time_zone(&text).unwrap();
     let zone = TimeZone::get(name.as_str()).unwrap();
-    DeploymentSettings::new(name, zone)
+    let admins = ["ana@example.org".parse().unwrap()].into_iter().collect();
+    DeploymentSettings::new(name, zone).with_admin_emails(admins)
 }
 
 /// A fixture's route file.

@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists all feedback items across the deployment (admins only). */
+        get: operations["listAdminFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/feedback/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes any feedback item (admins only). */
+        delete: operations["deleteAdminFeedback"];
+        options?: never;
+        head?: never;
+        /** Resolves, reopens, notes, or edits any feedback item (admins only). */
+        patch: operations["updateAdminFeedback"];
+        trace?: never;
+    };
     "/api/capabilities": {
         parameters: {
             query?: never;
@@ -207,6 +242,42 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the caller's own submitted feedback items. */
+        get: operations["listFeedback"];
+        put?: never;
+        /** Submits a new page or element feedback item. */
+        post: operations["createFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the caller's own feedback item. */
+        delete: operations["deleteFeedback"];
+        options?: never;
+        head?: never;
+        /** Edits the caller's own feedback item. */
+        patch: operations["updateFeedback"];
         trace?: never;
     };
     "/api/journeys": {
@@ -1194,6 +1265,11 @@ export interface components {
             agent?: components["schemas"]["AgentId"] | null;
             /** @description Their identities, which "mine" covers together. */
             identities: components["schemas"]["IdentityKey"][];
+            /**
+             * @description Whether the caller has deployment admin privileges.
+             * @default false
+             */
+            is_admin: boolean;
             /** @description The logins they sign in with, by provider and subject. */
             logins: components["schemas"]["LinkedLogin"][];
             /** @description The user. */
@@ -1504,6 +1580,42 @@ export interface components {
         };
         /** @description Starts with "cv_"; at most id_bytes_max (64) bytes. */
         ConversationId: string;
+        /** @description Request body for `POST /api/feedback`. */
+        CreateFeedbackRequest: {
+            /**
+             * @description Category.
+             * @default ux
+             */
+            category: components["schemas"]["FeedbackCategory"];
+            /** @description Feedback comment. */
+            comment: string;
+            /** @description First element's rect. */
+            element_rect?: components["schemas"]["ElementRect"] | null;
+            /** @description First element's role. */
+            element_role?: string | null;
+            /** @description First element's selector. */
+            element_selector?: string | null;
+            /** @description First element's tag. */
+            element_tag?: string | null;
+            /** @description First element's text snippet. */
+            element_text?: string | null;
+            /**
+             * @description Picked DOM elements.
+             * @default []
+             */
+            elements: components["schemas"]["FeedbackElement"][];
+            /**
+             * @description Page or element mode.
+             * @default page
+             */
+            mode: components["schemas"]["FeedbackMode"];
+            /** @description Full http(s) page URL. */
+            page_url?: string | null;
+            /** @description Path and query string. */
+            route_path?: string | null;
+            /** @description Viewport size. */
+            viewport?: components["schemas"]["ViewportSize"] | null;
+        };
         /**
          * Format: uint32
          * @description A position in a projection's order: where the next page starts. Valid for the
@@ -1833,6 +1945,29 @@ export interface components {
             /** @description Where it comes from. */
             origin: components["schemas"]["ParticipationOrigin"];
         };
+        /** @description Bounding box of a picked DOM element in viewport pixels. */
+        ElementRect: {
+            /**
+             * Format: int32
+             * @description Height in pixels.
+             */
+            height: number;
+            /**
+             * Format: int32
+             * @description Width in pixels.
+             */
+            width: number;
+            /**
+             * Format: int32
+             * @description Left edge in viewport pixels.
+             */
+            x: number;
+            /**
+             * Format: int32
+             * @description Top edge in viewport pixels.
+             */
+            y: number;
+        };
         /** @description An email address, at most email_bytes_max (254) bytes; stored trimmed and lower-cased. */
         Email: string;
         /** @description How a turn ended. The writes before any ending stand and are reported. */
@@ -1956,6 +2091,122 @@ export interface components {
              */
             total: number;
         };
+        /** @description The kind of feedback submitted. */
+        FeedbackCategory: "ux" | "bug" | "feature" | "other";
+        /** @description Queue counts by status. */
+        FeedbackCounts: {
+            /**
+             * Format: uint32
+             * @description Open items.
+             */
+            open: number;
+            /**
+             * Format: uint32
+             * @description Resolved items.
+             */
+            resolved: number;
+            /**
+             * Format: uint32
+             * @description Total items.
+             */
+            total: number;
+        };
+        /** @description Response confirming feedback deletion. */
+        FeedbackDeletedResponse: {
+            /** @description Always true. */
+            deleted: boolean;
+            /**
+             * Format: uint64
+             * @description Deleted item id.
+             */
+            id: number;
+        };
+        /** @description One picked DOM element attached to a feedback item. */
+        FeedbackElement: {
+            /** @description Bounding box at capture time. */
+            rect?: components["schemas"]["ElementRect"] | null;
+            /** @description Explicit or implicit ARIA role. */
+            role?: string | null;
+            /** @description Stable CSS selector path. */
+            selector: string;
+            /** @description Lowercase HTML tag name. */
+            tag?: string | null;
+            /** @description Collapsed text snippet. */
+            text?: string | null;
+        };
+        /** @description A feedback item returned by the API. */
+        FeedbackItem: {
+            /** @description Author's email or display name. */
+            author_email: string;
+            /** @description Author's user id. */
+            author_user: components["schemas"]["UserId"];
+            /** @description Category. */
+            category: components["schemas"]["FeedbackCategory"];
+            /** @description Comment text. */
+            comment: string;
+            /**
+             * Format: date-time
+             * @description Creation timestamp.
+             */
+            created_at: string;
+            /** @description First element's bounding box. */
+            element_rect?: components["schemas"]["ElementRect"] | null;
+            /** @description First element's role. */
+            element_role?: string | null;
+            /** @description First element's selector. */
+            element_selector?: string | null;
+            /** @description First element's tag. */
+            element_tag?: string | null;
+            /** @description First element's text snippet. */
+            element_text?: string | null;
+            /**
+             * @description All picked elements.
+             * @default []
+             */
+            elements: components["schemas"]["FeedbackElement"][];
+            /**
+             * Format: uint64
+             * @description Item number.
+             */
+            id: number;
+            /** @description Page or element mode. */
+            mode: components["schemas"]["FeedbackMode"];
+            /** @description Full page URL when submitted. */
+            page_url?: string | null;
+            /** @description Optional admin resolution note. */
+            resolution_note?: string | null;
+            /**
+             * Format: date-time
+             * @description Resolution timestamp.
+             */
+            resolved_at?: string | null;
+            /** @description Resolver identity. */
+            resolved_by?: string | null;
+            /** @description Path and query string when submitted. */
+            route_path?: string | null;
+            /** @description Triage status. */
+            status: components["schemas"]["FeedbackStatus"];
+            /** @description Browser viewport size. */
+            viewport?: components["schemas"]["ViewportSize"] | null;
+        };
+        /** @description Response wrapping a single feedback item. */
+        FeedbackItemResponse: {
+            /** @description The created or updated feedback item. */
+            item: components["schemas"]["FeedbackItem"];
+        };
+        /** @description Response for `GET /api/feedback` and `GET /api/admin/feedback`. */
+        FeedbackList: {
+            /** @description Counts across open and resolved items in this scope. */
+            counts: components["schemas"]["FeedbackCounts"];
+            /** @description Matching feedback items, newest first. */
+            items: components["schemas"]["FeedbackItem"][];
+        };
+        /** @description Whether a feedback item targets the whole page or one or more picked DOM elements. */
+        FeedbackMode: "page" | "element";
+        /** @description Triage status of a feedback item. */
+        FeedbackStatus: "open" | "resolved";
+        /** @description Status filter for listing feedback items. */
+        FeedbackStatusFilter: "open" | "resolved" | "all";
         /** @description What fixes an instant on a chain: a pin, an actual date, a date answer, or today. A chain always ends at one of these. */
         FixedBy: "pin" | "actual" | "answer" | "today";
         /** @description A date fixed on a chain. */
@@ -3857,7 +4108,7 @@ export interface components {
          * @description The kinds of error that are not patch rejections. A rejected patch answers its `Rejection`
          *     instead.
          */
-        ProblemCode: "bad_request" | "unsupported_media_type" | "payload_too_large" | "target_mismatch" | "cannot_draft" | "not_found" | "page_moved" | "no_such_endpoint" | "method_not_allowed" | "user_only" | "tokens_not_accepted" | "overloaded" | "turn_in_progress" | "subscriber_limit" | "store_busy" | "timed_out" | "engine_panic" | "internal";
+        ProblemCode: "bad_request" | "unsupported_media_type" | "payload_too_large" | "target_mismatch" | "cannot_draft" | "not_found" | "page_moved" | "no_such_endpoint" | "method_not_allowed" | "user_only" | "forbidden" | "tokens_not_accepted" | "overloaded" | "turn_in_progress" | "subscriber_limit" | "store_busy" | "timed_out" | "engine_panic" | "internal";
         /**
          * @description A container's progress over the work beneath it, counted over every proper
          *     descendant that is an item: not a group, in scope (relevant or undecided), and neither
@@ -5351,6 +5602,17 @@ export interface components {
             /** @description The milestone. */
             node: components["schemas"]["NodeKey"];
         };
+        /** @description Request body for `PATCH /api/feedback/{id}` and `PATCH /api/admin/feedback/{id}`. */
+        UpdateFeedbackRequest: {
+            /** @description Updated category. */
+            category?: components["schemas"]["FeedbackCategory"] | null;
+            /** @description Updated comment. */
+            comment?: string | null;
+            /** @description New resolution note (admin only). */
+            resolution_note?: string | null;
+            /** @description New status (admin only). */
+            status?: components["schemas"]["FeedbackStatus"] | null;
+        };
         /** @description A URL: scheme:rest, no whitespace, at most link_bytes_max (4 KiB) bytes. */
         Url: string;
         /** @description Starts with "u_"; at most id_bytes_max (64) bytes. */
@@ -5378,6 +5640,19 @@ export interface components {
             version: components["schemas"]["VersionNumber"];
         };
         VersionNumber: number;
+        /** @description Browser viewport size at submission time. */
+        ViewportSize: {
+            /**
+             * Format: uint32
+             * @description Height in pixels.
+             */
+            height: number;
+            /**
+             * Format: uint32
+             * @description Width in pixels.
+             */
+            width: number;
+        };
         /** @description One violation. */
         Violation: {
             /** @description Where. */
@@ -5457,6 +5732,258 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAdminFeedback: {
+        parameters: {
+            query?: {
+                /** @description Filter by status: open, resolved, or all. */
+                status?: components["schemas"]["FeedbackStatusFilter"];
+                /** @description Maximum number of feedback items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackList"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    deleteAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feedback item id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDeletedResponse"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description No such resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    updateAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feedback item id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackItemResponse"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description No such resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is over the request size limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
     getCapabilities: {
         parameters: {
             query?: never;
@@ -6605,6 +7132,347 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    listFeedback: {
+        parameters: {
+            query?: {
+                /** @description Filter by status: open, resolved, or all. */
+                status?: components["schemas"]["FeedbackStatusFilter"];
+                /** @description Maximum number of feedback items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackList"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    createFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackItemResponse"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description The body is over the request size limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    deleteFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feedback item id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDeletedResponse"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description No such resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. Or: The auth layer could not ask a sign-in provider (in text, without `Retry-After`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    updateFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The feedback item id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackItemResponse"];
+                };
+            };
+            /** @description The request is malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No credential, or one that is refused (the auth layer, in text). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Only a user may do this, not an agent acting for one. Or: The auth layer refused the peer: a local-only provider and a remote peer, or login headers from a peer no proxy-mode provider trusts (in text). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description No such resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is over the request size limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description The server failed; the request id names it in the logs. */

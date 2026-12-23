@@ -28,6 +28,7 @@ import type {
 } from "@cairn/wasm";
 
 import type { AssistantHost } from "./assistant.ts";
+import type { FeedbackHost } from "./feedback.ts";
 import type { ProposalHost } from "./proposals.ts";
 
 export type Capabilities = Schema<"Capabilities">;
@@ -137,6 +138,8 @@ export interface Host {
   readonly proposals: ProposalHost;
   /** I5: the assistant's calls; the capabilities say whether the server has one. */
   readonly assistant: AssistantHost;
+  /** User feedback queue and admin triage. */
+  readonly feedback: FeedbackHost;
   /** H6: the host's revision ticks. */
   readonly openTicks: OpenTicks;
 }

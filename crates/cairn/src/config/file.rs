@@ -24,6 +24,9 @@ pub(crate) struct FileConfig {
     pub auth: Vec<ProviderFile>,
     /// The assistant's provider, when the deployment offers the assistant (I5).
     pub assistant: Option<AssistantFile>,
+    /// Verified emails granted deployment admin privileges.
+    #[serde(default)]
+    pub admin_emails: Vec<String>,
 }
 
 /// One auth provider (ARCHITECTURE, Auth), by kind.

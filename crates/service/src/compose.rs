@@ -6,7 +6,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use cairn_schema::{Date, Deployment, DeriveInputs, IdentityKey, Slug, TimeZoneName, Timestamp};
+use cairn_schema::{
+    Date, Deployment, DeriveInputs, Email, IdentityKey, Slug, TimeZoneName, Timestamp,
+};
 use cairn_store::{Notifier, Store};
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
@@ -27,11 +29,12 @@ pub struct Parts {
 }
 
 /// The deployment's settings that derive reads (ARCHITECTURE, Terms: Derive inputs): its
-/// time zone (A9).
+/// time zone (A9), and the verified emails of deployment admins.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeploymentSettings {
     timezone: TimeZoneName,
     zone: TimeZone,
+    admin_emails: BTreeSet<Email>,
 }
 
 impl DeploymentSettings {
@@ -49,7 +52,24 @@ impl DeploymentSettings {
                 .is_none_or(|name| name == timezone.as_str()),
             "the zone is the deployment's time zone"
         );
-        Self { timezone, zone }
+        Self {
+            timezone,
+            zone,
+            admin_emails: BTreeSet::new(),
+        }
+    }
+
+    /// Configures the verified emails that hold deployment admin privileges.
+    #[must_use]
+    pub fn with_admin_emails(mut self, admin_emails: BTreeSet<Email>) -> Self {
+        self.admin_emails = admin_emails;
+        self
+    }
+
+    /// Verified emails granted deployment admin privileges.
+    #[must_use]
+    pub fn admin_emails(&self) -> &BTreeSet<Email> {
+        &self.admin_emails
     }
 
     /// The deployment's time zone.

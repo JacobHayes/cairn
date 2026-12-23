@@ -17,6 +17,7 @@ import {
   type PatchExtras,
 } from "@cairn/client";
 import { serverAssistant } from "./assistant.ts";
+import { serverFeedback } from "./feedback.ts";
 import type { AgentToken } from "./host.ts";
 import { serverProposals } from "./proposals.ts";
 import { Missing, ReadFailed, Skewed, type Host, type JourneyIndexQuery, type RouteImport, type TourWrite, type TourWriteRequest } from "./host.ts";
@@ -188,6 +189,7 @@ export function serverHost(origin: string, build: string | undefined): Host {
     send: (patch: Patch, extras?: PatchExtras) => sendOver(client, extras)(patch),
     proposals: serverProposals(client),
     assistant: serverAssistant(client),
+    feedback: serverFeedback(client),
     agentTokens: serverAgentTokens(client),
     openTicks: eventSourceTicks(origin),
   };

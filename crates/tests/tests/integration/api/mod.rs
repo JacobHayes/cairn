@@ -5,6 +5,7 @@ mod support;
 
 mod assistant;
 mod client;
+mod feedback;
 mod http;
 mod mcp;
 mod mcp_iap;
