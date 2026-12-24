@@ -5,6 +5,7 @@ mod complete_anyway_migration;
 mod conformance;
 mod deleted_ids_migration;
 mod evidence_guards_migration;
+mod feedback_migration;
 mod finish_revisions_migration;
 mod journey_owners_migration;
 mod milestone_done_migration;
