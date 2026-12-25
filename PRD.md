@@ -157,6 +157,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **C18** Journey summary: what is left and what is in the way of it, in lists that each open in full.
 - **C19** Insert a route from a journey or a container, reviewed as a proposal. Save a selection as a route from a canvas selection.
 - **C20** A guided tour, offered once on Home and again on request, on a practice journey made for the person and deleted at the end.
+- **C21** The identities page lists users first, then shared identities; journey-only identities do not appear there. A shared non-user named by one journey can be moved to it. A journey lists and manages its own people in place, including editing, sharing across journeys, merging, and deleting.
 
 ### D. Node state and lifecycle
 

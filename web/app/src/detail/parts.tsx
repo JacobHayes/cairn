@@ -1,21 +1,22 @@
 // The small pieces every node detail section is built from: a collapsible section (C8 shows
 // everything, so most of it starts folded: progressive disclosure), a link to another node's
 // detail, and a list of contributing nodes.
-import { createContext, use, type ComponentProps, type ReactNode } from "react";
+import { createContext, use, useState, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import "./detail.css";
 import { usePointRow } from "../canvas/pointed.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { useUsers } from "../data/react.ts";
-import { PeopleOptions } from "../people/PeoplePicker.tsx";
+import { newIdentityKey } from "../people/model.ts";
+import { NEW_PERSON, NewPersonFields, PeopleOptions } from "../people/PeoplePicker.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { setFold, useFold } from "./folds.ts";
 import { titleOf, type Ready } from "./model.ts";
 import { assignOwner } from "../acting/acts.ts";
 import { identityName } from "./sections.tsx";
 import type { NodeWrite } from "./write.ts";
-import { Badge } from "../ui/kit.tsx";
+import { Badge, Button } from "../ui/kit.tsx";
 import { Tip } from "../ui/Tip.tsx";
 
 /** B2: an answer's rationale as the journey records it, rendered as markdown. */
@@ -169,15 +170,88 @@ export function IdentityOptions({ view }: { view: Ready }) {
   );
 }
 
-/** D2, E1: make a person the node's owner by choosing them: the choice sends it. */
+function NewOwnerStrip({
+  select,
+  name,
+  share,
+  disabled,
+  onName,
+  onShare,
+  onAssign,
+  onCancel,
+}: {
+  select: ReactNode;
+  name: string;
+  share: boolean;
+  disabled: boolean;
+  onName: (text: string) => void;
+  onShare: (share: boolean) => void;
+  onAssign: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="stack" data-testid="assign-new-person">
+      {select}
+      <NewPersonFields name={name} share={share} onName={onName} onShare={onShare} disabled={disabled} />
+      <span className="row">
+        <Button primary disabled={disabled || name.trim() === ""} onClick={onAssign}>
+          Assign
+        </Button>
+        <Button disabled={disabled} onClick={onCancel}>
+          Cancel
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** D2, E1, E8: make a person the node's owner by choosing them, or create someone new inline and assign them in one patch. */
 export function OwnerSelect({ view, write, node, placeholder, className, testId }: { view: Ready; write: NodeWrite; node: string; placeholder: string; className?: string; testId?: string }) {
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [share, setShare] = useState(false);
   if (!write.writable) {
     return null;
   }
-  return (
-    <select className={className} aria-label="Assign owner" data-testid={testId} disabled={write.disabled} value="" onChange={(event) => { void write.run([assignOwner(node, event.target.value)]); }}>
+  const reset = () => { setCreating(false); setName(""); setShare(false); };
+  const assignNew = async () => {
+    const trimmed = name.trim();
+    if (trimmed === "" || write.disabled) {
+      return;
+    }
+    const key = newIdentityKey();
+    const created = { key, name: trimmed, ...(share ? {} : { journey: view.journey.header.id }) };
+    if (await write.run([{ op: "create_identity", identity: created }, assignOwner(node, key)])) {
+      reset();
+    }
+  };
+  const select = (
+    <select
+      className={className}
+      aria-label="Assign owner"
+      data-testid={testId}
+      disabled={write.disabled}
+      value={creating ? NEW_PERSON : ""}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (next === NEW_PERSON) {
+          setCreating(true);
+        } else if (next !== "") {
+          reset();
+          void write.run([assignOwner(node, next)]);
+        } else {
+          reset();
+        }
+      }}
+    >
       <option value="">{placeholder}</option>
       <IdentityOptions view={view} />
+      <option value={NEW_PERSON}>Someone new...</option>
     </select>
+  );
+  return creating ? (
+    <NewOwnerStrip select={select} name={name} share={share} disabled={write.disabled} onName={setName} onShare={setShare} onAssign={() => void assignNew()} onCancel={reset} />
+  ) : (
+    select
   );
 }

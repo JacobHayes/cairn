@@ -204,7 +204,7 @@ function MultiInput({ node, value, pick, effects }: InputProps) {
 function IdentityInput({ view, value, pick, named, onNamed, share, onShare }: InputProps) {
   const [creating, setCreating] = useState(false);
   const picked = value !== undefined && "identity" in value ? value.identity : "";
-  const naming = creating || named !== "";
+  const naming = (creating && picked === "") || named !== "";
   return (
     <div className="stack" data-testid="answer">
       <select

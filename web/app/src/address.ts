@@ -23,6 +23,8 @@ export const ADDRESSES = [
   { name: "journey", path: PATTERNS.journey, section: "journeys" },
   { name: "journeyNode", path: PATTERNS.journeyNode, section: "journeys" },
   { name: "journeyEdge", path: "/journeys/:journey/edges/:edge", section: "journeys" },
+  { name: "journeyPeople", path: "/journeys/:journey/people", section: "journeys" },
+  { name: "journeyPerson", path: "/journeys/:journey/people/:key", section: "journeys" },
   { name: "journeyProposals", path: "/journeys/:journey/proposals", section: "journeys" },
   { name: "journeyProposal", path: PATTERNS.journeyProposal, section: "journeys" },
   { name: "journeyProposalNode", path: "/journeys/:journey/proposals/:proposal/nodes/:key", section: "journeys" },

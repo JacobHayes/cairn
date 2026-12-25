@@ -300,9 +300,16 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
   const navigate = useNavigate();
   const adding = usePage()?.name === "newIdentity";
   const address = useParams()["key"];
-  const selection = useSelection(live ? address : undefined, (key) => void navigate(key === undefined ? pathTo("identities") : pathTo("identity", { key })));
+  const local = live && address !== undefined ? (deployment.identities ?? []).find((each) => each.key === address && each.journey != null) : undefined;
+  const effectiveAddress = local !== undefined ? undefined : address;
+  useEffect(() => {
+    if (local?.journey != null) {
+      void navigate(pathTo("journeyPerson", { journey: local.journey, key: local.key }), { replace: true });
+    }
+  }, [local, navigate]);
+  const selection = useSelection(live ? effectiveAddress : undefined, (key) => void navigate(key === undefined ? pathTo("identities") : pathTo("identity", { key })));
   const [search, setSearch] = useState("");
-  useEscapeTo(!live || (address === undefined && !adding) ? undefined : pathTo("identities"));
+  useEscapeTo(!live || (effectiveAddress === undefined && !adding) ? undefined : pathTo("identities"));
   const global = nameable(deployment, "global");
   const listed: IdentityRow[] = rows === undefined ? byName(global).map((identity) => ({ identity, mark: undefined })) : globalIdentityRows(rows);
   const shown = listed.filter((row) => matches(row.identity, search));
@@ -334,7 +341,7 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
       ) : (
         <IdentityTable shown={shown} names={allNames} journeyNames={journeyNames} selection={selection} reviewing={!live} />
       )}
-      <InspectorOf deployment={deployment} selection={selection} reviewing={!live} adding={adding} address={address} />
+      <InspectorOf deployment={deployment} selection={selection} reviewing={!live} adding={adding} address={effectiveAddress} />
     </section>
   );
 }

@@ -10,6 +10,8 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
+import { usePage } from "../address.ts";
+
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
 import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
 import { EditBand } from "../authoring/EditBand.tsx";
@@ -24,6 +26,7 @@ import { NodePanel } from "../detail/NodeDetail.tsx";
 import { SelectionPanel } from "../detail/SelectionPanel.tsx";
 import { indexPath, unavailableScreens, useNodeAddresses, type Screen } from "../journeys/address.ts";
 import { JourneyCard } from "../journeys/JourneyCard.tsx";
+import { JourneyPeoplePanel } from "../journeys/JourneyPeople.tsx";
 import { SummaryPage } from "../summary/SummaryPage.tsx";
 import { useJourneyTarget } from "../journeys/useJourneyTarget.ts";
 import { isStock, JOURNEY_OFFERS, useViewState, ViewStateContext } from "../journeys/view.ts";
@@ -96,19 +99,7 @@ function BackToPass() {
   );
 }
 
-/** What goes in the frame's inspector column: the open node's detail, or the journey card when nothing is open (the cards' pass rail is theirs). */
-function InspectorSlot({
-  ready,
-  screen,
-  selected,
-  edge,
-  structure,
-  card,
-  inserting,
-  selection,
-  authored,
-  walkCard,
-}: {
+interface InspectorSlotProps {
   ready: Ready;
   screen: Screen;
   selected: string | undefined;
@@ -121,8 +112,14 @@ function InspectorSlot({
   inserting: ReturnType<typeof useInserting>;
   selection: Selection;
   authored: ProjectionProps["authored"];
-}) {
+}
+
+/** What goes in the frame's inspector column: the open node's detail, or the journey card when nothing is open (the cards' pass rail is theirs). */
+function InspectorSlot({ ready, screen, selected, edge, structure, card, inserting, selection, authored, walkCard }: InspectorSlotProps) {
   const journey = ready.journey.header.id;
+  const page = usePage();
+  const inPeople = page?.name === "journeyPeople" || page?.name === "journeyPerson";
+  const personKey = page?.name === "journeyPerson" ? page.params["key"] : undefined;
   const layer = useLayer();
   const insertable = useMemo(() => (inserting.at === undefined ? undefined : journeyAuthored(ready)), [ready, inserting.at]);
   // The layer: the proposal is what is being inspected while it is under review (unless editing a selected node); one that is over shows its rail until a node is opened.
@@ -145,6 +142,13 @@ function InspectorSlot({
   }
   if (screen === "walk" && selected !== undefined && selected === walkCard) {
     return null;
+  }
+  if (inPeople) {
+    return (
+      <Inspector focus={personKey === undefined ? `${journey}:people` : `${journey}:person:${personKey}`}>
+        <JourneyPeoplePanel ready={ready} personKey={personKey} />
+      </Inspector>
+    );
   }
   if (selected !== undefined) {
     const scope = authored === undefined ? journey : domainOf(authored);
@@ -249,8 +253,8 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
   const structure = authored === undefined || node === undefined ? undefined : <AuthoringPanel authored={authored} node={node} onRemoved={() => void navigate(addresses.close())} />;
   // The graph is a gesture surface that fills the workspace under the head; the rest scroll.
   const fills = planned || inserting.preview !== undefined;
-  // The journey card is the inspector's empty state (a sheet's, at its peek, shows only its tabs).
-  const card = !(reviewing || selected !== undefined || edge !== undefined || screen === "summary" || screen === "walk");
+  const page = usePage();
+  const card = !(reviewing || selected !== undefined || edge !== undefined || page?.name === "journeyPeople" || page?.name === "journeyPerson" || screen === "summary" || screen === "walk");
   return (
     <ViewStateContext value={viewState}>
     <ConnectContext value={authored === undefined ? undefined : drawing}>

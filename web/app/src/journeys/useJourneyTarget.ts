@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useParams } from "react-router";
 
+import { usePage } from "../address.ts";
 import type { JourneyTarget } from "./address.ts";
 
 /**
@@ -9,9 +10,11 @@ import type { JourneyTarget } from "./address.ts";
  * journey page's route.
  */
 export function useJourneyTarget(): JourneyTarget {
+  const page = usePage();
   const { journey, key, edge, proposal } = useParams();
   if (journey === undefined) {
     throw new Error("not inside a journey page");
   }
-  return useMemo(() => ({ journey, node: key, edge, proposal }), [journey, key, edge, proposal]);
+  const node = page?.name === "journeyPerson" ? undefined : key;
+  return useMemo(() => ({ journey, node, edge, proposal }), [journey, node, edge, proposal]);
 }

@@ -248,6 +248,12 @@ export function journeyPath(target: JourneyTarget, screen: Screen = defaultScree
   return `${targetPath(target)}${searchOf(query)}`;
 }
 
+/** C21: the journey's People panel (`/journeys/<id>/people`, or `/people/<key>` for one person), keeping `search` so the canvas behind stays put. */
+export function journeyPeoplePath(journey: string, person?: string, search = ""): string {
+  const path = person === undefined ? pathTo("journeyPeople", { journey }) : pathTo("journeyPerson", { journey, key: person });
+  return `${path}${withQuestion(search)}`;
+}
+
 /**
  * From `page` + `search`, the same page with node `key` open, or none when `key` is undefined; an
  * open edge closes either way. On a journey page the view stays the one shown (the address's
@@ -266,6 +272,11 @@ export function nodeAddress(page: Page, search: string, key: string | undefined)
     case "journeyNode":
     case "journeyEdge": {
       const target = { journey: required(params, "journey"), node: params.key, edge: params.edge };
+      return journeyPath({ journey: target.journey, node: key }, screenOf(target, new URLSearchParams(search)), search);
+    }
+    case "journeyPeople":
+    case "journeyPerson": {
+      const target = { journey: required(params, "journey") };
       return journeyPath({ journey: target.journey, node: key }, screenOf(target, new URLSearchParams(search)), search);
     }
     case "journeyProposals": {
@@ -318,6 +329,8 @@ export function edgeAddress(page: Page, search: string, from: string, to: string
     case "journey":
     case "journeyNode":
     case "journeyEdge":
+    case "journeyPeople":
+    case "journeyPerson":
       return journeyPath({ journey: required(params, "journey"), edge }, "graph", search);
     case "route":
     case "routeNode":

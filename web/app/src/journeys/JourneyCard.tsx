@@ -16,6 +16,7 @@ import { Meter } from "../ui/kit.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { yoursOf } from "./figures-model.ts";
 import { Flags, LineageBlock, OwnersLine, useLineage } from "./JourneyFacts.tsx";
+import { JourneyPeopleFold } from "./JourneyPeople.tsx";
 import { useMineOf } from "./mine.ts";
 import { stagesOf } from "./stages.ts";
 import { StagesSection } from "./StagesSection.tsx";
@@ -129,6 +130,7 @@ function Folds({ ready, model }: { ready: Ready; model: SummaryModel }) {
       <Section title="Notes and links" summary={String(annotations.length)} testId="card-notes">
         <AnnotationList view={ready} node={null} annotations={annotations} bare />
       </Section>
+      <JourneyPeopleFold ready={ready} />
       <LineageFold ready={ready} />
     </div>
   );

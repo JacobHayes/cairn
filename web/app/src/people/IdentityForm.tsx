@@ -94,11 +94,11 @@ function Outcome({ write, onRebase }: { write: ScreenWrite; onRebase?: (rejectio
   );
 }
 
-/** Add: a new identity, made with a random key, then opened in the inspector once the deployment holds it. */
-export function NewIdentity({ deployment }: { deployment: Deployment }) {
+/** Add: a new identity (shared, or scoped to `journey`), made with a random key, then opened once the deployment holds it. */
+export function NewIdentity({ deployment, journey, onCreated, onCancel }: { deployment: Deployment; journey?: string; onCreated?: (key: string) => void; onCancel?: () => void }) {
   const navigate = useNavigate();
-  const write = useScreenWrite("new-identity");
-  const [draft, setDraft] = useDraft<Typed>("identity-new");
+  const write = useScreenWrite(journey === undefined ? "new-identity" : `new-identity:${journey}`);
+  const [draft, setDraft] = useDraft<Typed>(journey === undefined ? "identity-new" : `identity-new:${journey}`);
   const typed = draft ?? { name: "", emails: [], emailText: "" };
   const checks = useNameChecks(typed);
   const [made, setMade] = useState<string>();
@@ -106,28 +106,44 @@ export function NewIdentity({ deployment }: { deployment: Deployment }) {
   const arrived = made !== undefined && (deployment.identities ?? []).some((identity) => identity.key === made);
   useEffect(() => {
     if (made !== undefined && arrived) {
-      void navigate(pathTo("identity", { key: made }), { replace: true });
+      if (onCreated !== undefined) {
+        onCreated(made);
+      } else {
+        void navigate(pathTo("identity", { key: made }), { replace: true });
+      }
     }
-  }, [made, arrived, navigate]);
+  }, [made, arrived, navigate, onCreated]);
   const add = async () => {
     const key = newIdentityKey();
-    if (await write.run({ target: "deployment", baseRevision: deployment.revision, mutations: [{ op: "create_identity", identity: identityOf({ key }, typed.name, typed.emails) }] })) {
+    const base = journey === undefined ? { key } : { key, journey };
+    if (await write.run({ target: "deployment", baseRevision: deployment.revision, mutations: [{ op: "create_identity", identity: identityOf(base, typed.name, typed.emails) }] })) {
       setDraft(undefined);
       setMade(key);
+    }
+  };
+  const cancel = () => {
+    setDraft(undefined);
+    write.dismiss();
+    if (onCancel !== undefined) {
+      onCancel();
+    } else {
+      void navigate(pathTo("identities"));
     }
   };
   return (
     <div className="detail-panel panel stack" data-testid="create-identity">
       <div className="stack detail-head">
-        <span className="label">Identity</span>
-        <h2>Add an identity</h2>
-        <p className="muted">A shared person or team that any journey or route can name. Give a name, an email, or both.</p>
+        <span className="label">{journey === undefined ? "Identity" : "Person"}</span>
+        <h2>{journey === undefined ? "Add an identity" : "Add a person"}</h2>
+        <p className="muted">
+          {journey === undefined ? "A shared person or team that any journey or route can name. Give a name, an email, or both." : "Only in this journey. Give a name, an email, or both."}
+        </p>
       </div>
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void add(); }}>
         <Fields typed={typed} change={setDraft} checks={checks} />
         <span className="row">
-          <Button primary type="submit" disabled={write.disabled || made !== undefined || !mayBeSent(typed, checks)}>Add identity</Button>
-          <Button onClick={() => { setDraft(undefined); write.dismiss(); void navigate(pathTo("identities")); }}>Cancel</Button>
+          <Button primary type="submit" disabled={write.disabled || made !== undefined || !mayBeSent(typed, checks)}>{journey === undefined ? "Add identity" : "Add person"}</Button>
+          <Button onClick={cancel}>Cancel</Button>
         </span>
       </form>
       <Outcome write={write} />

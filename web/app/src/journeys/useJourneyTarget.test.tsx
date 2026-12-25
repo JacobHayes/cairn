@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
-import { ADDRESSES } from "../address.ts";
+import { AddressContext, ADDRESSES } from "../address.ts";
 import { screenSwitched, type JourneyTarget } from "./address.ts";
 import { useJourneyTarget } from "./useJourneyTarget.ts";
 
@@ -16,8 +16,8 @@ function targetAt(address: string): JourneyTarget {
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[address]}>
       <Routes>
-        {ADDRESSES.filter(({ name }) => name === "journey" || name === "journeyNode" || name === "journeyEdge").map(({ name, path }) => (
-          <Route key={name} path={path.slice(1)} element={<Probe />} />
+        {ADDRESSES.filter(({ name }) => name === "journey" || name === "journeyNode" || name === "journeyEdge" || name === "journeyPeople" || name === "journeyPerson").map(({ name, path }) => (
+          <Route key={name} path={path.slice(1)} element={<AddressContext value={name}><Probe /></AddressContext>} />
         ))}
       </Routes>
     </MemoryRouter>,
@@ -40,5 +40,10 @@ describe("the journey target of a matched address", () => {
   it("switches views from a slash-ended address the way it does from the bare one", () => {
     expect(screenSwitched(targetAt("/journeys/j_a/"), "", "list")).toBe(screenSwitched(targetAt("/journeys/j_a"), "", "list"));
     expect(screenSwitched(targetAt("/journeys/j_a/"), "", "graph")).toBe("/journeys/j_a?view=graph");
+  });
+
+  it("does not treat a journey person key as a node key", () => {
+    expect(targetAt("/journeys/j_a/people")).toEqual({ journey: "j_a", node: undefined, edge: undefined, proposal: undefined });
+    expect(targetAt("/journeys/j_a/people/who_123")).toEqual({ journey: "j_a", node: undefined, edge: undefined, proposal: undefined });
   });
 });

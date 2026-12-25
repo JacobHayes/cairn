@@ -11,7 +11,6 @@ import type { DiffMark } from "../proposals/model.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
 import { WriteStatus } from "../screens/WriteStatus.tsx";
 import { useCaller } from "../data/react.ts";
-import { nameable } from "../people/scope.ts";
 import { statusTone, statusWord } from "../status/words.ts";
 import { Badge, Button, Input } from "../ui/kit.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
@@ -61,10 +60,9 @@ function RenameForm({ view, title, rename }: { view: Ready; title: string; renam
 function Meta({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const write = useNodeWrite(view, `assign:${detail.node.key}`);
   const { node, derived } = detail;
-  const people = nameable(view.inputs.deployment, { journey: view.journey.header.id });
   const { caller } = useCaller();
   const owner =
-    derived.unassigned === true && people.length > 0 && write.writable ? (
+    derived.unassigned === true && write.writable ? (
       <OwnerSelect key="assign" view={view} write={write} node={node.key} placeholder="Assign" className="assign-owner" testId="assign-owner" />
     ) : (
       ownerWords(view, ownersOf(view, node.key), caller?.identities)

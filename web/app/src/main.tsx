@@ -42,6 +42,8 @@ const SCREENS: Record<AddressName, ReactElement> = {
   journey: <JourneyPage />,
   journeyNode: <JourneyPage />,
   journeyEdge: <JourneyPage />,
+  journeyPeople: <JourneyPage />,
+  journeyPerson: <JourneyPage />,
   journeyProposals: <JourneyPage />,
   journeyProposal: <JourneyPage />,
   journeyProposalNode: <JourneyPage />,

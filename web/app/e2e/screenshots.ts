@@ -197,10 +197,8 @@ function freshLaunch(page: Page): Promise<string> {
 }
 
 /** The inspector of the action the days decision feeds in `journey`, its effort section open. */
-async function workDates(page: Page, journey: string): Promise<void> {
-  const panel = await inspectorOf(page, journey, DAYS.work);
-  await section(panel, "effort");
-}
+/** The fixture's journey-only person on vendor-evaluation (Farid Haddad). */
+const LOCAL_PERSON = "who_j5v2nx6cwr4tdkq7";
 
 /** The decision's own form in a journey where it is open, in the inspector's sheet. */
 async function daysAnswer(page: Page): Promise<void> {
@@ -211,8 +209,8 @@ async function daysAnswer(page: Page): Promise<void> {
 /** The items the subject's checklist is given, each kept for a person: the second is ticked in the inspector's picture. */
 const KEPT_ITEMS = ["Signed off", "Reviewed"] as const;
 
-/** The subject node given a checklist of two items only a person ticks (once: a later state finds them there), the second ticked, with the node's form open on them when `editing`, else its inspector in the list. */
-async function keptForPerson(page: Page, on: Subject, how: { editing: boolean }): Promise<void> {
+/** The subject node given a checklist of two items only a person ticks (once: a later state finds them there), the second ticked, in its inspector in the list. */
+async function keptForPerson(page: Page, on: Subject): Promise<void> {
   await inDraftingWindow(page, async () => {
     await openEditing(page, on.journey);
     await openFromCanvas(page, on.node);
@@ -226,20 +224,15 @@ async function keptForPerson(page: Page, on: Subject, how: { editing: boolean })
       }
       await saveForm(page);
     }
-    if (how.editing) {
-      return;
-    }
     const panel = await inspectorOf(page, on.journey, on.node);
     const reviewed = panel.getByTestId("checklist").locator('[data-testid="checklist-item"]', { hasText: "Reviewed" });
     if ((await whenSettled(page, () => reviewed.getAttribute("data-ticked"))) === null) {
       await reviewed.click();
     }
   });
-  if (!how.editing) {
-    // A phone's sheet opens at its peek, which shows no pane.
-    await openSheet(page);
-    await nodePanel(page, on.node).getByTestId("checklist").scrollIntoViewIfNeeded();
-  }
+  // A phone's sheet opens at its peek, which shows no pane.
+  await openSheet(page);
+  await nodePanel(page, on.node).getByTestId("checklist").scrollIntoViewIfNeeded();
 }
 
 /** A view of each screen an address offers. */
@@ -277,14 +270,14 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   ],
   journeyNode: [
     { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "applies"); }, ready: (page) => inspector(page).getByTestId("detail-header"), only: "desktop" },
-    { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on, { editing: false }), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
-    { name: "kept-item-editor", reach: (page, on) => keptForPerson(page, on, { editing: true }), ready: (page) => page.getByLabel(`Only a person ticks ${KEPT_ITEMS[0]}`), only: "desktop" },
+    { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
     { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "author-resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
     { name: "days-answer", reach: (page) => daysAnswer(page), ready: (page) => nodePanel(page, DAYS.decision).getByTestId("answer"), only: "desktop" },
-    { name: "days-fed", reach: (page) => workDates(page, DAYS.journey), ready: (page) => nodePanel(page, DAYS.work).getByTestId("estimate"), only: "desktop" },
   ],
-  journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
+  journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
+  journeyPeople: [{ name: "add", reach: async (page, on) => { await indexAt(page, `/journeys/${on.journey}/people`); await openSheet(page); }, ready: (page) => page.getByTestId("create-identity"), only: "desktop" }],
+  journeyPerson: [{ name: "detail", reach: async (page, on) => { await indexAt(page, `/journeys/${on.journey}/people/${LOCAL_PERSON}`); await openSheet(page); }, ready: (page) => page.getByTestId("journey-person-detail") }],
   journeyProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/edges/${PROPOSED_LINE.journey}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   journeyProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   journeyProposal: [
