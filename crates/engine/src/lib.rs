@@ -24,6 +24,7 @@ mod stages;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod transition;
+pub mod trial;
 mod validate;
 
 pub use cascade::plan_removal;
@@ -40,3 +41,4 @@ pub use proposal::{
 pub use records::Records;
 pub use replay::replay;
 pub use save::{DraftError, save_as_route};
+pub use trial::trial;

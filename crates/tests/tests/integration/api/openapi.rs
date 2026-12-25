@@ -103,10 +103,19 @@ mod in_process {
     /// Methods of the service that are not operations: assembling it, the settings the host
     /// reads, a proposal by its id alone, which the MCP tools and the assistant name their
     /// proposals by (the API addresses one under its destination), the arrival every
-    /// authenticated request makes before its handler, and the journeys a merge must name, which the MCP
+    /// authenticated request makes before its handler, the journeys a merge must name, which the MCP
     /// tool reads in process (the web reads each identity's references, since the store
-    /// checks the named set at commit).
-    const NOT_OPERATIONS: [&str; 5] = ["new", "settings", "proposal", "arrive", "merge_revisions"];
+    /// checks the named set at commit), and route/proposal trials under hypothetical answers, which
+    /// the MCP `get_route` / `get_proposal` tools call in process (the web runs the engine in WASM).
+    const NOT_OPERATIONS: [&str; 7] = [
+        "new",
+        "settings",
+        "proposal",
+        "arrive",
+        "merge_revisions",
+        "route_trial",
+        "proposal_trial",
+    ];
 
     /// The public methods of every `impl Service` block in the service's
     /// sources.

@@ -13,10 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_engine::{ApplyInputs, Records, apply, resolve_partial};
 use cairn_schema::{
-    Consequences, DestinationAfter, Domain, EventType, JourneyId, Markdown, Mutation, Mutations,
-    Patch, PatchId, PatchReceipt, PatchTarget, Proposal, ProposalDraft, ProposalId,
-    ProposalPreview, ProposalStatus, Record, Rejection, Revision, RevisionConflict, RevisionOf,
-    Subject, TouchedSet, Write,
+    AnswerValue, Consequences, Date, DestinationAfter, Domain, EventType, JourneyId, Markdown,
+    Mutation, Mutations, NodeKey, Patch, PatchId, PatchReceipt, PatchTarget, Proposal,
+    ProposalDraft, ProposalId, ProposalPreview, ProposalStatus, Record, Rejection, Revision,
+    RevisionConflict, RevisionOf, Subject, TouchedSet, Write,
 };
 use cairn_store::{
     Document, EventQuery, LoadTarget, PageSize, ProposalCursor, ProposalPage, ProposalQuery,
@@ -24,7 +24,9 @@ use cairn_store::{
 };
 
 use crate::write::engine;
-use crate::{Call, ReadError, Service, ServiceError, WriteError, Written, consequence, load};
+use crate::{
+    Call, ReadError, RouteTrial, Service, ServiceError, WriteError, Written, consequence, load,
+};
 
 /// Which open proposals to list (C14, C16): the one set of listings every host offers, and the
 /// one mapping from each to the store's scope.
@@ -365,6 +367,39 @@ impl Service {
             consequences,
             stale,
         })
+    }
+
+    /// C14: tries the route version a reviewed route proposal would publish under `answers` on
+    /// `start` (the deployment's today for `call` when absent), deriving the journey it would
+    /// start and never storing anything. Returns `None` when the proposal's candidate has
+    /// violations (`after` is `None`) or does not produce a route version graph.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails or the engine panics.
+    pub async fn proposal_trial(
+        &self,
+        call: &Call,
+        review: &ProposalReview,
+        answers: &BTreeMap<NodeKey, AnswerValue>,
+        start: Option<Date>,
+    ) -> Result<Option<RouteTrial>, ServiceError> {
+        let Some(DestinationAfter::Route {
+            latest: Some(version),
+            ..
+        }) = &review.after
+        else {
+            return Ok(None);
+        };
+        self.trial_graph(
+            call,
+            &review.proposal.destination,
+            &version.graph,
+            answers,
+            start,
+        )
+        .await
+        .map(Some)
     }
 
     /// I6, H2, H5: applies the proposal to `destination` as `call`'s actor, the confirming user.

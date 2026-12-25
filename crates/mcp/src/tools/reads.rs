@@ -4,14 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
-    Actor, AgentId, AttachmentKey, Consequences, Cursor, Domain, EventType, Identity, IdentityKey,
-    JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown, Mutation, Node, NodeKey,
-    ParticipationKind, PatchEvents, PatchId, Proposal, ProposalClosing, ProposalId,
-    ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, Revision, RevisionConflict, Role,
-    RoleKey, RouteHeader, RouteId, Subject, Timestamp, Title, TouchedSet, UnresolvedItem, UserId,
-    VersionNumber, Violation, WebAddress, Write, to_yaml,
+    Actor, AgentId, AgentRow, AnswerValue, AttachmentKey, Consequences, Cursor, Date, Domain,
+    EventType, Identity, IdentityKey, JourneyId, JourneyStatus, KeyRefs, Lineage, Markdown,
+    Mutation, Node, NodeKey, ParticipationKind, PatchEvents, PatchId, Proposal, ProposalClosing,
+    ProposalId, ProposalOutline, ProposalPreview, ProposalStatus, ReviewItem, Revision,
+    RevisionConflict, Role, RoleKey, RouteHeader, RouteId, Subject, Timestamp, Title, TouchedSet,
+    UnresolvedItem, UserId, VersionNumber, Violation, WebAddress, Write, to_yaml,
 };
-use cairn_service::{Call, ProposalListing, ProposalReview, StaleBase};
+use cairn_service::{Call, ProposalListing, ProposalReview, RouteTrial, StaleBase};
 use cairn_store::{JourneyQuery, PageSize, ProposalCursor, SearchHit, SearchQuery};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,7 +55,7 @@ pub(crate) const SPECS: &[Spec] = &[
     Spec {
         name: "get_route",
         description: "A route's latest, or a given `version`: roles, kinds, default \
-            owner, and a page of nodes.",
+            owner, and a page of nodes; `answers` tries it as an unstored journey.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<GetRoute>,
@@ -82,7 +82,8 @@ pub(crate) const SPECS: &[Spec] = &[
     Spec {
         name: "get_proposal",
         description: "A proposal's header, a page of its review items and what it does in counts; `review` \
-            adds what applying it now would do, `mutations` a page of its drafted mutations.",
+            adds what applying it now would do, `mutations` a page of its drafted mutations, \
+            `answers` tries a route proposal.",
         writes: Writes::Nothing,
         destructive: false,
         schema: schema::<GetProposal>,
@@ -220,6 +221,13 @@ pub(crate) struct GetRoute {
     cursor: Cursor,
     #[serde(default)]
     versions_cursor: Cursor,
+    /// Try the route under these answers, by decision key: returns `trial`, a journey of it
+    /// started on `start` (today when absent) with them recorded, never stored.
+    #[serde(default)]
+    answers: Option<BTreeMap<NodeKey, AnswerValue>>,
+    /// With `answers`: the day the trial journey starts.
+    #[serde(default)]
+    start: Option<Date>,
 }
 
 /// A route and one of its graphs.
@@ -239,6 +247,18 @@ struct RouteOutput {
     /// The route's open proposals, newest first: the first page of them and how many there
     /// are in all; `list_proposals` with this route as the destination reads the rest.
     proposals: Cut<RouteProposal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trial: Option<Trial>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    trial_violations: Vec<Violation>,
+}
+
+/// A journey started from a route under hypothetical answers, derived and never stored.
+#[derive(Debug, Serialize, JsonSchema)]
+struct Trial {
+    start: Date,
+    /// Every node in rank order, in `list_nodes` row shape.
+    nodes: Cut<AgentRow>,
 }
 
 /// An open proposal on a route.
@@ -419,6 +439,13 @@ pub(crate) struct GetProposal {
     /// Where the page of review items starts, from the `next` of the last page of them.
     #[serde(default)]
     items_cursor: Cursor,
+    /// Try the route under these answers, by decision key: returns `trial`, a journey of it
+    /// started on `start` (today when absent) with them recorded, never stored.
+    #[serde(default)]
+    answers: Option<BTreeMap<NodeKey, AnswerValue>>,
+    /// With `answers`: the day the trial journey starts.
+    #[serde(default)]
+    start: Option<Date>,
 }
 
 /// A proposal's header and outline, its review when asked for, and its drafted mutations when
@@ -434,6 +461,10 @@ struct ProposalOutput {
     mutations: Option<Paged<Mutation>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     review: Option<Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trial: Option<Trial>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    trial_violations: Vec<Violation>,
 }
 
 // PRD: C14, I6.
@@ -461,6 +492,37 @@ struct ProposalHeader {
     outline: ProposalOutline,
     /// The page that shows the proposal for review.
     url: String,
+}
+
+impl ProposalHeader {
+    fn of(proposal: Proposal, outline: ProposalOutline, url: String) -> Self {
+        let Proposal {
+            id,
+            destination,
+            revision,
+            status,
+            draft,
+            proposing_agent,
+            created_by,
+            created_at,
+            closed,
+        } = proposal;
+        Self {
+            id,
+            title: draft.title,
+            description: draft.description,
+            destination,
+            status,
+            revision,
+            destination_revision: draft.destination_revision,
+            created_by,
+            proposing_agent,
+            created_at,
+            closed,
+            outline,
+            url,
+        }
+    }
 }
 
 // PRD: C14, D7.
@@ -755,6 +817,14 @@ impl ToolSet {
                 })
                 .collect(),
         };
+        let (trial, trial_violations) = match arguments.answers.as_ref() {
+            Some(answers) => split_trial(
+                self.service
+                    .route_trial(call, id, Some(number), answers, arguments.start)
+                    .await?,
+            ),
+            None => (None, Vec::new()),
+        };
         Ok(RouteOutput {
             url,
             versions: page(
@@ -765,6 +835,8 @@ impl ToolSet {
             revision: route.revision,
             graph,
             proposals,
+            trial,
+            trial_violations,
         })
     }
 
@@ -942,57 +1014,53 @@ impl ToolSet {
             .proposal(id)
             .await?
             .ok_or_else(|| ToolError::not_found(format_args!("proposal {id}")))?;
+        if arguments.answers.is_some() && !matches!(proposal.destination, Domain::Route(_)) {
+            return Err(ToolError::Arguments {
+                path: "answers".to_owned(),
+                message: "a journey's proposal is tried by drafting the answers into it".to_owned(),
+            });
+        }
         let url = self.url(&WebAddress::Proposal(
             proposal.destination.clone(),
             proposal.id.clone(),
         ));
-        let (proposal, outline, review) = if arguments.review {
-            let review = self
-                .service
-                .preview_proposal(call, &proposal.destination, id)
-                .await?;
-            // What it does once the reviewer's choices are resolved.
-            let outline = review.preview.outline.clone();
-            (review.proposal.clone(), outline, Some(Review::from(review)))
-        } else {
-            let outline = ProposalOutline::of(proposal.draft.mutations.as_slice());
-            (proposal, outline, None)
-        };
-        let Proposal {
-            id,
-            destination,
-            revision,
-            status,
-            draft,
-            proposing_agent,
-            created_by,
-            created_at,
-            closed,
-        } = proposal;
-        let header = ProposalHeader {
-            id,
-            title: draft.title,
-            description: draft.description,
-            destination,
-            status,
-            revision,
-            destination_revision: draft.destination_revision,
-            created_by,
-            proposing_agent,
-            created_at,
-            closed,
-            outline,
-            url,
-        };
+        let (proposal, outline, review, trial, trial_violations) =
+            if arguments.review || arguments.answers.is_some() {
+                let previewed = self
+                    .service
+                    .preview_proposal(call, &proposal.destination, id)
+                    .await?;
+                let (trial, trial_violations) = match arguments.answers.as_ref() {
+                    Some(answers) => split_trial(
+                        self.service
+                            .proposal_trial(call, &previewed, answers, arguments.start)
+                            .await?,
+                    ),
+                    None => (None, Vec::new()),
+                };
+                // What it does once the reviewer's choices are resolved.
+                let outline = previewed.preview.outline.clone();
+                let proposal = previewed.proposal.clone();
+                let review = arguments.review.then(|| Review::from(previewed));
+                (proposal, outline, review, trial, trial_violations)
+            } else {
+                let outline = ProposalOutline::of(proposal.draft.mutations.as_slice());
+                (proposal, outline, None, None, Vec::new())
+            };
+        let Proposal { draft, .. } = &proposal;
         let mutations = arguments
             .mutations
-            .then(|| page(draft.mutations.into_vec(), arguments.cursor));
+            .then(|| page(draft.mutations.as_slice().to_vec(), arguments.cursor));
+        let items = (!draft.items.as_slice().is_empty())
+            .then(|| page(draft.items.as_slice().to_vec(), arguments.items_cursor));
+        let header = ProposalHeader::of(proposal, outline, url);
         Ok(ProposalOutput {
             proposal: header,
-            items: (!draft.items.as_slice().is_empty())
-                .then(|| page(draft.items.into_vec(), arguments.items_cursor)),
+            items,
             mutations,
             review,
+            trial,
+            trial_violations,
         })
     }
 
@@ -1069,4 +1137,26 @@ fn workflow(GetWorkflow { name }: GetWorkflow) -> Result<Workflow, ToolError> {
         path: "name".to_owned(),
         message: format!("no workflow is named {name}"),
     })
+}
+
+/// Splits a service trial outcome into the MCP output's `trial` and `trial_violations` fields.
+fn split_trial(outcome: Option<RouteTrial>) -> (Option<Trial>, Vec<Violation>) {
+    match outcome {
+        Some(RouteTrial::Derived {
+            start,
+            nodes,
+            total,
+        }) => (
+            Some(Trial {
+                start,
+                nodes: Cut {
+                    items: nodes,
+                    total,
+                },
+            }),
+            Vec::new(),
+        ),
+        Some(RouteTrial::Violations(violations)) => (None, violations),
+        None => (None, Vec::new()),
+    }
 }

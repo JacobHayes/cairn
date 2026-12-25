@@ -4,14 +4,16 @@
 
 use crate::service::support;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use cairn_schema::{
-    Domain, JourneyId, ParticipationMapping, Proposal, ProposalDraft, ProposalId, Rejection,
-    ReviewItem, Revision, RouteId, VersionNumber, ViolationCode,
+    AgentRow, AnswerValue, Date, DisplayState, Domain, JourneyId, ListQuery, NodeKey,
+    ParticipationMapping, Proposal, ProposalDraft, ProposalId, Rejection, ReviewItem, Revision,
+    RouteId, VersionNumber, ViolationCode, When,
 };
-use cairn_service::{Call, ProposalWritten, Service, Written};
-use cairn_store::Store;
+use cairn_service::{Call, ProposalWritten, RouteTrial, Service, Written};
+use cairn_store::{JourneyQuery, Store};
 
 use support::{
     Drafts, agent_call, applied, call, domain, patch, publish_fixture_route, rejected,
@@ -54,6 +56,8 @@ on_both_stores!(
     a_patch_id_reused_for_another_drafted_request_is_refused,
     an_edited_save_keeps_its_edit_through_a_refresh,
     a_save_that_only_excludes_a_node_publishes_the_route_without_it,
+    a_route_trial_drops_ruled_out_branches_and_surfaces_unanswered_conditionals,
+    a_route_trial_date_answer_matches_a_real_journey_and_invalid_answers_report_violations,
 );
 
 const AT: &str = "2026-10-30T12:00:00Z";
@@ -867,4 +871,177 @@ async fn a_save_that_only_excludes_a_node_publishes_the_route_without_it(store: 
         .map(cairn_schema::NodeKey::as_str)
         .collect();
     assert_eq!(keys, ["n_keep"]);
+}
+
+async fn derived_trial(
+    service: &Service,
+    answers: &BTreeMap<NodeKey, AnswerValue>,
+    start: Date,
+) -> (Date, Vec<AgentRow>) {
+    let RouteTrial::Derived { start, nodes, .. } = service
+        .route_trial(
+            &call("u_author", AT),
+            &vendor_route(),
+            Some(VersionNumber::FIRST),
+            answers,
+            Some(start),
+        )
+        .await
+        .unwrap()
+        .expect("vendor-evaluation v1 exists")
+    else {
+        panic!("valid answers must derive");
+    };
+    (start, nodes)
+}
+
+fn display_states(rows: &[AgentRow]) -> BTreeMap<NodeKey, DisplayState> {
+    rows.iter()
+        .map(|row| (row.key.clone(), row.display_state))
+        .collect()
+}
+
+/// C14, B2, D8: trying `vendor-evaluation` v1 under answers that rule out both Testing
+/// branches drops `n_partner_led`, its children, and `n_baseline` to `not_relevant`, leaves
+/// no Testing node `conditional`, and makes `n_findings` `ready` or `scheduled`; leaving
+/// `n_partner_runs` unanswered while picking a comparison set keeps `n_partner_led` and its
+/// children `conditional`, `n_baseline` relevant, and `n_findings` `blocked`.
+async fn a_route_trial_drops_ruled_out_branches_and_surfaces_unanswered_conditionals(
+    store: Arc<dyn Store>,
+) {
+    let (service, _) = service_over(store);
+    let seed = publish_fixture_route("vendor-evaluation");
+    applied(service.patch(&call("u_author", AT), &domain(seed)).await);
+    let start: Date = "2026-10-30".parse().unwrap();
+
+    let dropped = BTreeMap::from([
+        (id("n_partner_runs"), AnswerValue::Boolean(false)),
+        (
+            id("n_comparison_set"),
+            AnswerValue::SingleChoice(id("none")),
+        ),
+    ]);
+    let (derived_start, nodes) = derived_trial(&service, &dropped, start).await;
+    assert_eq!(derived_start, start);
+    let states = display_states(&nodes);
+    for key in [
+        "n_partner_led",
+        "n_criteria",
+        "n_partner_results",
+        "n_baseline",
+    ] {
+        assert_eq!(
+            states[&id(key)],
+            DisplayState::NotRelevant,
+            "{key} should be ruled out"
+        );
+    }
+    assert!(matches!(
+        states[&id("n_findings")],
+        DisplayState::Ready | DisplayState::Scheduled
+    ));
+    for key in [
+        "n_testing",
+        "n_comparison_set",
+        "n_baseline",
+        "n_partner_led",
+        "n_criteria",
+        "n_partner_results",
+    ] {
+        assert_ne!(states[&id(key)], DisplayState::Conditional);
+    }
+
+    let unanswered = BTreeMap::from([(
+        id("n_comparison_set"),
+        AnswerValue::SingleChoice(id("prior-tool")),
+    )]);
+    let (_, nodes) = derived_trial(&service, &unanswered, start).await;
+    let states = display_states(&nodes);
+    for key in ["n_partner_led", "n_criteria", "n_partner_results"] {
+        assert_eq!(states[&id(key)], DisplayState::Conditional);
+    }
+    assert!(!matches!(
+        states[&id("n_baseline")],
+        DisplayState::NotRelevant | DisplayState::Conditional
+    ));
+    assert_eq!(states[&id("n_findings")], DisplayState::Blocked);
+}
+
+/// C14, B2, F2: a date answer on `n_meeting_date` shifts `n_final_report`'s derived due date
+/// identically to a real journey created and answered on the same `start` date, while storing
+/// nothing; a wrong answer type returns `RouteTrial::Violations` naming the decision.
+async fn a_route_trial_date_answer_matches_a_real_journey_and_invalid_answers_report_violations(
+    store: Arc<dyn Store>,
+) {
+    let (service, _) = service_over(store);
+    let seed = publish_fixture_route("vendor-evaluation");
+    let actor = call("u_author", AT);
+    applied(service.patch(&actor, &domain(seed)).await);
+    let start: Date = "2026-10-30".parse().unwrap();
+    let meeting_date: Date = "2026-12-15".parse().unwrap();
+
+    let dated = BTreeMap::from([(
+        id("n_meeting_date"),
+        AnswerValue::Date(When::Day(meeting_date)),
+    )]);
+    let (_, nodes) = derived_trial(&service, &dated, start).await;
+    let trial_due = nodes
+        .iter()
+        .find(|row| row.key == id::<NodeKey>("n_final_report"))
+        .expect("n_final_report is in the trial")
+        .due;
+    assert!(trial_due.is_some());
+    assert!(
+        service
+            .journeys(&JourneyQuery::default())
+            .await
+            .unwrap()
+            .items
+            .is_empty(),
+        "trying a route must never store a journey"
+    );
+
+    let create_and_answer = patch(
+        "p_real",
+        "{journey: j_real}",
+        0,
+        "- op: create_journey\n  name: Real\n  from: {route: vendor-evaluation, version: 1}\n\
+         - op: answer\n  decision: n_meeting_date\n  value: {date: 2026-12-15}\n",
+    );
+    applied(service.patch(&actor, &domain(create_and_answer)).await);
+    let real_list = service
+        .list(&actor, &id("j_real"), &ListQuery::default())
+        .await
+        .unwrap()
+        .value;
+    let real_due = real_list
+        .rows
+        .iter()
+        .find(|row| row.key == id::<NodeKey>("n_final_report"))
+        .map(AgentRow::of)
+        .expect("n_final_report is in the real journey")
+        .due;
+    assert_eq!(trial_due, real_due);
+
+    let wrong = BTreeMap::from([(id("n_who_owns"), AnswerValue::Boolean(true))]);
+    let RouteTrial::Violations(violations) = service
+        .route_trial(
+            &actor,
+            &vendor_route(),
+            Some(VersionNumber::FIRST),
+            &wrong,
+            Some(start),
+        )
+        .await
+        .unwrap()
+        .expect("vendor-evaluation v1 exists")
+    else {
+        panic!("wrong answer type must return violations");
+    };
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.at.subject == Some(cairn_schema::Subject::Node(id("n_who_owns")))),
+        "violations must name n_who_owns: {violations:#?}"
+    );
 }

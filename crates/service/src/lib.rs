@@ -42,7 +42,7 @@ pub use play::{PlayError, play, publish_route, publisher, route_patch, time_zone
 pub use projections::{ChildEntry, History, NodeDetail, Projected, ReadError};
 pub use proposals::{ProposalListing, ProposalReview, ProposalWritten, StaleBase};
 pub use reads::{IdentityReferences, RouteReference, RouteSummary};
-pub use routes::PatchKeys;
+pub use routes::{PatchKeys, RouteTrial};
 pub use tour::TourView;
 pub use write::{DomainPatch, NotADomainPatch, WriteError, Written};
 

@@ -24,7 +24,14 @@ reviews on the canvas, and applying the proposal publishes the next version.
    - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`);
    - work each journey must break down as a `placeholder`;
    - how long work takes, when each journey settles it, as a `days` decision that
-     `feeds_estimate` the work (never a text decision copied by hand).
+     `feeds_estimate` the work (never a text decision copied by hand);
+   - guidance that differs by answer as one labelled paragraph per answer in the node's
+     description (for example `**Short review:** ... **Full review:** ...`), not as separate
+     nodes per answer: splitting a node by answer leaves its notes and links behind if the
+     answer changes;
+   - guidance shared by several nodes in one place (on the group that holds them all when there
+     is one, otherwise as a `reference` link to a single document), rather than copying the
+     same long tip onto every node (a checklist item can refer to it by name).
 3. **Propose it on the route.** `apply_patch` to `{"route": "<route>"}` with
    `proposal` (a new `pr_` id) and a `note` titling it, at the route's current `base_revision`
    (0 for a new route). A new route starts with `create_route` (its name and description); an
@@ -43,6 +50,9 @@ reviews on the canvas, and applying the proposal publishes the next version.
    timeline; it adds no wait for the end of the route, and ranks by its own weight and
    dates (what it needs itself still holds it). Make the final milestone require a node only
    if finishing should wait for it.
+   Try key answer combinations with `get_proposal` using `answers` (and `start` when a fixed
+   start date matters) to verify which nodes become ready, conditional, or not relevant and
+   whether deadlines bind as intended.
 5. **Hand it over.** Tell the person what the proposal adds and ask them to review and
    apply it; applying it publishes the next version.
 

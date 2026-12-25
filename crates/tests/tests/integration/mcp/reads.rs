@@ -355,3 +355,135 @@ async fn identities_are_listed_and_journeys_found_by_the_identity_they_refer_to(
         "the merged key reaches the survivor's journeys"
     );
 }
+
+/// C14: `get_route` with `answers: {}` returns the baseline trial with up-front decisions
+/// `ready` and stores no journey; wrong answer types return `trial_violations` naming the
+/// decision while the route read itself succeeds.
+#[tokio::test]
+async fn get_route_with_answers_tries_the_route_without_storing_a_journey() {
+    let world = World::new();
+    let ann = user("u_ann");
+    world.publish(&ann, "vendor-evaluation").await;
+
+    let baseline = world
+        .ok(
+            &ann,
+            "get_route",
+            json!({ "route": "vendor-evaluation", "answers": {} }),
+        )
+        .await;
+    assert_eq!(baseline["trial"]["start"], "2026-10-01");
+    assert_eq!(baseline.get("trial_violations"), None);
+    let rows = baseline["trial"]["nodes"]["items"].as_array().unwrap();
+    let state_of = |key: &str| {
+        rows.iter()
+            .find(|row| row["key"] == key)
+            .unwrap_or_else(|| panic!("missing {key} in trial nodes"))["display_state"]
+            .as_str()
+            .unwrap()
+    };
+    for decision in ["n_purpose", "n_who_owns", "n_partner_runs"] {
+        assert_eq!(
+            state_of(decision),
+            "ready",
+            "up-front decision {decision} should be ready in baseline trial"
+        );
+    }
+
+    let wrong = world
+        .ok(
+            &ann,
+            "get_route",
+            json!({
+                "route": "vendor-evaluation",
+                "answers": { "n_who_owns": { "boolean": true } }
+            }),
+        )
+        .await;
+    assert_eq!(
+        wrong["graph"]["version"], 1,
+        "route read still succeeds when trial answers are invalid"
+    );
+    assert_eq!(wrong.get("trial"), None);
+    let violations = wrong["trial_violations"].as_array().unwrap();
+    assert!(
+        violations
+            .iter()
+            .any(|v| v["at"]["subject"]["node"] == "n_who_owns"),
+        "trial_violations must name n_who_owns: {violations:#?}"
+    );
+
+    let journeys = world.ok(&ann, "list_journeys", json!({})).await;
+    assert_eq!(
+        journeys["journeys"],
+        json!([]),
+        "trials must never store a journey"
+    );
+}
+
+/// C14: `get_proposal` with `answers` tries a route-creating proposal even when `review` is
+/// false, omits `trial` cleanly when a route proposal has violations (`pr_route_drop_draft`),
+/// and refuses a journey proposal (`pr_offer_draft`) with an argument error.
+#[tokio::test]
+async fn get_proposal_with_answers_tries_route_proposals_and_refuses_journey_proposals() {
+    let world = World::new();
+    let ann = user("u_ann");
+    let helper = agent("ag_helper", "u_ann");
+
+    let draft_new = json!({
+        "target": { "route": "trial-new" }, "base_revision": 0,
+        "patch_id": "p_trial_new", "proposal": "pr_trial_new", "note": "Draft trial-new route",
+        "mutations": [
+            { "op": "create_route", "name": "Trial New" },
+            { "op": "add_node", "node": { "key": "n_flag", "id": "flag", "kind": "decision",
+                "title": "Need extra step", "prompt": "Run the extra step?", "answer_type": "boolean" } },
+            { "op": "add_node", "node": { "key": "n_extra", "id": "extra", "kind": "action",
+                "title": "Extra step", "relevant_when": { "equals": { "decision": "n_flag", "value": true } } } }
+        ]
+    });
+    world.ok(&helper, "apply_patch", draft_new).await;
+    let tried = world
+        .ok(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_trial_new", "answers": { "n_flag": { "boolean": false } } }),
+        )
+        .await;
+    assert_eq!(tried.get("review"), None, "review was not asked for");
+    assert_eq!(tried.get("trial_violations"), None);
+    let extra = tried["trial"]["nodes"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["key"] == "n_extra")
+        .expect("n_extra is in trial");
+    assert_eq!(extra["display_state"], "not_relevant");
+
+    world.fixture_after("vendor-evaluation", None).await;
+    let broken = world
+        .ok(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_route_drop_draft", "review": true, "answers": {} }),
+        )
+        .await;
+    assert_ne!(broken["review"]["violations"], json!([]));
+    assert_eq!(broken.get("trial"), None);
+    assert_eq!(broken.get("trial_violations"), None);
+
+    world.fixture_after("hiring-loop", None).await;
+    let err = world
+        .call(
+            &ann,
+            "get_proposal",
+            json!({ "proposal": "pr_offer_draft", "answers": {} }),
+        )
+        .await
+        .expect_err("journey proposal must refuse answers");
+    assert!(matches!(
+        err,
+        cairn_mcp::ToolError::Arguments { ref path, ref message }
+            if path == "answers"
+                && message == "a journey's proposal is tried by drafting the answers into it"
+    ));
+}

@@ -8,12 +8,14 @@
 //! that version to it, then writes one proposal of at most the file's nodes, roles, and kinds
 //! as mutations.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use cairn_engine::format::{RouteHeading, plan};
-use cairn_engine::{Graph, import};
+use cairn_engine::{ApplyInputs, DerivedJourney, Graph, import};
 use cairn_schema::{
-    Deployment, EventType, KeyAllocator, Limit, Markdown, Mutation, Mutations, Patch, PatchId,
-    PatchTarget, ProposalId, Rejection, Revision, RouteFile, RouteId, Subject, VersionNumber,
-    ViolationCode, Violations,
+    AgentRow, AnswerValue, Date, Deployment, Domain, EventType, KeyAllocator, Limit, ListQuery,
+    Markdown, Mutation, Mutations, NodeKey, Patch, PatchId, PatchTarget, ProposalId, Rejection,
+    Revision, RouteFile, RouteId, Subject, VersionNumber, Violation, ViolationCode, Violations,
 };
 use cairn_store::{EventQuery, PageSize};
 
@@ -22,7 +24,99 @@ use crate::{
     Call, DomainPatch, ProposalWritten, ProposeError, Proposing, Service, ServiceError, WriteError,
 };
 
+/// C14: the outcome of trying a route graph under hypothetical decision answers: either the
+/// derived journey's nodes in rank order (first page and total count), or the violations the
+/// answers broke.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RouteTrial {
+    /// Every answer applied cleanly: the derived journey started on `start`, never stored.
+    Derived {
+        /// The day the trial journey started.
+        start: Date,
+        /// The first page of nodes in rank order, in `list_nodes` row shape.
+        nodes: Vec<AgentRow>,
+        /// How many nodes the trial journey has in all.
+        total: u32,
+    },
+    /// One or more answers broke a rule; the route itself is still valid.
+    Violations(Vec<Violation>),
+}
+
 impl Service {
+    /// C14: tries version `version` of `route` (the latest when none is given) under `answers`
+    /// on `start` (the deployment's today for `call` when absent), deriving the journey it
+    /// would start and never storing anything. None when the route or version does not exist.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails or the engine panics.
+    pub async fn route_trial(
+        &self,
+        call: &Call,
+        route: &RouteId,
+        version: Option<VersionNumber>,
+        answers: &BTreeMap<NodeKey, AnswerValue>,
+        start: Option<Date>,
+    ) -> Result<Option<RouteTrial>, ServiceError> {
+        let Some(held) = self.route(route).await? else {
+            return Ok(None);
+        };
+        let number = version.unwrap_or_else(|| held.latest_version());
+        let Some(found) = self.route_version(route, number).await? else {
+            return Ok(None);
+        };
+        let domain = Domain::Route(route.clone());
+        self.trial_graph(call, &domain, &found.graph, answers, start)
+            .await
+            .map(Some)
+    }
+
+    /// C14: tries an already-loaded route graph under `answers` on `start` (today when absent).
+    pub(crate) async fn trial_graph(
+        &self,
+        call: &Call,
+        domain: &Domain,
+        graph: &cairn_schema::Graph,
+        answers: &BTreeMap<NodeKey, AnswerValue>,
+        start: Option<Date>,
+    ) -> Result<RouteTrial, ServiceError> {
+        let deployment = self.deployment().await?;
+        let start = start.unwrap_or_else(|| self.settings.today(call.now));
+        let inputs = ApplyInputs {
+            today: start,
+            at: call.now,
+            actor: call.actor.clone(),
+            note: None,
+        };
+        let mut derive_inputs =
+            self.settings
+                .derive_inputs(call.now, BTreeSet::new(), deployment.clone());
+        derive_inputs.today = start;
+        engine(domain, || {
+            match cairn_engine::trial(graph, answers, &deployment, &inputs, &derive_inputs) {
+                Ok((built, derived)) => {
+                    let page = DerivedJourney::new(&built, &derived)
+                        .list(&ListQuery::default(), &BTreeSet::new())
+                        .unwrap_or_else(|error| {
+                            unreachable!("a default list query names no missing node: {error}")
+                        });
+                    let nodes = page.rows.iter().map(AgentRow::of).collect();
+                    RouteTrial::Derived {
+                        start,
+                        nodes,
+                        total: page.total,
+                    }
+                }
+                Err(Rejection::Invalid { violations }) => {
+                    RouteTrial::Violations(violations.as_slice().to_vec())
+                }
+                Err(other) => unreachable!(
+                    "an in-memory trial against scratch records is never stale or reused: {other:?}"
+                ),
+            }
+        })
+    }
+
     /// A13: version `version` of `route` as a file (the latest when none is given), every key
     /// kept and everything in one sorted order, naming the version it is. None when the route
     /// or version does not exist.
