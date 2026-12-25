@@ -26,7 +26,7 @@ import { accepts, titleOf, type AnswerValue, type GraphNode, type NodeDetail, ty
 import { IdentityOptions, Rationale } from "./parts.tsx";
 import { useSavePreview } from "./preview.ts";
 import { Rejected } from "./Rejected.tsx";
-import { answerText, identityName, resolveIdentity } from "./sections.tsx";
+import { answerText, identityName, includedRoleLines, resolveIdentity } from "./sections.tsx";
 import { effectWords, savingWords } from "./words.ts";
 import { useFormDraft, useNodeWrite, type NodeWrite, type Seen } from "./write.ts";
 
@@ -502,6 +502,7 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
     return <Rejected view={view} write={write} />;
   }
   const asked = node.prompt !== undefined;
+  const includeLines = node.fills_role === undefined ? [] : includedRoleLines(view, node.fills_role);
   return (
     <div
       ref={box}
@@ -517,6 +518,11 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
       {asked ? <Markdown className="question" text={node.prompt ?? ""} data-testid="prompt" /> : null}
       {node.help === undefined ? null : <Markdown className="muted small" text={node.help} />}
       <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} share={state.share} onShare={(next) => { state.setShare(next ? true : undefined); }} typed={state.typed} daysProblem={state.days.problem} onTyped={state.type} />
+      {includeLines.map((each) => (
+        <span key={each.role} className="muted small" data-testid="role-include-line">
+          {each.line}
+        </span>
+      ))}
       <Why
         typed={why.draft?.value}
         recorded={rationale}

@@ -1203,6 +1203,15 @@
           "$ref": "#/$defs/Slug",
           "description": "The id, unique in the graph."
         },
+        "includes": {
+          "description": "Other roles whose members this role also holds, read live. Only a multi role includes; a\nrole it includes includes none.",
+          "items": {
+            "$ref": "#/$defs/Slug"
+          },
+          "maxItems": 32,
+          "type": "array",
+          "uniqueItems": true
+        },
         "key": {
           "anyOf": [
             {

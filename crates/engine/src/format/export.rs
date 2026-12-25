@@ -53,11 +53,19 @@ pub fn export(graph: &Graph, heading: &RouteHeading) -> RouteFile {
     let mut roles: Vec<Role<FileRefs>> = document
         .roles
         .values()
-        .map(|role| Role {
-            key: Some(role.key.clone()),
-            id: role.id.clone(),
-            title: role.title.clone(),
-            multi: role.multi,
+        .map(|role| {
+            let includes: Vec<Slug> = role
+                .includes
+                .iter()
+                .map(|included| names.role_id(included))
+                .collect();
+            Role {
+                key: Some(role.key.clone()),
+                id: role.id.clone(),
+                title: role.title.clone(),
+                multi: role.multi,
+                includes: cairn_schema::BoundedSet::new(includes).unwrap_or_default(),
+            }
         })
         .collect();
     roles.sort_by(|left, right| left.id.cmp(&right.id));

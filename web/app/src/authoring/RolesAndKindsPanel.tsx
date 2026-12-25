@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 import { ENGINE_CHECK } from "../data/checks.ts";
 import { useDraft } from "../data/drafts.ts";
 import { Button, Input } from "../ui/kit.tsx";
+import { Chip, Cross } from "../ui/Chip.tsx";
 import { unsent, type Editing } from "./editing.ts";
 import { CascadeDialog } from "./CascadeDialog.tsx";
 import { useRemovalPlan } from "./removal.ts";
@@ -20,7 +21,7 @@ import { mintKey, slugOf, uniqueId } from "./keys.ts";
 import { CheckFailed, invalidAttrs, Labelled, Picker, Problem } from "./parts.tsx";
 import { Refusal } from "./StructureEditors.tsx";
 import { basisOf, domainOf, named, sameBasis, type Authored, type Basis } from "./target.ts";
-import { useAuthorWrite, type AuthorWrite } from "./write.ts";
+import { useAuthorWrite, useDialogPreview, type AuthorWrite } from "./write.ts";
 
 /** A role or a kind: the same shape, a slot with an id, a label, and a cardinality. */
 export type Slot = Role | Kind;
@@ -60,14 +61,100 @@ const KINDS: SlotKind = {
   prefix: "k_",
 };
 
-function SlotForm({ editing, setEditing, kind, slots, write, basis }: { editing: Editing<Slot>; setEditing: (next: Editing<Slot> | undefined) => void; kind: SlotKind; slots: readonly Slot[]; write: AuthorWrite; basis: Basis }) {
+function includesOf(slot: Slot): readonly string[] {
+  return "includes" in slot ? (slot.includes ?? []) : [];
+}
+
+function RoleIncludesField({
+  includes,
+  includable,
+  slots,
+  problem,
+  messageId,
+  onChange,
+}: {
+  includes: readonly string[];
+  includable: readonly Slot[];
+  slots: readonly Slot[];
+  problem: string | undefined;
+  messageId: string;
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <div className="stack" data-testid="role-includes">
+      <span className="small muted">Includes</span>
+      <span className="row chips-row">
+        {includes.map((key) => {
+          const found = slots.find((each) => each.key === key);
+          const label = found === undefined ? key : named(found);
+          return (
+            <Chip
+              key={key}
+              remove={
+                <button type="button" aria-label={`Remove ${label}`} onClick={() => { onChange(includes.filter((each) => each !== key)); }}>
+                  <Cross />
+                </button>
+              }
+            >
+              {label}
+            </Chip>
+          );
+        })}
+        <select
+          aria-label="Include a role"
+          value=""
+          {...invalidAttrs(messageId, problem)}
+          onChange={(event) => {
+            if (event.target.value !== "") {
+              onChange([...includes, event.target.value]);
+            }
+          }}
+        >
+          <option value="">{includable.length === 0 ? "No roles to include" : "Include a role..."}</option>
+          {includable.map((each) => (
+            <option key={each.key} value={each.key}>
+              {named(each)}
+            </option>
+          ))}
+        </select>
+      </span>
+      {problem === undefined ? null : <Problem id={messageId}>{problem}</Problem>}
+    </div>
+  );
+}
+
+function includesViolation(preview: ReturnType<typeof useDialogPreview>): string | undefined {
+  if (preview?.outcome !== "rejected" || preview.rejection.rejection !== "invalid") {
+    return undefined;
+  }
+  return preview.rejection.violations.find(
+    (v) =>
+      v.at.field === "includes" ||
+      v.code === "role_includes_needs_multi" ||
+      v.code === "role_includes_itself" ||
+      v.code === "role_includes_nested",
+  )?.message;
+}
+
+function normalizeSlot(slot: Slot, isRole: boolean, includes: readonly string[]): Slot {
+  // A label left blank is none: the engine reads a label as a title, which is never blank.
+  const { title, ...unlabelled } = slot;
+  const baseSlot: Slot = (title ?? "").trim() === "" ? unlabelled : slot;
+  if (isRole && includes.length === 0 && "includes" in baseSlot) {
+    return {
+      key: baseSlot.key,
+      id: baseSlot.id,
+      ...(baseSlot.title === undefined ? {} : { title: baseSlot.title }),
+      ...(baseSlot.multi === undefined ? {} : { multi: baseSlot.multi }),
+    };
+  }
+  return baseSlot;
+}
+
+function SlotForm({ authored, editing, setEditing, kind, slots, write, basis }: { authored: Authored; editing: Editing<Slot>; setEditing: (next: Editing<Slot> | undefined) => void; kind: SlotKind; slots: readonly Slot[]; write: AuthorWrite; basis: Basis }) {
   const { value: slot, base, opened } = editing;
-  const setSlot = (next: Slot) => {
-    setEditing({ value: next, base, opened });
-  };
-  const onClose = () => {
-    setEditing(undefined);
-  };
+  const setSlot = (next: Slot) => { setEditing({ value: next, base, opened }); };
+  const onClose = () => { setEditing(undefined); };
   const isNew = !slots.some((each) => each.key === slot.key);
   const taken = new Set(slots.filter((each) => each.key !== slot.key).map((each) => each.id));
   const checks = useValueProblems([
@@ -77,20 +164,30 @@ function SlotForm({ editing, setEditing, kind, slots, write, basis }: { editing:
   ]);
   // The id follows the label while it is the one the label suggests; typed over, it is the author's and stays.
   const suggested = (label: string) => uniqueId(slugOf(label, kind.name), taken);
-  // Typing in the id box is the author's, whatever the label says after; a form restored from a reload knows only the two values.
   const [idTyped, setIdTyped] = useState(false);
   const follows = isNew && !idTyped && (slot.id === "" || slot.id === suggested(slot.title ?? ""));
   const idProblem = checks.problems.id ?? checks.problems.count;
   const labelProblem = checks.problems.label;
-  const [idMessage, labelMessage] = [useId(), useId()];
+  const [idMessage, labelMessage, includesMessage] = [useId(), useId(), useId()];
   const sendable = checks.checked && idProblem === undefined && labelProblem === undefined;
+  const includes = kind.name === "role" ? includesOf(slot) : [];
+  const sent = normalizeSlot(slot, kind.name === "role", includes);
+  const previewMutations: Mutation[] =
+    kind.name === "role" && sendable && (includes.length > 0 || includesOf(opened).length > 0)
+      ? [isNew ? kind.add(sent) : kind.edit(sent)]
+      : [];
+  const includesProblem = includesViolation(useDialogPreview(authored, previewMutations));
+  const includable =
+    kind.name === "role"
+      ? slots.filter((each) => each.key !== slot.key && !includes.includes(each.key) && includesOf(each).length === 0)
+      : [];
+  const setIncludes = (next: string[]) => {
+    setSlot({ ...slot, includes: [...new Set(next)].sort() });
+  };
   const save = (from = base) => {
     if (!sameBasis(from, base)) {
       setEditing({ value: slot, base: from, opened });
     }
-    // A label left blank is none: the engine reads a label as a title, which is never blank.
-    const { title, ...unlabelled } = slot;
-    const sent: Slot = (title ?? "").trim() === "" ? unlabelled : slot;
     void write.run([isNew ? kind.add(sent) : kind.edit(sent)], from).then((landed) => {
       if (landed) {
         onClose();
@@ -107,11 +204,14 @@ function SlotForm({ editing, setEditing, kind, slots, write, basis }: { editing:
           Several at once
         </label>
       </span>
+      {kind.name === "role" && (slot.multi === true || includes.length > 0) ? (
+        <RoleIncludesField includes={includes} includable={includable} slots={slots} problem={includesProblem} messageId={includesMessage} onChange={setIncludes} />
+      ) : null}
       {idProblem === undefined ? null : <Problem id={idMessage}>{idProblem}</Problem>}
       {labelProblem === undefined ? null : <Problem id={labelMessage}>{labelProblem}</Problem>}
       <CheckFailed failure={checks.failure} retry={checks.retry} />
       <span className="row">
-        <Button primary disabled={write.disabled || !sendable} onClick={() => { save(); }}>
+        <Button primary disabled={write.disabled || !sendable || includesProblem !== undefined} onClick={() => { save(); }}>
           {isNew ? `Add the ${kind.words}` : "Save"}
         </Button>
         <Button onClick={onClose}>Cancel</Button>
@@ -134,6 +234,17 @@ function SlotList({ authored, kind, slots }: { authored: Authored; kind: SlotKin
           <li key={slot.key} className="row" data-testid={kind.name} data-key={slot.key}>
             <strong>{named(slot)}</strong> <span className="muted mono">{slot.id}</span>
             {slot.multi === true ? <span className="badge">several</span> : <span className="badge">one</span>}
+            {kind.name === "role" && includesOf(slot).length > 0 ? (
+              <span className="muted small">
+                includes{" "}
+                {includesOf(slot)
+                  .map((key) => {
+                    const found = slots.find((each) => each.key === key);
+                    return found === undefined ? key : named(found);
+                  })
+                  .join(", ")}
+              </span>
+            ) : null}
             <Button held={editing !== undefined && unsent(editing) ? "Save or cancel the form below first, or its changes are lost" : undefined} onClick={() => { setEditing({ value: slot, base: basisOf(authored), opened: slot }); }}>Edit</Button>
             <Button aria-label={`Remove the ${kind.words} ${named(slot)}`} onClick={() => { setRemoving(slot); }}>Remove</Button>
           </li>
@@ -166,7 +277,7 @@ function SlotList({ authored, kind, slots }: { authored: Authored; kind: SlotKin
           {room.problems.count === undefined ? null : <span className="muted small">{room.problems.count}</span>}
         </span>
       ) : (
-        <SlotForm editing={editing} setEditing={setEditing} kind={kind} slots={slots} write={write} basis={basisOf(authored)} />
+        <SlotForm authored={authored} editing={editing} setEditing={setEditing} kind={kind} slots={slots} write={write} basis={basisOf(authored)} />
       )}
     </div>
   );

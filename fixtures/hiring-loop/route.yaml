@@ -9,11 +9,22 @@ roles:
 - key: r_hiring_manager
   id: hiring_manager
   title: Hiring manager
+- key: r_hiring_team
+  id: hiring_team
+  title: Hiring team
+  multi: true
+  includes:
+  - hiring_manager
+  - panel
 - key: r_panel
   id: panel
   title: Interview panel
   multi: true
 participation_kinds:
+- key: k_informed
+  id: informed
+  title: Informed
+  multi: true
 - key: k_interviewer
   id: interviewer
   title: Interviewer
@@ -78,6 +89,8 @@ nodes:
   answer_type: boolean
   requires:
   - loop
+  participations:
+    informed: hiring_team
 - key: n_offer
   id: offer
   kind: deliverable

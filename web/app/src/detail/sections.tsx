@@ -101,3 +101,34 @@ export function ownerWords(view: Ready, owners: readonly string[] | undefined, v
 export function answerText(view: Ready, answer: NodeDetail["answer"] & object, decision?: NodeDetail["node"]): string {
   return answerWords(answer, { choice: (id) => choiceNamed(decision?.choices, id), identity: (key) => identityName(view, key), date: (date) => dateWords(date, view.derived.today) });
 }
+
+/** E3: a role's own members (from its filling decision while in effect, else its direct fill), resolved through aliases. */
+export function roleOwnMembers(view: Ready, roleKey: string): string[] {
+  const filler = (view.journey.graph.nodes ?? []).find((node) => node.fills_role === roleKey);
+  let raw: readonly string[];
+  if (filler !== undefined) {
+    const derived = view.derived.nodes[filler.key];
+    const answer = derived?.relevance.value === "relevant" ? derived.answer : undefined;
+    if (answer != null && "identity" in answer) {
+      raw = [answer.identity];
+    } else if (answer != null && "identity_list" in answer) {
+      raw = answer.identity_list;
+    } else {
+      raw = [];
+    }
+  } else {
+    raw = view.journey.graph.state?.role_fills?.[roleKey] ?? [];
+  }
+  return [...new Set(raw.map((key) => resolveIdentity(view, key)))];
+}
+
+/** A6: one display line per role that `roleKey` includes, naming its current members or "no one yet". */
+export function includedRoleLines(view: Ready, roleKey: string): { role: string; title: string; line: string }[] {
+  const role = view.journey.graph.roles?.find((each) => each.key === roleKey);
+  return (role?.includes ?? []).map((includedKey) => {
+    const title = roleTitle(view, includedKey);
+    const members = roleOwnMembers(view, includedKey);
+    const names = members.length === 0 ? "no one yet" : members.map((key) => identityName(view, key)).join(", ");
+    return { role: includedKey, title, line: `Also everyone in ${title}: ${names}` };
+  });
+}

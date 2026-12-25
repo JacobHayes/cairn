@@ -1072,6 +1072,7 @@ impl Mutation {
             }
             Mutation::AddRole { role } | Mutation::EditRole { role } => {
                 named.roles.insert(role.key.clone());
+                named.roles.extend(role.includes.iter().cloned());
             }
             Mutation::RemoveRole { role }
             | Mutation::FillRole { role, .. }

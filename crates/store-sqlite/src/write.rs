@@ -16,8 +16,8 @@ use rusqlite::types::Value;
 
 use crate::graph::{self, NODE_COLUMNS};
 use crate::sql::{
-    date, domain_columns, execute, first, flag, graph_id, int, json, json_enum, opt_text, opt_time,
-    text, time,
+    date, domain_columns, execute, first, flag, graph_id, int, json, json_enum, opt_json, opt_text,
+    opt_time, text, time,
 };
 
 /// The tables holding one graph's records, children before parents.
@@ -347,7 +347,7 @@ impl<'connection> Writer<'connection> {
                 self.put_node(id, &changed)
             }
             GraphRecord::Edge(Edge { node, requires }) => self.put_edge(id, node, requires),
-            GraphRecord::Role(role) => self.put_labeled("roles", id, role_row(role)),
+            GraphRecord::Role(role) => self.put_role(id, role),
             GraphRecord::Kind(kind) => self.put_labeled("participation_kinds", id, kind_row(kind)),
             GraphRecord::DefaultOwner(role) => {
                 self.run(
@@ -404,7 +404,17 @@ impl<'connection> Writer<'connection> {
         self.run(sql, params)
     }
 
-    /// A role's or kind's row: its key, id, title, and multi columns.
+    /// A role's row: its key, id, title, multi, and includes columns.
+    fn put_role(&self, id: &str, role: &Role<KeyRefs>) -> Result<(), CommitError> {
+        let sql = "INSERT OR REPLACE INTO roles (graph_id, key, id, title, multi, includes) \
+                   VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+        let mut values = vec![text(id)];
+        values.extend(role_row(role)?);
+        self.run(sql, values)?;
+        Ok(())
+    }
+
+    /// A kind's row: its key, id, title, and multi columns.
     fn put_labeled(&self, table: &str, id: &str, row: [Value; 4]) -> Result<(), CommitError> {
         let sql = format!(
             "INSERT OR REPLACE INTO {table} (graph_id, key, id, title, multi) \
@@ -662,15 +672,22 @@ impl<'connection> Writer<'connection> {
     }
 }
 
-/// A role's key, id, title, and multi columns.
-fn role_row(role: &Role<KeyRefs>) -> [Value; 4] {
+/// A role's key, id, title, multi, and includes columns.
+fn role_row(role: &Role<KeyRefs>) -> Result<[Value; 5], StoreError> {
     let Role {
         key,
         id,
         title,
         multi,
+        includes,
     } = role;
-    [text(key), text(id), opt_text(title.as_ref()), flag(*multi)]
+    Ok([
+        text(key),
+        text(id),
+        opt_text(title.as_ref()),
+        flag(*multi),
+        opt_json((!includes.is_empty()).then_some(includes))?,
+    ])
 }
 
 /// A participation kind's key, id, title, and multi columns.

@@ -277,15 +277,7 @@ pub(crate) fn load_row(connection: &Connection, id: &str) -> Result<Graph, Store
         nodes.push(node_from_row(&row, &mut children)?);
     }
     children.check_attached()?;
-    let mut roles = Vec::new();
-    for (key, slug, title, multi) in labeled(connection, "roles", &id)? {
-        roles.push(Role {
-            key: parse(&key)?,
-            id: parse(&slug)?,
-            title: title.as_deref().map(parse).transpose()?,
-            multi,
-        });
-    }
+    let roles = roles_of(connection, &id)?;
     let mut kinds = Vec::new();
     for (key, slug, title, multi) in labeled(connection, "participation_kinds", &id)? {
         kinds.push(ParticipationKind {
@@ -310,8 +302,24 @@ pub(crate) fn load_row(connection: &Connection, id: &str) -> Result<Graph, Store
     })
 }
 
-/// A role's or kind's columns: key, id, title, multi.
+/// A kind's columns: key, id, title, multi.
 type Labeled = (String, String, Option<String>, bool);
+
+fn roles_of(connection: &Connection, id: &str) -> Result<Vec<Role<KeyRefs>>, StoreError> {
+    let select =
+        "SELECT key, id, title, multi, includes FROM roles WHERE graph_id = ?1 ORDER BY key";
+    let mut found = Vec::new();
+    for row in rows(connection, select, vec![text(id)])? {
+        found.push(Role {
+            key: row.parse(0)?,
+            id: row.parse(1)?,
+            title: row.opt_parse(2)?,
+            multi: row.flag(3)?,
+            includes: row.opt_json(4)?.unwrap_or_default(),
+        });
+    }
+    Ok(found)
+}
 
 fn labeled(connection: &Connection, table: &str, id: &str) -> Result<Vec<Labeled>, StoreError> {
     let select =

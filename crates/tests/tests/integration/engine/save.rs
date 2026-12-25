@@ -114,6 +114,7 @@ fn each_participation_mapping() {
                 id: "lead".parse().unwrap(),
                 title: None,
                 multi: false,
+                includes: cairn_schema::BoundedSet::default(),
             }),
             Some("r_lead"),
         ),
@@ -636,6 +637,7 @@ fn an_edit_to_a_role_a_mapping_creates_changes_the_role_it_creates() {
         id: "lead".parse().unwrap(),
         title: None,
         multi: false,
+        includes: cairn_schema::BoundedSet::default(),
     };
     let created = mapped(&draft, &ParticipationMapping::NewRole(role));
     let edited = extended_by(
@@ -681,6 +683,7 @@ fn a_participation_edit_survives_the_mapping_that_reaches_the_same_held_node() {
         id: "lead".parse().unwrap(),
         title: None,
         multi: false,
+        includes: cairn_schema::BoundedSet::default(),
     };
     let edited = extended_by(
         &mapped(&draft, &ParticipationMapping::NewRole(lead)),

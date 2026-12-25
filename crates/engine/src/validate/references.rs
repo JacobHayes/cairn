@@ -28,6 +28,7 @@ pub(super) fn check(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
     }
     one_per_graph(check, out);
     default_owner(check, out);
+    role_includes(check, out);
 }
 
 /// Looks up a node a reference names, reporting it when it does not resolve.
@@ -569,4 +570,58 @@ fn default_owner(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
     let mut found = super::violation(code, message);
     found.at.subject = Some(Subject::Role(role.clone()));
     out.push(found);
+}
+
+/// A6: only a multi-valued role can include other roles, never itself, and an included role
+/// includes none (one level deep).
+fn role_includes(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
+    for role in check.document.roles.values() {
+        if role.includes.is_empty() {
+            continue;
+        }
+        if !role.multi {
+            let mut found = super::violation(
+                ViolationCode::RoleIncludesNeedsMulti,
+                "only a multi-valued role can include other roles",
+            );
+            found.at.subject = Some(Subject::Role(role.key.clone()));
+            found.at.field = Some(NodeField::Includes);
+            out.push(found);
+        }
+        for included in role.includes.iter() {
+            if *included == role.key {
+                let mut found = super::violation(
+                    ViolationCode::RoleIncludesItself,
+                    "a role cannot include itself",
+                );
+                found.at.subject = Some(Subject::Role(role.key.clone()));
+                found.at.field = Some(NodeField::Includes);
+                out.push(found);
+                continue;
+            }
+            match check.document.roles.get(included) {
+                None => {
+                    let mut found = super::violation(
+                        missing_role_code(check.document, included),
+                        format!("the included role {included} does not exist"),
+                    );
+                    found.at.subject = Some(Subject::Role(role.key.clone()));
+                    found.at.field = Some(NodeField::Includes);
+                    found.related.push(Subject::Role(included.clone()));
+                    out.push(found);
+                }
+                Some(target) if !target.includes.is_empty() => {
+                    let mut found = super::violation(
+                        ViolationCode::RoleIncludesNested,
+                        "an included role cannot include other roles",
+                    );
+                    found.at.subject = Some(Subject::Role(role.key.clone()));
+                    found.at.field = Some(NodeField::Includes);
+                    found.related.push(Subject::Role(included.clone()));
+                    out.push(found);
+                }
+                Some(_) => {}
+            }
+        }
+    }
 }

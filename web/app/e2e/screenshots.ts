@@ -270,10 +270,11 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   ],
   journeyNode: [
     { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "applies"); }, ready: (page) => inspector(page).getByTestId("detail-header"), only: "desktop" },
-    { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first() },
+    { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first(), only: "desktop" },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
     { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
     { name: "days-answer", reach: (page) => daysAnswer(page), ready: (page) => nodePanel(page, DAYS.decision).getByTestId("answer"), only: "desktop" },
+    { name: "role-includes", reach: async (page) => { await journeyAt(page, "j_hiring", "list", "n_make_offer"); await section(nodePanel(page, "n_make_offer"), "participations"); }, ready: (page) => nodePanel(page, "n_make_offer").getByTestId("role-include-line").first(), only: "desktop" },
   ],
   journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   journeyPeople: [{ name: "add", reach: async (page, on) => { await indexAt(page, `/journeys/${on.journey}/people`); await openSheet(page); }, ready: (page) => page.getByTestId("create-identity"), only: "desktop" }],
@@ -282,7 +283,7 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   journeyProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   journeyProposal: [
     { name: "review", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band") },
-    { name: "applied", reach: async (page) => { await indexAt(page, `/journeys/${CLOSED.journey.journey}/proposals/${CLOSED.journey.applied}`); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="applied"]')) },
+    { name: "applied", reach: async (page) => { await indexAt(page, `/journeys/${CLOSED.journey.journey}/proposals/${CLOSED.journey.applied}`); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="applied"]')), only: "desktop" },
   ],
   journeyProposalNode: [
     { name: "item", reach: async (page, on) => { await indexAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/nodes/${on.proposals.journey.node}`); await reviewOpen(page); await fitGraph(page); }, ready: (page) => page.getByTestId("node-detail") },

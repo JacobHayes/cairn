@@ -1661,7 +1661,7 @@ export interface components {
             what: components["schemas"]["DanglingKind"];
         };
         /** @description What a removal leaves dangling, by where the reference sits. */
-        DanglingKind: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "feeds_estimate" | "fills_role" | "participation" | "default_owner" | "snooze" | "message_draft";
+        DanglingKind: "relevant_when" | "due_by" | "not_before" | "feeds_milestone" | "feeds_estimate" | "fills_role" | "participation" | "default_owner" | "role_include" | "snooze" | "message_draft";
         /** @description One authored date relationship between two nodes. */
         DateLink: {
             /** @description The node whose rule or answer it is: the rule's node, the decision. */
@@ -5004,6 +5004,11 @@ export interface components {
         Role: {
             /** @description The id, unique in the graph. */
             id: components["schemas"]["Slug"];
+            /**
+             * @description Other roles whose members this role also holds, read live. Only a multi role includes; a
+             *     role it includes includes none.
+             */
+            includes?: components["schemas"]["Slug"][];
             /** @description The stable key: optional in a file. */
             key?: components["schemas"]["RoleKey"] | null;
             /** @description Filled by several identities rather than one. */
@@ -5021,6 +5026,11 @@ export interface components {
         RoleResolved: {
             /** @description The id, unique in the graph. */
             id: components["schemas"]["Slug"];
+            /**
+             * @description Other roles whose members this role also holds, read live. Only a multi role includes; a
+             *     role it includes includes none.
+             */
+            includes?: components["schemas"]["RoleKey"][];
             /** @description The stable key: optional in a file. */
             key: components["schemas"]["RoleKey"];
             /** @description Filled by several identities rather than one. */
@@ -5748,7 +5758,7 @@ export interface components {
          * @description What a violation breaks.
          * @enum {string}
          */
-        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "feeds_estimate_not_work" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "include_invalid" | "include_cycle" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
+        ViolationCode: "duplicate_sibling_id" | "duplicate_key" | "retired_key_reused" | "unresolved_reference" | "wrong_reference_kind" | "containment_cycle" | "leaf_with_children" | "dependency_cycle" | "edge_to_ancestor_or_descendant" | "requires_duplicates_condition" | "contradictory_chain" | "condition_answer_type_mismatch" | "condition_on_own_subtree" | "undeclared_kind" | "single_kind_on_multi_role" | "fills_role_cardinality" | "role_includes_needs_multi" | "role_includes_itself" | "role_includes_nested" | "several_filling_decisions" | "feeds_milestone_not_milestone" | "feeds_estimate_not_work" | "several_feeding_decisions" | "several_final_milestones" | "field_not_on_kind" | "state_not_on_kind" | "limit_exceeded" | "dangling_reference" | "removal_widened" | "still_referenced" | "answer_type_mismatch" | "identity_unresolved" | "illegal_transition" | "reason_required" | "guard_failed" | "kept_for_a_person" | "not_relevant" | "snooze_on_self" | "snooze_cycle" | "snooze_not_actionable" | "snoozed_through_container" | "filled_through_decision" | "pinned_through_decision" | "invalid_time" | "mutation_not_for_target" | "lineage_invalid" | "archived_journey" | "target_exists" | "target_missing" | "deleted_id" | "route_in_use" | "insertion_invalid" | "insertion_key_taken" | "include_invalid" | "include_cycle" | "identity_key_taken" | "identity_empty" | "email_taken" | "alias_cycle" | "merge_breaks_journey" | "identity_in_use" | "identity_not_shared" | "proposal_not_open" | "unresolved_review_item";
         /** @description A violation list with at least one entry (a rejection always says why). */
         Violations: components["schemas"]["Violation"][];
         /** @description What a stream watches: `deployment`, `journey:<id>`, `route:<id>`, `proposal:<id>`, `journeys`, `routes`, or `proposals`. */

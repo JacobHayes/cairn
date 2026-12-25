@@ -72,6 +72,38 @@ describe("mutationWords", () => {
   });
 });
 
+describe("mutationWords (role includes)", () => {
+  it("describes role includes added and removed on edit_role", () => {
+    const before: Graph = {
+      nodes: [],
+      roles: [
+        { key: "r_hm", id: "hiring_manager", title: "Hiring manager" },
+        { key: "r_panel", id: "panel", title: "Interview panel", multi: true },
+        { key: "r_team", id: "hiring_team", title: "Hiring team", multi: true, includes: ["r_hm"] },
+      ],
+    };
+    const roleNames = namesOf([before], { revision: 1 });
+    expect(
+      mutationWords(
+        { op: "edit_role", role: { key: "r_team", id: "hiring_team", title: "Hiring team", multi: true, includes: ["r_hm", "r_panel"] } },
+        roleNames,
+      ),
+    ).toBe('"Hiring team" now includes Interview panel');
+    expect(
+      mutationWords(
+        { op: "edit_role", role: { key: "r_team", id: "hiring_team", title: "Hiring team", multi: true } },
+        roleNames,
+      ),
+    ).toBe('"Hiring team" no longer includes Hiring manager');
+    expect(
+      mutationWords(
+        { op: "edit_role", role: { key: "r_team", id: "hiring_team", title: "Hiring team", multi: true, includes: ["r_panel"] } },
+        roleNames,
+      ),
+    ).toBe('"Hiring team" now includes Interview panel and no longer includes Hiring manager');
+  });
+});
+
 describe("conditionWords", () => {
   it("names each compared value of a combined condition by its decision's choices", () => {
     const words = conditionWords({ any: [{ equals: { decision: "n_who", value: "partner_team" } }, { not_equals: { decision: "n_ok", value: false } }] }, names.condition);

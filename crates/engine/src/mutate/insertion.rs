@@ -534,12 +534,12 @@ fn map_roles(
 ) -> (BTreeMap<RoleKey, RoleKey>, Vec<Role<cairn_schema::KeyRefs>>) {
     let mut taken: BTreeSet<Slug> = host.roles.values().map(|role| role.id.clone()).collect();
     let mut mapped = BTreeMap::new();
-    let mut added = Vec::new();
+    let mut pending = Vec::new();
     for role in route.roles.values() {
         let existing = match request.roles.get(&role.key) {
             Some(RoleChoice::Existing(key)) => host.roles.get(key).map(Some),
             Some(RoleChoice::Add) => Some(None),
-            None => Some(default_role(host, role)),
+            None => Some(default_role(host, route, role)),
         };
         match existing {
             Some(Some(held)) if held.multi != role.multi => {
@@ -567,17 +567,29 @@ fn map_roles(
                 };
                 taken.insert(id.clone());
                 mapped.insert(role.key.clone(), key.clone());
-                added.push(Role {
-                    key,
-                    id,
-                    title: role.title.clone(),
-                    multi: role.multi,
-                });
+                pending.push((role, key, id));
             }
             // A named role the graph lacks was reported with the names.
             None => {}
         }
     }
+    let added = pending
+        .into_iter()
+        .map(|(role, key, id)| {
+            let includes: BTreeSet<RoleKey> = role
+                .includes
+                .iter()
+                .filter_map(|included| mapped.get(included).cloned())
+                .collect();
+            Role {
+                key,
+                id,
+                title: role.title.clone(),
+                multi: role.multi,
+                includes: cairn_schema::BoundedSet::new(includes).unwrap_or_default(),
+            }
+        })
+        .collect();
     (mapped, added)
 }
 

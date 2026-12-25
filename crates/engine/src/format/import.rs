@@ -63,18 +63,25 @@ pub fn import(
     };
     let mut keys = Keys::collect(file, allocator, &reserved);
     let mut resolver = Resolver::new(file, &keys);
-    let roles = file
-        .roles
-        .as_slice()
-        .iter()
-        .zip(keys.roles.drain(..))
-        .map(|(role, key)| Role {
+    let mut roles = Vec::with_capacity(file.roles.len());
+    for (role, key) in file.roles.as_slice().iter().zip(keys.roles.drain(..)) {
+        let mut includes = Vec::new();
+        for slug in role.includes.iter() {
+            if let Some(included_key) = resolver.role(slug, Some(NodeField::Includes)) {
+                includes.push(included_key);
+            } else if let Some(last) = resolver.violations.last_mut() {
+                last.at.subject = Some(Subject::Role(key.clone()));
+            }
+        }
+        roles.push(Role {
             key,
             id: role.id.clone(),
             title: role.title.clone(),
             multi: role.multi,
+            includes: cairn_schema::BoundedSet::new(includes).unwrap_or_default(),
         });
-    let kinds = file
+    }
+    let kinds: Vec<_> = file
         .participation_kinds
         .as_slice()
         .iter()
@@ -84,8 +91,8 @@ pub fn import(
             id: kind.id.clone(),
             title: kind.title.clone(),
             multi: kind.multi,
-        });
-    let (roles, kinds): (Vec<_>, Vec<_>) = (roles.collect(), kinds.collect());
+        })
+        .collect();
     let default_owner = file
         .default_owner
         .as_ref()

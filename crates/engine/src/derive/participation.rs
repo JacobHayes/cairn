@@ -14,8 +14,9 @@
 //! a role that identity has left: the per-member breakdown's seeding identity is gone.
 //!
 //! Cost at `node_count_max` (2,000 nodes, 33 kinds with `owner`, 32 roles of up to 100
-//! identities): one walk down the tree, one resolution record per node and kind (66,000, a few
-//! megabytes), role members resolved once per role (3,200 identities), and each explicit list
+//! identities, each including at most 32 roles): one walk down the tree, one resolution record
+//! per node and kind (66,000, a few megabytes), role own members resolved once per role (3,200
+//! identities) and unioned one level deep (at most 32 x 32 x 100), and each explicit list
 //! resolved once; no identity list is copied per node.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,7 +50,11 @@ struct Resolved {
 /// Pass 3's output.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Participation {
-    /// Each role's members, resolved through aliases.
+    /// Each role's own members (from its filling decision or direct fill), resolved through
+    /// aliases, before included roles are unioned in.
+    own_roles: BTreeMap<RoleKey, BTreeSet<IdentityKey>>,
+    /// Each role's effective members (own members unioned with included roles' own members),
+    /// resolved through aliases.
     roles: BTreeMap<RoleKey, BTreeSet<IdentityKey>>,
     /// Each explicit declaration's identities, resolved through aliases.
     explicit: BTreeMap<(NodeKey, KindKey), BTreeSet<IdentityKey>>,
@@ -62,12 +67,20 @@ pub struct Participation {
 }
 
 impl Participation {
-    /// E3: the role's members now: its filling decision's answer while in effect, else its
-    /// direct fill; empty when unfilled.
+    /// E3: the role's effective members now: its own members unioned with every included role's
+    /// members; empty when unfilled.
     #[must_use]
     pub fn members(&self, role: &RoleKey) -> &BTreeSet<IdentityKey> {
         static EMPTY: BTreeSet<IdentityKey> = BTreeSet::new();
         self.roles.get(role).unwrap_or(&EMPTY)
+    }
+
+    /// E3: the role's own members now (its filling decision's answer while in effect, else its
+    /// direct fill), excluding members brought in via `includes`; empty when unfilled.
+    #[must_use]
+    pub fn own_members(&self, role: &RoleKey) -> &BTreeSet<IdentityKey> {
+        static EMPTY: BTreeSet<IdentityKey> = BTreeSet::new();
+        self.own_roles.get(role).unwrap_or(&EMPTY)
     }
 
     /// E2: where the node's participation of `kind` comes from; none when nothing applies.
@@ -117,14 +130,18 @@ fn canonical(deployment: &Deployment, key: &IdentityKey) -> IdentityKey {
     identity::resolve(deployment, key).unwrap_or(key).clone()
 }
 
-/// E3: each role's members.
+/// E3: each role's own members (pass 1) and effective members including any roles it includes
+/// one level deep (pass 2).
 fn role_members(
     document: &Document,
     relevances: &Relevances,
     deployment: &Deployment,
-) -> BTreeMap<RoleKey, BTreeSet<IdentityKey>> {
+) -> (
+    BTreeMap<RoleKey, BTreeSet<IdentityKey>>,
+    BTreeMap<RoleKey, BTreeSet<IdentityKey>>,
+) {
     let fillers = filling_decisions(document);
-    let mut roles = BTreeMap::new();
+    let mut own_roles: BTreeMap<RoleKey, BTreeSet<IdentityKey>> = BTreeMap::new();
     for role in document.roles.as_map().keys() {
         let members: Vec<&IdentityKey> = match fillers.get(role) {
             Some(decision) => match relevances.answer_in_effect(document, decision) {
@@ -139,9 +156,19 @@ fn role_members(
                 .map_or_default(|identities| identities.iter().collect()),
         };
         let resolved = members.into_iter().map(|key| canonical(deployment, key));
-        roles.insert(role.clone(), resolved.collect());
+        own_roles.insert(role.clone(), resolved.collect());
     }
-    roles
+    let mut roles = BTreeMap::new();
+    for (key, role) in document.roles.as_map() {
+        let mut effective = own_roles.get(key).cloned().unwrap_or_default();
+        for included in role.includes.iter() {
+            if let Some(members) = own_roles.get(included) {
+                effective.extend(members.iter().cloned());
+            }
+        }
+        roles.insert(key.clone(), effective);
+    }
+    (own_roles, roles)
 }
 
 /// Pass 3: every node's effective participations, `unassigned`, and membership loss, in
@@ -153,8 +180,10 @@ pub(crate) fn pass(
     deployment: &Deployment,
 ) -> Participation {
     let document = graph.document();
+    let (own_roles, roles) = role_members(document, relevances, deployment);
     let mut participation = Participation {
-        roles: role_members(document, relevances, deployment),
+        own_roles,
+        roles,
         aliases: deployment
             .aliases
             .keys()

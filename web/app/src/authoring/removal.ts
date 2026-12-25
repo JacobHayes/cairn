@@ -64,6 +64,8 @@ function fixWords(each: Schema<"Dangling">, tree: Tree): string {
       return "remove the message draft, which names nothing else";
     case "edit_resource":
       return `drop the placeholders that name it from "${mutation.resource.title ?? "a message draft"}"`;
+    case "edit_role":
+      return `stop "${mutation.role.title ?? mutation.role.id}" from including it`;
     default:
       return `rewrite ${each.node == null ? "the graph" : titleIn(tree, each.node ?? "")}`;
   }

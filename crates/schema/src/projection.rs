@@ -1528,6 +1528,8 @@ pub enum DanglingKind {
     Participation,
     /// The graph's default owner is the removed role.
     DefaultOwner,
+    /// Another role includes the removed role.
+    RoleInclude,
     /// A snooze waits on it.
     Snooze,
     /// A message draft quotes it.

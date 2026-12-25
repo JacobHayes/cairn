@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-use crate::collections::{BoundedVec, HasKey, Keyed, KindCount, NodeCount, RoleCount};
+use crate::collections::{BoundedSet, BoundedVec, HasKey, Keyed, KindCount, NodeCount, RoleCount};
 use crate::id::{KindKey, NodeKey, RoleKey, RouteId, Slug};
 use crate::node::Node;
 use crate::number::VersionNumber;
@@ -34,6 +34,10 @@ pub struct Role<R: References> {
     /// Filled by several identities rather than one.
     #[serde(default, skip_serializing_if = "crate::serde_util::is_false")]
     pub multi: bool,
+    /// Other roles whose members this role also holds, read live. Only a multi role includes; a
+    /// role it includes includes none.
+    #[serde(default, skip_serializing_if = "BoundedSet::is_empty")]
+    pub includes: BoundedSet<R::Role, RoleCount>,
 }
 
 /// Whether the built-in `owner` kind is held by several identities (A7): it is single-valued.

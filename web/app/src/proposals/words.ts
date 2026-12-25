@@ -22,6 +22,8 @@ export interface Names {
   /** A checklist item of node `node` by its title. */
   item: (node: string, id: string) => string;
   role: (key: string) => string;
+  /** The roles `key` included before the proposal, when known. */
+  roleIncludes?: ((key: string) => readonly string[]) | undefined;
   kind: (key: string) => string;
   identity: (key: string) => string;
   /** What an answer to `decision` calls its choice `id`. */
@@ -35,7 +37,7 @@ export interface Names {
 /** Names from `graphs` (the earlier one wins, so `before` titles take precedence over renames in `after`) and the deployment's identities, through its merges. */
 export function namesOf(graphs: (Graph | null | undefined)[], deployment: Deployment, today?: string): Names {
   const nodes = new Map<string, GraphNode>();
-  const roles = new Map<string, Slot>();
+  const roles = new Map<string, Slot & { includes?: readonly string[] | undefined }>();
   const kinds = new Map<string, Slot>();
   for (const graph of graphs) {
     for (const node of graph?.nodes ?? []) {
@@ -67,6 +69,7 @@ export function namesOf(graphs: (Graph | null | undefined)[], deployment: Deploy
       return ITEM_GONE;
     },
     role: (key) => roleNamed([...roles.values()], key),
+    roleIncludes: (key) => roles.get(key)?.includes ?? [],
     kind: (key) => kindNamed([...kinds.values()], key),
     identity,
     choice: (decision, id) => {
@@ -135,6 +138,24 @@ function fieldSetWords(node: string, set: Record<string, unknown>, names: Names)
   return `Set the ${fieldWords(field)} of ${node} to ${fieldValueWords(field, value, names)}`;
 }
 
+function editRoleWords(role: { key: string; id: string; title?: string | null | undefined; includes?: readonly string[] | undefined }, names: Names): string {
+  const label = quoted(role.title ?? role.id);
+  const before = new Set(names.roleIncludes?.(role.key) ?? []);
+  const after = new Set(role.includes ?? []);
+  const added = [...after].filter((key) => !before.has(key));
+  const removed = [...before].filter((key) => !after.has(key));
+  if (added.length > 0 && removed.length === 0) {
+    return `${label} now includes ${added.map((key) => names.role(key)).join(", ")}`;
+  }
+  if (removed.length > 0 && added.length === 0) {
+    return `${label} no longer includes ${removed.map((key) => names.role(key)).join(", ")}`;
+  }
+  if (added.length > 0 && removed.length > 0) {
+    return `${label} now includes ${added.map((key) => names.role(key)).join(", ")} and no longer includes ${removed.map((key) => names.role(key)).join(", ")}`;
+  }
+  return `Change the role ${label}`;
+}
+
 /** C14: one mutation in words. */
 export function mutationWords(mutation: Mutation, names: Names): string {
   const node = (key: string) => quoted(names.node(key));
@@ -183,9 +204,15 @@ export function mutationWords(mutation: Mutation, names: Names): string {
       return `Set the ${names.kind(mutation.kind)} of ${node(mutation.node)}`;
     case "clear_participation":
       return `Clear the ${names.kind(mutation.kind)} of ${node(mutation.node)}`;
-    case "add_role":
+    case "add_role": {
+      const label = quoted(mutation.role.title ?? mutation.role.id);
+      const included = mutation.role.includes ?? [];
+      return included.length === 0
+        ? `Add the role ${label}`
+        : `Add the role ${label}, including ${included.map((key) => names.role(key)).join(", ")}`;
+    }
     case "edit_role":
-      return `${mutation.op === "add_role" ? "Add" : "Change"} the role ${quoted(mutation.role.title ?? mutation.role.id)}`;
+      return editRoleWords(mutation.role, names);
     case "remove_role":
       return `Remove the role ${quoted(names.role(mutation.role))}`;
     case "insert_route": {

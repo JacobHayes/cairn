@@ -187,7 +187,9 @@ journey that was made from version 1.
 
 A small route with deep containment (interview loop, onsite, debrief, notes, scorecard) and a
 multi-valued `panel` role filled by an identity-list decision. The hiring manager role has no
-filling decision and is filled directly. The interviews deliverable is a placeholder with an
+filling decision and is filled directly. A multi-valued `hiring_team` role includes both
+`hiring_manager` and `panel`, and `make-offer` names `hiring_team` under the multi-valued
+`informed` kind. The interviews deliverable is a placeholder with an
 `interviewer` participation on the panel role. An offer decision gates two branches by
 condition: the offer letter when it is yes, the close-out otherwise. The phone screen requires a
 note before it is done, since its output is what the screener writes down. The scenario fills

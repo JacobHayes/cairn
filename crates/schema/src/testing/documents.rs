@@ -29,12 +29,14 @@ pub fn arb_role<R: ArbRefs>() -> impl Strategy<Value = Role<R>> {
         arb_slug(),
         prop::option::of(arb_title()),
         any::<bool>(),
+        prop::collection::vec(R::arb_role_ref(), 0..3).prop_map(bounded_set),
     )
-        .prop_map(|(key, id, title, multi)| Role {
+        .prop_map(|(key, id, title, multi, includes)| Role {
             key,
             id,
             title,
             multi,
+            includes,
         })
 }
 

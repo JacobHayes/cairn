@@ -238,6 +238,25 @@ pub fn plan_removal(graph: &Graph, target: &RemovalTarget) -> Option<RemovalPlan
             mutation: Mutation::SetDefaultOwner { role: None },
         });
     }
+    if let Some(removed) = &dropping.role {
+        for role in graph.roles.values() {
+            if role.key != *removed && role.includes.as_set().contains(removed) {
+                let mut next = role.clone();
+                let kept: Vec<RoleKey> = role
+                    .includes
+                    .iter()
+                    .filter(|included| *included != removed)
+                    .cloned()
+                    .collect();
+                next.includes = cairn_schema::BoundedSet::new(kept).unwrap_or_default();
+                plan.dangling.push(Dangling {
+                    node: None,
+                    what: DanglingKind::RoleInclude,
+                    mutation: Mutation::EditRole { role: next },
+                });
+            }
+        }
+    }
     Some(plan)
 }
 

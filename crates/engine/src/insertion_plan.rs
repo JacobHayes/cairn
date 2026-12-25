@@ -85,7 +85,7 @@ fn role_row(
     let read = deciders
         .iter()
         .any(|decider| read_in_condition(route, decider));
-    let typical = default_role(host, role).map(|held| held.key.clone());
+    let typical = default_role(host, route, role).map(|held| held.key.clone());
     let existing = match ask.roles.get(&role.key) {
         Some(RoleChoice::Existing(key)) => Some(key.clone()),
         Some(RoleChoice::Add) => None,
@@ -228,5 +228,62 @@ mod tests {
         let plan = plan_insertion(&host(true), &route, &ask);
         assert_eq!(plan.omit, [] as [cairn_schema::NodeKey; 0]);
         assert_eq!(plan.roles[0].existing, None);
+    }
+
+    /// A6, A21: default role mapping switches a role to Add whenever mapping it onto a host
+    /// role with the same id would produce nested role includes.
+    #[test]
+    fn default_role_mapping_avoids_nested_role_includes() {
+        // Case 1: host has `team` including `lead`; incoming route has `all` including `team`.
+        // Mapping incoming `team` onto host `team` would nest `all -> team -> lead`, so `team`
+        // switches to Add (existing = None).
+        let host_graph = graph(
+            "format: 1\nroute: h\nname: H\nroles:\n\
+             - id: lead\n  title: Lead\n\
+             - id: team\n  title: Team\n  multi: true\n  includes: [lead]\n\
+             nodes:\n- id: step\n  kind: action\n  title: Step\n",
+        );
+        let route_graph = graph(
+            "format: 1\nroute: r\nname: R\nroles:\n\
+             - id: all\n  title: All\n  multi: true\n  includes: [team]\n\
+             - id: team\n  title: Team\n  multi: true\n\
+             nodes:\n- id: work\n  kind: action\n  title: Work\n",
+        );
+        let plan = plan_insertion(&host_graph, &route_graph, &InsertionAsk::default());
+        let team_key = route_graph
+            .roles
+            .values()
+            .find(|r| r.id.as_str() == "team")
+            .unwrap()
+            .key
+            .to_string();
+        let team_row = plan.roles.iter().find(|r| r.key == team_key).unwrap();
+        assert_eq!(team_row.existing, None);
+
+        // Case 2: host has `outer` including `shared`; incoming route has `shared` including `sub`.
+        // Mapping incoming `shared` onto host `shared` would collide an including role with an
+        // already-included host role, so `shared` switches to Add (existing = None).
+        let host_graph = graph(
+            "format: 1\nroute: h\nname: H\nroles:\n\
+             - id: outer\n  title: Outer\n  multi: true\n  includes: [shared]\n\
+             - id: shared\n  title: Shared\n  multi: true\n\
+             nodes:\n- id: step\n  kind: action\n  title: Step\n",
+        );
+        let route_graph = graph(
+            "format: 1\nroute: r\nname: R\nroles:\n\
+             - id: shared\n  title: Shared\n  multi: true\n  includes: [sub]\n\
+             - id: sub\n  title: Sub\n\
+             nodes:\n- id: work\n  kind: action\n  title: Work\n",
+        );
+        let plan = plan_insertion(&host_graph, &route_graph, &InsertionAsk::default());
+        let shared_key = route_graph
+            .roles
+            .values()
+            .find(|r| r.id.as_str() == "shared")
+            .unwrap()
+            .key
+            .to_string();
+        let shared_row = plan.roles.iter().find(|r| r.key == shared_key).unwrap();
+        assert_eq!(shared_row.existing, None);
     }
 }

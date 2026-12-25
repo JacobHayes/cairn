@@ -792,6 +792,7 @@ fn people() -> Document {
         id: parse(key.trim_start_matches("r_")),
         title: None,
         multi,
+        includes: cairn_schema::BoundedSet::default(),
     };
     for found in [role("r_one", false), role("r_many", true)] {
         document.roles.put(found).unwrap_or_else(|e| panic!("{e}"));

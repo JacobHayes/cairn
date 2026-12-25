@@ -55,6 +55,7 @@ mod rank;
 mod rationale;
 mod relevance;
 mod requires_note;
+mod role_includes;
 mod save;
 mod scenarios;
 mod scheduled;

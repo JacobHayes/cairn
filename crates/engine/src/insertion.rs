@@ -35,12 +35,30 @@ pub(crate) fn mint<K: Prefixed>(insertion: &InsertionKey, segment_key: &str) -> 
     }
 }
 
-/// B13: the graph's role an untouched route role maps onto: the one with the same id and
-/// cardinality.
-pub(crate) fn default_role<'a>(host: &'a Graph, role: &Role<KeyRefs>) -> Option<&'a Role<KeyRefs>> {
-    host.roles
+/// B13, A6: the graph's role an untouched route role maps onto: the one with the same id and
+/// cardinality, unless mapping onto it would produce a nested role include (an incoming included
+/// role landing on a host role that already includes others, or an incoming including role
+/// landing on a host role that is already included).
+pub(crate) fn default_role<'a>(
+    host: &'a Graph,
+    route: &Graph,
+    role: &Role<KeyRefs>,
+) -> Option<&'a Role<KeyRefs>> {
+    let held = host
+        .roles
         .values()
-        .find(|held| held.id == role.id && held.multi == role.multi)
+        .find(|held| held.id == role.id && held.multi == role.multi)?;
+    let route_included = route
+        .roles
+        .values()
+        .any(|other| other.includes.as_set().contains(&role.key));
+    let host_included = host
+        .roles
+        .values()
+        .any(|other| other.includes.as_set().contains(&held.key));
+    let nests = (route_included && !held.includes.is_empty())
+        || (!role.includes.is_empty() && host_included);
+    (!nests).then_some(held)
 }
 
 /// B13: the graph's participation kind an untouched route kind maps onto, as for roles.

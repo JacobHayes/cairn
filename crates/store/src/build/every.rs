@@ -361,6 +361,11 @@ pub fn content(fill: Fill) -> Graph {
             id: id(slug),
             title: fill.some(title("A role")),
             multi: fill.on(),
+            includes: if fill.on() && key == "r_lead" {
+                BoundedSet::new([id("r_other")]).unwrap()
+            } else {
+                BoundedSet::default()
+            },
         });
     let kinds = [("k_role", "role"), ("k_identities", "identities")]
         .into_iter()
