@@ -13,22 +13,15 @@ export interface ChangesContext {
   editable: boolean;
 }
 
-/** C14: the proposal's changes in words, each droppable; with `only`, just the changes whose node it keeps. */
-export function ChangeList({ context, only }: { context: ChangesContext; only?: (node: string | undefined) => boolean }) {
+/** C14: the proposal's changes in words, each droppable. */
+export function ChangeList({ context }: { context: ChangesContext }) {
   const mutations = context.draft.mutations ?? [];
-  const kept = mutations.filter((mutation) => only === undefined || only(subjectOf(mutation)));
-  if (only !== undefined && kept.length === 0) {
-    return null;
-  }
   return (
     <div className="stack">
       {mutations.length === 0 ? <p className="muted small">No changes yet.</p> : null}
       <ol className="plain-list stack proposal-changes" data-testid="changes">
         {mutations.map((mutation, index) => {
           const node = subjectOf(mutation);
-          if (only !== undefined && !only(node)) {
-            return null;
-          }
           return (
             <li key={index} className="stack proposal-change" data-testid="change" data-op={mutation.op} data-node={node}>
               <span className="row">

@@ -23,7 +23,7 @@ export async function newRoute(page: Page, name: string): Promise<string> {
 
 /** The open node's structure: a route node's panel in edit mode, or a journey node's in edit mode. */
 export function structure(page: Page): Locator {
-  return page.getByTestId("authoring");
+  return page.getByTestId("node-detail");
 }
 
 /** Picks the option of a node picker whose label starts with the node's title. */
@@ -59,9 +59,11 @@ export function formField(page: Page, field: string): Locator {
   return nodeForm(page).locator(`[data-testid="author-field"][data-field="${field}"]`);
 }
 
+const FORM_FOLDS = { relevance: "applies", dates: "dates", completion: "checklist", weight: "effort" } as const;
+
 /** Opens a folded section of the open node's form: relevance, dates, completion, or weight. */
 export async function openForm(page: Page, name: "relevance" | "dates" | "completion" | "weight"): Promise<Locator> {
-  const found = nodeForm(page).getByTestId(`form-${name}`);
+  const found = nodeForm(page).getByTestId(FORM_FOLDS[name]);
   if ((await whenSettled(page, () => found.getAttribute("open"))) === null) {
     await found.locator("summary").first().click();
   }

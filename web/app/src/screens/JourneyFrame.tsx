@@ -13,7 +13,6 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { usePage } from "../address.ts";
 
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
-import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
 import { EditBand } from "../authoring/EditBand.tsx";
 import { HeaderEditor } from "../journeys/HeaderEditor.tsx";
 import { domainOf, journeyAuthored } from "../authoring/target.ts";
@@ -35,7 +34,7 @@ import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { JourneyLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer, useReviewing } from "../proposals/layer.ts";
 import { LineSlotHost } from "../proposals/lineSlot.tsx";
-import { Rail } from "../proposals/Rail.tsx";
+import { Rail, useProposalNodeLayer } from "../proposals/Rail.tsx";
 import { Inspector, usePageKeys } from "../shell/frame.tsx";
 import { InsertEntryContext, useInserting } from "../insert/entry.ts";
 import { InsertStepper, type InsertPreview } from "../insert/Stepper.tsx";
@@ -107,7 +106,6 @@ interface InspectorSlotProps {
   edge: string | undefined;
   /** The walk's current card: its own panel is the node's editor, so the address naming it opens nothing beside it. */
   walkCard: string | undefined;
-  structure: ReactNode;
   card: boolean;
   inserting: ReturnType<typeof useInserting>;
   selection: Selection;
@@ -115,12 +113,15 @@ interface InspectorSlotProps {
 }
 
 /** What goes in the frame's inspector column: the open node's detail, or the journey card when nothing is open (the cards' pass rail is theirs). */
-function InspectorSlot({ ready, screen, selected, edge, structure, card, inserting, selection, authored, walkCard }: InspectorSlotProps) {
+function InspectorSlot({ ready, screen, selected, edge, card, inserting, selection, authored, walkCard }: InspectorSlotProps) {
   const journey = ready.journey.header.id;
   const page = usePage();
   const inPeople = page?.name === "journeyPeople" || page?.name === "journeyPerson";
   const personKey = page?.name === "journeyPerson" ? page.params["key"] : undefined;
   const layer = useLayer();
+  const addresses = useNodeAddresses();
+  const navigate = useNavigate();
+  const proposalLayer = useProposalNodeLayer(layer?.mode === "reviewing" ? layer : undefined, selected, addresses.close(), { authored });
   const insertable = useMemo(() => (inserting.at === undefined ? undefined : journeyAuthored(ready)), [ready, inserting.at]);
   // The layer: the proposal is what is being inspected while it is under review (unless editing a selected node); one that is over shows its rail until a node is opened.
   if (layer?.review !== undefined && ((layer.mode === "reviewing" && !(authored !== undefined && selected !== undefined)) || (selected === undefined && edge === undefined))) {
@@ -156,7 +157,7 @@ function InspectorSlot({ ready, screen, selected, edge, structure, card, inserti
       <Inspector focus={`${scope}:${selected}`}>
         {screen === "walk" ? <BackToPass /> : null}
         {/* Keyed by target (or proposal) and node, so every form and rejection in it is that node's. */}
-        <NodePanel key={`${scope}:${selected}`} view={ready} nodeKey={selected} live={layer?.mode !== "reviewing"} extra={structure} />
+        <NodePanel key={`${scope}:${selected}`} view={ready} nodeKey={selected} live={layer?.mode !== "reviewing"} layer={proposalLayer} authored={authored} onRemoved={() => void navigate(addresses.close())} />
       </Inspector>
     );
   }
@@ -249,8 +250,6 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
   useJourneyKeys({ screen, selected: reviewing ? undefined : selected, sheetOpen, setSheetOpen, state: view.state, steps, onState });
   const bindings = useMemo(() => keyBindingsFor(JOURNEY_OFFERS, { screen, unavailable: unavailableScreens(target), acts: writable }), [screen, target, writable]);
   usePageKeys(bindings, setSheetOpen);
-  const node = authored === undefined || selected === undefined ? undefined : authored.tree.byKey.get(selected);
-  const structure = authored === undefined || node === undefined ? undefined : <AuthoringPanel authored={authored} node={node} onRemoved={() => void navigate(addresses.close())} />;
   // The graph is a gesture surface that fills the workspace under the head; the rest scroll.
   const fills = planned || inserting.preview !== undefined;
   const page = usePage();
@@ -281,7 +280,7 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
         {sheetOpen ? <KeySheet bindings={bindings} onClose={() => { setSheetOpen(false); }} /> : null}
       </div>
       {/* After the head: a node opened from the assistant brings its detail forward last. */}
-      <InspectorSlot ready={ready} screen={screen} selected={selected} edge={edge} structure={structure} card={card} inserting={inserting} selection={selection} authored={authored} walkCard={walkCard} />
+      <InspectorSlot ready={ready} screen={screen} selected={selected} edge={edge} card={card} inserting={inserting} selection={selection} authored={authored} walkCard={walkCard} />
       </LineSlotHost>
       </InsertEntryContext>
     </ConnectContext>

@@ -134,7 +134,7 @@ export function useCaller(): { caller: Caller | undefined; failed: string | unde
 /** H3: a user as people read them: their name (the identity their verified emails name, else the name they signed in with), never their id. */
 export function useUserName(): (user: string) => string {
   const people = useSession().people;
-  useSyncExternalStore(people.subscribe, people.version);
+  useSyncExternalStore(people.subscribe, people.version, people.version);
   const revision = useDeployment()?.revision;
   return (user) => people.name(user, revision);
 }

@@ -131,6 +131,7 @@ export function AnnotationList({
   summary,
   bare = false,
   open = true,
+  readOnly = false,
   fold,
 }: {
   view: Ready;
@@ -140,12 +141,15 @@ export function AnnotationList({
   bare?: boolean;
   /** Whether the section starts open, and the key its fold is remembered under (folds.ts). */
   open?: boolean;
-  fold?: string;
+  /** Suppresses add/edit/remove controls (e.g. in structure edit mode). */
+  readOnly?: boolean;
+  fold?: string | undefined;
 }) {
   const write = useNodeWrite(view, `annotations:${node ?? "journey"}`, node ?? undefined);
   const userWords = useUserWords();
   const form = useFormDraft<AnnotationDraft>(write.journey, node ?? "journey", "annotation");
   const types = node === null ? ANNOTATION_TYPES.filter((type) => type !== "artifact") : ANNOTATION_TYPES;
+  const effectiveWrite = readOnly ? { ...write, writable: false } : write;
   const edit = (annotation: Annotation) => {
     const { type, text } = contentOf(annotation.body);
     form.open({ key: annotation.body.key, adding: false, type, title: annotation.body.title ?? "", text }, write.seen);
@@ -154,10 +158,10 @@ export function AnnotationList({
     <>
       <ul className="plain-list stack">
         {annotations.map((annotation) => (
-          <Item key={annotation.body.key} annotation={annotation} today={view.derived.today} userWords={userWords} write={write} held={form.draft === undefined ? undefined : "Save or cancel the form below first, or its changes are lost"} onEdit={() => { edit(annotation); }} />
+          <Item key={annotation.body.key} annotation={annotation} today={view.derived.today} userWords={userWords} write={effectiveWrite} held={form.draft === undefined ? undefined : "Save or cancel the form below first, or its changes are lost"} onEdit={() => { edit(annotation); }} />
         ))}
       </ul>
-      {!write.writable ? null : form.draft === undefined ? (
+      {!effectiveWrite.writable ? null : form.draft === undefined ? (
         <span className="row">
           <Button disabled={write.disabled} onClick={() => { form.open({ key: newAttachmentKey(), adding: true, type: "note", title: "", text: "" }, write.seen); }}>
             Add a note or link
@@ -166,7 +170,7 @@ export function AnnotationList({
       ) : (
         <Editor write={write} node={node} form={form} types={types} />
       )}
-      <Rejected view={view} write={write} onResolved={form.close} />
+      {readOnly ? null : <Rejected view={view} write={write} onResolved={form.close} />}
     </>
   );
   return bare ? (
@@ -180,9 +184,9 @@ export function AnnotationList({
   );
 }
 
-/** G1, G2: the node's notes and links, with the form that adds or edits one; open once there are any. */
-export function AttachmentList({ view, detail }: { view: Ready; detail: NodeDetail }) {
+/** G1, G2: the node's notes and links, with the form that adds or edits one; open once there are any unless `startOpen` overrides. */
+export function AttachmentList({ view, detail, startOpen, readOnly = false }: { view: Ready; detail: NodeDetail; startOpen?: boolean; readOnly?: boolean }) {
   const { annotations } = detail;
   const summary = annotations.length === 0 ? "" : String(annotations.length);
-  return <AnnotationList view={view} node={detail.node.key} annotations={annotations} summary={summary} open={annotations.length > 0} fold={foldKey(detail.node.kind, "notes")} />;
+  return <AnnotationList view={view} node={detail.node.key} annotations={annotations} summary={summary} open={startOpen ?? annotations.length > 0} readOnly={readOnly} fold={readOnly ? undefined : foldKey(detail.node.kind, "notes")} />;
 }

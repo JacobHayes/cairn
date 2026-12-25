@@ -1,8 +1,12 @@
-// `NodeForm`: one node's fields, exactly its kind's (A1a), edited together and saved as one
-// patch of one-field mutations (an answer-type change replaces the node whole). The draft is
-// kept per tab across reloads (ARCHITECTURE, Web UI: drafts survive a reload). What it would
-// send is previewed with the wasm engine as the author types, so every violation shows at its
-// field before Save (A15); the engine's checks of its values stop one before it is sent (PRACTICES), and a check that cannot be made says so and can be asked again.
+// `useNodeForm`: one node's fields, exactly its kind's (A1a), edited together in place across
+// `NodePanel`'s folds and saved as one patch of one-field mutations (an answer-type change
+// replaces the node whole). The draft is kept per tab across reloads (ARCHITECTURE, Web UI:
+// drafts survive a reload). What it would send is previewed with the wasm engine as the author
+// types, so every violation shows at its field before Save (A15); the engine's checks of its
+// values stop one before it is sent (PRACTICES), and a check that cannot be made says so and can
+// be asked again.
+import "./authoring.css";
+
 import { useEffect } from "react";
 
 import { Check } from "../acting/Controls.tsx";
@@ -15,10 +19,9 @@ import { ConditionEditor } from "./ConditionEditor.tsx";
 import { DateRuleEditor } from "./DateRuleEditor.tsx";
 import { changesOf, draftOf, type FormField, type NodeDraft } from "./fields.ts";
 import { useDraftProblems } from "./form-problems.ts";
-import { Section } from "../detail/parts.tsx";
 import { nameable } from "../people/scope.ts";
 import type { GraphNode } from "./graph.ts";
-import { BasicsFields, CompletionFields, DecisionFields, WeightFields, has, typedItem, type FieldsProps } from "./NodeFields.tsx";
+import { has, typedItem, type FieldsProps } from "./NodeFields.tsx";
 import type { Schema } from "@cairn/client";
 import type { Violation } from "../data/writes.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
@@ -55,7 +58,7 @@ function ticked(authored: Authored, node: GraphNode): Schema<"ChecklistItem">[] 
   return (node.checklist ?? []).filter((item) => marked.has(item.id));
 }
 
-function Relevance({ props }: { props: FieldsProps & { authored: Authored } }) {
+export function Relevance({ props }: { props: FieldsProps & { authored: Authored } }) {
   return (
     <FieldBox label="Relevant when" place="relevant_when" notes={props.notes("relevant_when")}>
       <ConditionEditor
@@ -70,7 +73,7 @@ function Relevance({ props }: { props: FieldsProps & { authored: Authored } }) {
   );
 }
 
-function Rules({ props }: { props: FieldsProps }) {
+export function Rules({ props }: { props: FieldsProps }) {
   return (
     <>
       {(["due_by", "not_before"] as const).map((which) => (
@@ -83,51 +86,11 @@ function Rules({ props }: { props: FieldsProps }) {
 }
 
 /** A section's fields hold a violation or a problem: it opens so the author sees where. */
-function holds(props: FieldsProps, fields: readonly FormField[]): boolean {
+export function holds(props: FieldsProps, fields: readonly FormField[]): boolean {
   return fields.some((field) => {
     const notes = props.notes(field);
     return notes.problem !== undefined || (notes.violations ?? []).length > 0;
   });
-}
-
-/**
- * A9, A8, F4, A16: the form's fields in sections that open by kind: Basics always,
- * Question for a decision, and the rest folded under their names, each opening itself when one
- * of its fields has a violation so it shows at its field (A15).
- */
-function Fields({ props }: { props: FieldsProps & { authored: Authored } }) {
-  const completion = (["checklist", "requires_checklist", "requires_artifact", "requires_note", "placeholder"] as const).filter((field) => has(props, field));
-  return (
-    <>
-      <Section title="Basics" open testId="form-basics">
-        <BasicsFields props={props} />
-      </Section>
-      {props.kind === "decision" ? (
-        <Section title="Question" open testId="form-question">
-          <DecisionFields props={props} />
-        </Section>
-      ) : null}
-      <Section title="Relevance" open={holds(props, ["relevant_when"])} testId="form-relevance">
-        <Relevance props={props} />
-      </Section>
-      <Section title="Date rules" open={holds(props, ["due_by", "not_before"])} testId="form-dates">
-        <Rules props={props} />
-      </Section>
-      {completion.length === 0 ? null : (
-        <Section title="Completion needs" open={holds(props, completion)} testId="form-completion">
-          <CompletionFields props={props} />
-        </Section>
-      )}
-      <Section title="Weight and estimate" open={holds(props, ["weight", "estimate"])} testId="form-weight">
-        <WeightFields props={props} />
-      </Section>
-    </>
-  );
-}
-
-export interface NodeFormProps {
-  authored: Authored;
-  node: GraphNode;
 }
 
 /** Calls `drop` whenever `idle` holds. */
@@ -139,7 +102,8 @@ function useDropped(idle: boolean, drop: () => void): void {
   });
 }
 
-export function NodeForm({ authored, node }: NodeFormProps) {
+/** Shared draft, live preview, violations, and save/discard controls for editing one node's fields in place. */
+export function useNodeForm(authored: Authored, node: GraphNode) {
   const write = useAuthorWrite(authored, `node-form:${node.key}`, node.title);
   const [kept, setKept] = useDraft<Kept>(`node-form:${domainOf(authored)}:${node.key}`);
   const edits = kept?.edits ?? {};
@@ -173,38 +137,75 @@ export function NodeForm({ authored, node }: NodeFormProps) {
   };
   const [proposing = false, setProposing] = useDraft<boolean>(`propose:${domainOf(authored)}:${node.key}`); // kept with the unsent form: a stale save sent again is still a proposal, never a live write
   const save = async (base = kept?.base) => {
-    if (await write.run(changes.map((each) => each.mutation), base, proposing ? `Edit ${node.title}` : undefined)) { setKept(undefined); setProposing(undefined); }
+    if (await write.run(changes.map((each) => each.mutation), base, proposing ? `Edit ${node.title}` : undefined)) {
+      setKept(undefined);
+      setProposing(undefined);
+    }
   };
   /** Drops the unsent change and its rejection. */
   const discard = () => {
     setKept(undefined);
     write.dismiss();
   };
-  const props = { kind: node.kind, nodeKey: node.key, draft, change, notes, tree: authored.tree, roles: authored.graph.roles ?? [], authored, ticked: ticked(authored, node), newItem };
+  const fields: FieldsProps & { authored: Authored } = { kind: node.kind, nodeKey: node.key, draft, change, notes, tree: authored.tree, roles: authored.graph.roles ?? [], authored, ticked: ticked(authored, node), newItem };
+  return { authored, fields, kept, changes, sendable, preview, violations, places, failure: form.failure, retry: form.retry, write, proposing, setProposing, save, discard };
+}
+
+export type NodeFormState = ReturnType<typeof useNodeForm>;
+
+/** Sticky foot bar for `useNodeForm`: Save changes, Discard, violation count, preview status, and write errors. */
+export function NodeFormFoot({ form }: { form: NodeFormState }) {
+  const { authored, kept, changes, sendable, preview, violations, places, failure, retry, write, proposing, setProposing, save, discard } = form;
+  const dirty = kept !== undefined || changes.length > 0;
+  const hasNotes = places.has("form") || failure !== undefined || write.status !== undefined || write.receipt !== undefined || write.failed !== undefined;
+  if (!dirty && !hasNotes) {
+    return null;
+  }
   return (
-    <form className="stack" data-testid="node-form" data-node={node.key} onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <div className="detail-folds">
-        <Fields props={props} />
-      </div>
+    <div className={dirty ? "stack author-foot" : "stack"} data-testid="node-form-foot">
       <FormViolations places={places} />
-      <CheckFailed failure={form.failure} retry={form.retry} />
+      <CheckFailed failure={failure} retry={retry} />
       <WriteStatus view={write.status} />
-      {write.failed === undefined ? <Receipt receipt={write.receipt} /> : write.failed.rejection.rejection === "invalid" ? null : <RejectionView rejection={write.failed.rejection} onRebase={() => void save(basisOf(authored))} onDismiss={discard} />}
-      {kept === undefined && changes.length === 0 ? null : (
+      {write.failed === undefined ? (
+        <Receipt receipt={write.receipt} />
+      ) : write.failed.rejection.rejection === "invalid" ? null : (
+        <RejectionView rejection={write.failed.rejection} onRebase={() => void save(basisOf(authored))} onDismiss={discard} />
+      )}
+      {!dirty ? null : (
         <span className="row">
-          <Button type="submit" primary disabled={write.disabled || !sendable} data-testid="node-form-save" onMouseDown={(event) => { event.preventDefault(); }}>
-            {proposing ? "Propose" : "Save"} {changes.length === 0 ? "" : `(${plural(changes.length, "change")})`}
+          <Button primary disabled={write.disabled || !sendable} data-testid="node-form-save" onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { void save(); }}>
+            {proposing ? "Propose" : "Save changes"}
+            {changes.length === 0 ? "" : ` (${plural(changes.length, "change")})`}
           </Button>
           {/* Edits under a proposal (journey or route) already save into that proposal, never into a new one. */}
-          {isJourney(authored) && authored.proposal === undefined ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
+          {isJourney(authored) && authored.proposal === undefined ? (
+            <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" />
+          ) : null}
           <Button disabled={kept === undefined} onClick={discard}>
             Discard changes
           </Button>
-          {preview?.outcome === "accepted" ? <span className="muted small" data-testid="preview" data-status="accepted">Ready to save.</span> : null}
-          {preview?.outcome === "rejected" ? <span className="muted small" data-testid="preview" data-status="rejected">This would be refused; see the fields.</span> : null}
-          {preview?.outcome === "unavailable" ? <span className="author-problem" data-testid="preview" data-status="unavailable"><Failed what="The preview" verb="made" error={preview.message} /></span> : null}
+          {violations.length > 0 ? (
+            <span className="author-problem small" data-testid="violation-count">
+              {plural(violations.length, "violation")}
+            </span>
+          ) : null}
+          {preview?.outcome === "accepted" ? (
+            <span className="muted small" data-testid="preview" data-status="accepted">
+              Ready to save.
+            </span>
+          ) : null}
+          {preview?.outcome === "rejected" ? (
+            <span className="muted small" data-testid="preview" data-status="rejected">
+              This would be refused; see the fields.
+            </span>
+          ) : null}
+          {preview?.outcome === "unavailable" ? (
+            <span className="author-problem" data-testid="preview" data-status="unavailable">
+              <Failed what="The preview" verb="made" error={preview.message} />
+            </span>
+          ) : null}
         </span>
       )}
-    </form>
+    </div>
   );
 }

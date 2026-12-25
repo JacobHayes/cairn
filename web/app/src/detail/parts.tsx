@@ -90,7 +90,7 @@ export function Section({
   changed?: boolean;
   was?: ReactNode;
   testId: string;
-  fold?: string;
+  fold?: string | undefined;
   children?: ReactNode;
 }) {
   const folded = use(FoldedSections) && !keep;

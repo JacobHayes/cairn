@@ -65,7 +65,7 @@ export function EdgesEditor({ authored, node }: NodeEditorProps) {
         {requires.map((key) => (
           <li key={key} className="row" data-testid="requirement" data-node={key}>
             <span>Requires {titleIn(authored.tree, key)}</span>
-            <Button aria-label={`Stop requiring ${titleIn(authored.tree, key)}`} disabled={write.disabled} onClick={() => void write.run([{ op: "remove_edge", edge: { node: node.key, requires: key } }])}>
+            <Button aria-label={`Remove requirement ${titleIn(authored.tree, key)}`} disabled={write.disabled} onClick={() => void write.run([{ op: "remove_edge", edge: { node: node.key, requires: key } }])}>
               Remove
             </Button>
           </li>

@@ -187,7 +187,7 @@ test("C7, C19: a node of a published version is selected as in edit mode: its ad
   await selectCard(page, "n_plan_review");
   await expect(page).toHaveURL(/\/routes\/vendor-evaluation\/nodes\/n_plan_review\?version=1/);
   await expect(page.getByTestId("node-detail")).toHaveAttribute("data-node", "n_plan_review");
-  await expect(page.getByTestId("authoring")).toHaveCount(0);
+  await expect(page.getByTestId("node-form")).toHaveCount(0);
   await expect(nodeCard(page, "n_plan_draft")).toHaveAttribute("data-trace", "needs");
   // A search that hides the selected node still draws it, on every view.
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review?version=1&q=zzzz-no-match");

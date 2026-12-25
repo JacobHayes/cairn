@@ -46,7 +46,7 @@ export function unsavedForms(kept: Kept, present: ReadonlySet<string> | undefine
   const held = (key: string) => present === undefined || present.has(key);
   return [
     ...kept.nodes.filter(held).map((key): UnsavedForm => ({ what: "node", node: key, field: `[data-testid="node-form"][data-node="${key}"] :is(input:not([type=hidden]), textarea)` })),
-    ...kept.resources.filter(held).map((key): UnsavedForm => ({ what: "resource", node: key, field: `[data-testid="authoring"][data-node="${key}"] [data-testid="resource-form"] input[aria-label="Resource title"]` })),
+    ...kept.resources.filter(held).map((key): UnsavedForm => ({ what: "resource", node: key, field: `[data-testid="node-detail"][data-node="${key}"] [data-testid="resource-form"] input[aria-label="Resource title"]` })),
     ...(kept.role ? [{ what: "role" as const, menu: ROLES_MENU, field: '[data-testid="role-form"] input' }] : []),
     ...(kept.kind ? [{ what: "kind" as const, menu: ROLES_MENU, field: '[data-testid="kind-form"] input' }] : []),
     ...(kept.palette ? [{ what: "added" as const, menu: ADD_MENU, field: '[data-testid="add-node"] input[aria-label="New node title"]' }] : []),

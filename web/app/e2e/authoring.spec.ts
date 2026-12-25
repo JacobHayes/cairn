@@ -48,7 +48,7 @@ test("A12, A1a: a route authored by hand from an empty route, published, exporte
   // A requirement is drawn on the canvas by clicking cards, and one on its own container is refused with the engine's reason (A3).
   const [handbook, setup, accounts] = [keys["Handbook"] ?? "", keys["Setup"] ?? "", keys["Accounts"] ?? ""];
   await openNode(page, handbook);
-  await (await section(page, "author-edges")).getByRole("button", { name: "Draw it on the canvas" }).click();
+  await (await section(page, "connections")).getByRole("button", { name: "Draw it on the canvas" }).click();
   const banner = page.getByTestId("drawing-edge");
   await expect(banner).toHaveAttribute("data-from", handbook);
   await nodeCard(page, setup).getByTestId("card-open").click();
@@ -58,7 +58,7 @@ test("A12, A1a: a route authored by hand from an empty route, published, exporte
   await expect(structure(page).locator(`[data-testid="requirement"][data-node="${accounts}"]`)).toBeVisible();
   // A requirement added through the form is drawn on the canvas without a reload: the line runs from what is required to the node that requires it.
   await openNode(page, keys["Launch"] ?? "");
-  const edges = await section(page, "author-edges");
+  const edges = await section(page, "connections");
   await pickByTitle(edges.getByLabel("Require"), "Handbook");
   await edges.getByRole("button", { name: "Add the requirement" }).click();
   await expect(lineBetween(page, handbook, keys["Launch"] ?? "")).toBeVisible();
@@ -94,7 +94,7 @@ test("A3: Edit is one state entered from the journey menu, with the name editor 
   const banner = page.getByTestId("drawing-edge");
   const draw = async () => {
     await openFromCanvas(page, "n_access");
-    await (await section(page, "author-edges")).getByRole("button", { name: "Draw it on the canvas" }).click();
+    await (await section(page, "connections")).getByRole("button", { name: "Draw it on the canvas" }).click();
     await expect(banner).toHaveAttribute("data-from", "n_access");
   };
   await openJourney(page, "j_vendor_eval");

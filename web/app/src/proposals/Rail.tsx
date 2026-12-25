@@ -8,11 +8,13 @@ import type { Schema } from "@cairn/client";
 import { useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 
+import type { Authored } from "../authoring/target.ts";
+import { forgetRemoved } from "../authoring/unsaved.ts";
 import type { Kind, Role } from "../authoring/graph.ts";
 import { valueOf } from "../data/keyed-read.ts";
 import { useJourney, useUserWords } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
-import { NodePanel } from "../detail/NodeDetail.tsx";
+import { NodePanel, type NodeLayer } from "../detail/NodeDetail.tsx";
 import { Section } from "../detail/parts.tsx";
 import { ShortfallView } from "../detail/ShortfallView.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
@@ -31,7 +33,7 @@ import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
 import { useLand } from "./landing.ts";
 import { identityDiff, useLayer, type Layer, type LayerModel, type Reviewing } from "./layer.ts";
-import { AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type Blocker, type DiffKind, type Proposal } from "./model.ts";
+import { AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, withoutNodeMutations, type Blocker, type DiffKind, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
 import { subjectOf, violationNode } from "../data/writes.ts";
@@ -282,56 +284,75 @@ function ChoicesFold({ model, contexts, onPick }: { model: LayerModel; contexts:
   );
 }
 
-/** C14: the node picked under a proposal layer, rendered with the unified `NodePanel` over the proposal's after graph (or before graph for a removed node). */
-function ProposalNode({ layer, model, node, back, view }: { layer: Layer; model: LayerModel; node: string; back: string; view: Ready | undefined }) {
-  const contexts = useContexts(layer, model);
-  const beforeRoute = valueOf(useRouteDerived(layer.kind === "route" ? layer.beforeShown : undefined));
-  const beforeView = useMemo(() => (layer.kind === "route" ? (beforeRoute === undefined ? undefined : routeReady(beforeRoute)) : layer.before), [layer.kind, layer.before, beforeRoute]);
+/** Builds the `NodeLayer` overlay for `node` under an open proposal layer (both review rail and edit mode). */
+export function useProposalNodeLayer(
+  layer: Layer | undefined,
+  node: string | undefined,
+  back: string,
+  options: { embedded?: boolean; authored?: Authored | undefined } = {},
+): NodeLayer | undefined {
+  const model = layer?.model;
+  const beforeRoute = valueOf(useRouteDerived(layer?.kind === "route" ? layer.beforeShown : undefined));
+  const beforeView = useMemo(
+    () => (layer === undefined ? undefined : layer.kind === "route" ? (beforeRoute === undefined ? undefined : routeReady(beforeRoute)) : layer.before),
+    [layer, beforeRoute],
+  );
+  if (layer === undefined || model === undefined || node === undefined) {
+    return undefined;
+  }
+  const structure = model.after ?? model.before ?? { nodes: [] };
+  const roles: readonly Role[] = structure.roles ?? [];
+  const kinds: readonly Kind[] = structure.participation_kinds ?? [];
+  const edit = layer.reviewing?.edit ?? (() => undefined);
+  const itemsContext = { draft: model.draft, edit, names: model.names, roles, kinds, unresolved: model.unresolved, checking: model.checking, editable: model.editable };
   const own = (key: string | undefined) => key === node;
   const itemsOf = (model.draft.items ?? []).filter((item) => itemNode(item) === node);
   const hasItems = itemsOf.length > 0;
   // A choice is owed; leaving a node out is optional and says so, so ticking it never reads as progress.
   const owes = itemsOf.some((item) => item.item !== "exclusion");
   const mark = model.marks[node];
-  const changes = (model.draft.mutations ?? []).some((mutation) => subjectOf(mutation) === node);
+  const hasChanges = (model.draft.mutations ?? []).some((mutation) => subjectOf(mutation) === node);
   const itemsPanel = hasItems ? (
     <Section title={owes ? "To decide" : "In the route"} open testId="item-decide">
-      <ItemList context={contexts.items} itemNode={itemNode} only={own} />
+      <ItemList context={itemsContext} itemNode={itemNode} only={own} />
     </Section>
   ) : undefined;
-  const changesPanel = (
-    <Section title="Its changes" open={changes} testId="item-changes">
-      <ChangeList context={contexts.changes} only={own} />
-    </Section>
-  );
-  const activeView = view ?? beforeView;
+  const canUndo = options.authored !== undefined && model.editable && layer.reviewing !== undefined && hasChanges && (mark?.kind === "added" || mark?.kind === "changed");
+  const undo = canUndo
+    ? () => {
+        if (options.authored !== undefined) {
+          forgetRemoved(options.authored, [{ key: node }]);
+        }
+        layer.reviewing?.edit(withoutNodeMutations(model.draft, node));
+      }
+    : undefined;
+  return {
+    mark,
+    before: beforeView,
+    back,
+    embedded: options.embedded,
+    items: itemsPanel,
+    undo,
+    undoDisabled: layer.reviewing?.write.disabled,
+  };
+}
+
+/** C14: the node picked under a proposal layer, rendered with the unified `NodePanel` over the proposal's after graph (or before graph for a removed node). */
+function ProposalNode({ layer, model, node, back, view }: { layer: Layer; model: LayerModel; node: string; back: string; view: Ready | undefined }) {
+  const nodeLayer = useProposalNodeLayer(layer, node, back, { embedded: true });
+  const activeView = view ?? nodeLayer?.before;
   if (activeView === undefined) {
     return (
       <div className="stack item-editor" data-testid="node-detail" data-node={node} aria-label={model.names.node(node)}>
         <Link to={back} data-testid="back-to-proposal">
           {"‹"} The proposal
         </Link>
-        {itemsPanel}
+        {nodeLayer?.items}
         <p className="muted small">Reading the node...</p>
-        {changesPanel}
       </div>
     );
   }
-  return (
-    <NodePanel
-      key={`${layer.id}:${node}`}
-      view={activeView}
-      nodeKey={node}
-      live={layer.kind === "journey"}
-      layer={{
-        mark,
-        before: beforeView,
-        back,
-        items: itemsPanel,
-        changes: changesPanel,
-      }}
-    />
-  );
+  return <NodePanel key={`${layer.id}:${node}`} view={activeView} nodeKey={node} live={layer.kind === "journey"} layer={nodeLayer} />;
 }
 
 /** The line picked: its card, which the canvas draws in the slot, read only, under the way back to the proposal. */

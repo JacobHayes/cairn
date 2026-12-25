@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { builtJourney, loadedEngine } from "../authoring/engine.test-support.ts";
 import type { Mutation } from "../authoring/graph.ts";
+import { journeyAuthored, type Authored } from "../authoring/target.ts";
 import { FakeDeriver, FakeHost } from "../data/fake.test-support.ts";
 import { SessionContext } from "../data/react.ts";
 import { Session } from "../data/session.ts";
@@ -23,17 +24,18 @@ let session: Session;
 let deriver: FakeDeriver;
 
 beforeAll(async () => {
+  vi.stubGlobal("location", { origin: "http://localhost" });
   const host = new FakeHost();
   deriver = new FakeDeriver();
   const clock = new SimulatedClock();
   session = await Session.start({ host, deriver, clock, monotonic: () => clock.now() });
 });
 
-function renderPanel(view: Ready, nodeKey: string, props: { live?: boolean; layer?: NodeLayer } = {}): string {
+function renderPanel(view: Ready, nodeKey: string, props: { live?: boolean; layer?: NodeLayer; authored?: Authored } = {}): string {
   return renderToStaticMarkup(
     <SessionContext value={session}>
       <MemoryRouter>
-        <NodePanel view={view} nodeKey={nodeKey} live={props.live ?? true} layer={props.layer} />
+        <NodePanel view={view} nodeKey={nodeKey} live={props.live ?? true} layer={props.layer} authored={props.authored} />
       </MemoryRouter>
     </SessionContext>,
   );
@@ -274,5 +276,48 @@ describe("fieldSection exhaustive coverage", () => {
     expect(whoDecisionMarkup).toContain("Pick lead");
     expect(whoDecisionMarkup).toContain(ANSWER_TYPE_WORDS.identity);
     expect(whoDecisionMarkup).toContain("Lead");
+  });
+});
+
+describe("NodePanel in edit mode (in-place editors)", () => {
+  it("renders each structural fold's editor in place on a deliverable with no duplicate sections", () => {
+    const view = allFieldsView();
+    const authored = journeyAuthored(view);
+    const markup = renderPanel(view, "n_work", { live: true, authored });
+
+    expect(markup).toContain('data-testid="node-form"');
+    expect(markup).not.toContain('data-testid="authoring"');
+    // Each structural fold renders its editor in place.
+    expect(markup).toContain('data-testid="edges-editor"');
+    expect(markup).toContain('data-testid="place-editor"');
+    expect(markup).toContain("Where it sits");
+    expect(markup).toContain('data-testid="resource-editor"');
+    expect(markup).toContain('data-testid="participation-wiring"');
+    expect(markup).toContain('data-testid="breakdown"');
+    expect(markup).toContain('data-testid="remove-node"');
+    // No duplicate Connections or Guidance folds, and no read-only Connections copy.
+    expect(markup.match(/data-testid="connections"/g)).toHaveLength(1);
+    expect(markup.match(/data-testid="resources"/g)).toHaveLength(1);
+    expect(markup).not.toContain('data-testid="blocked-by"');
+    expect(markup).not.toContain('data-testid="unlocks-when-done"');
+    // Live-only folds stay read-only and start folded.
+    expect(markup).toContain('data-testid="annotations"');
+    expect(markup).not.toContain("Add a note or link");
+    expect(markup).toContain('data-testid="details"');
+  });
+
+  it("shows Undo its changes in the panel foot when editing a proposal node with changes", () => {
+    const view = allFieldsView();
+    const authored = journeyAuthored(view, { id: "pr_edit", title: "Edit deliverable", revision: 1, baseRevision: 1 });
+    const withUndo = renderPanel(view, "n_work", {
+      live: false,
+      authored,
+      layer: { mark: { kind: "changed" }, undo: () => undefined },
+    });
+    expect(withUndo).toContain('data-testid="undo-node-changes"');
+    expect(withUndo).toContain("Undo its changes");
+
+    const withoutUndo = renderPanel(view, "n_work", { live: false, authored });
+    expect(withoutUndo).not.toContain('data-testid="undo-node-changes"');
   });
 });

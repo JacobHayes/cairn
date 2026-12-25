@@ -6,7 +6,7 @@ import { treeOf } from "../authoring/graph.ts";
 import { basisOf, domainOf, type Authored } from "../authoring/target.ts";
 import { authorCommand } from "../authoring/write.ts";
 import type { ProposalReview } from "../data/proposals.ts";
-import { withExclusion, withMapping, withoutMutation, type ProposalDraft } from "./model.ts";
+import { withExclusion, withMapping, withoutMutation, withoutNodeMutations, type ProposalDraft } from "./model.ts";
 import { reviewing, type Edits } from "./review.ts";
 import type { ProposalAsk, ProposalWrite } from "./write.ts";
 
@@ -73,6 +73,48 @@ describe("reviewing immediate saves (C14, I6)", () => {
       { op: "edit", destination: { route: "r_hiring" }, proposal: "pr_test", request: { base_revision: 3, draft: withExclusion(draft, 1, true) } },
       { op: "edit", destination: { route: "r_hiring" }, proposal: "pr_test", request: { base_revision: 3, draft: withoutMutation(draft, 0) } },
     ]);
+  });
+
+  it("undoes an added node by dropping all of its mutations in one edit_proposal replace", () => {
+    const addedDraft: ProposalDraft = {
+      title: "Add offer step",
+      destination_revision: 4,
+      mutations: [
+        { op: "add_node", node: { key: "n_offer", id: "offer", kind: "deliverable", title: "Offer packet" } },
+        { op: "set_node_field", node: "n_offer", value: { estimate: 3 } },
+        { op: "add_resource", node: "n_offer", resource: { key: "a_r1", title: "Template", template: "https://example.org/offer" } },
+        { op: "add_edge", edge: { node: "n_offer", requires: "n_a" } },
+        { op: "set_participation", node: "n_offer", kind: "k_owner", source: "r_lead" },
+        { op: "set_node_field", node: "n_other", value: { title: "Keep this change" } },
+      ],
+    };
+    const addedReview: ProposalReview = {
+      ...review,
+      proposal: { ...review.proposal, draft: addedDraft },
+    };
+    const calls: ProposalAsk[] = [];
+    const run = vi.fn((ask: ProposalAsk) => {
+      calls.push(ask);
+      return Promise.resolve(undefined);
+    });
+    const actions = reviewing(makeEdits(run), addedReview, addedReview.preview, 3);
+
+    actions.edit(withoutNodeMutations(addedDraft, "n_offer"));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      op: "edit",
+      destination: { route: "r_hiring" },
+      proposal: "pr_test",
+      request: {
+        base_revision: 3,
+        draft: {
+          title: "Add offer step",
+          destination_revision: 4,
+          mutations: [{ op: "set_node_field", node: "n_other", value: { title: "Keep this change" } }],
+        },
+      },
+    });
   });
 });
 

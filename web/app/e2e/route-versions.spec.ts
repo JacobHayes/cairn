@@ -43,7 +43,7 @@ test("A12, C17: Edit, add a node, and the address becomes a proposal's with the 
   await expect(page.getByTestId("apply-proposal")).toContainText("Publish version 2");
   // A requirement drawn on the canvas goes into the same proposal.
   await nodeCard(page, "n_meeting_date").getByTestId("card-open").click();
-  await (await section(page, "author-edges")).getByRole("button", { name: "Draw it on the canvas" }).click();
+  await (await section(page, "connections")).getByRole("button", { name: "Draw it on the canvas" }).click();
   await nodeCard(page, "n_who_informed").getByTestId("card-open").click();
   await expect(page.getByTestId("drawing-edge")).toHaveCount(0);
   // A form with an unsaved edit holds Publish until it is saved or discarded; pressing Publish shows the form, with the focus in it.
@@ -139,15 +139,15 @@ test("A12: while a route's first edit is out, another form cannot start a second
 test("A12: Publish waits for a resource form or a role form holding input not yet sent, and pressing it brings the form back with the focus in it", async ({ page }) => {
   await open(page, "/routes/vendor-evaluation/proposals/pr_route_plan_review/nodes/n_kickoff?edit=on");
   const publish = page.getByTestId("apply-proposal");
-  await (await section(page, "author-resources")).getByRole("button", { name: "Add a resource" }).click();
-  const resource = page.getByTestId("authoring").getByTestId("resource-form").getByLabel("Resource title");
+  await (await section(page, "resources")).getByRole("button", { name: "Add a resource" }).click();
+  const resource = page.getByTestId("node-detail").getByTestId("resource-form").getByLabel("Resource title");
   await resource.fill("A tip");
   await expect(publish).toHaveAttribute("data-blockers", /editing/);
   // A click with no pointer or key (a screen reader's) points at the form as well.
   await publish.evaluate((button) => { (button as HTMLElement).click(); });
   await expect(page.getByTestId("apply-waits-here")).toContainText("a resource of");
   await expect(resource).toBeFocused();
-  await page.getByTestId("authoring").getByTestId("resource-form").getByRole("button", { name: "Cancel" }).click();
+  await page.getByTestId("node-detail").getByTestId("resource-form").getByRole("button", { name: "Cancel" }).click();
   await page.getByTestId("roles-menu").click();
   const roles = page.getByTestId("roles-and-kinds").getByTestId("roles");
   await roles.getByRole("button", { name: "Add a role" }).click();

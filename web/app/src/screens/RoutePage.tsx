@@ -20,7 +20,6 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { listSettingsFrom } from "../acting/address.ts";
 import { ListBody } from "../acting/ListScreen.tsx";
 import { required } from "../address.ts";
-import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
 import { EditBand } from "../authoring/EditBand.tsx";
 import { routeAuthored, type Authored } from "../authoring/target.ts";
@@ -39,7 +38,7 @@ import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { RouteLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer } from "../proposals/layer.ts";
 import { LineSlotHost } from "../proposals/lineSlot.tsx";
-import { Rail } from "../proposals/Rail.tsx";
+import { Rail, useProposalNodeLayer } from "../proposals/Rail.tsx";
 import { DeletingRoute } from "../routes/DeleteRoute.tsx";
 import { latestVersion } from "../routes/model.ts";
 import { importedAddress, useImportFlow, useOnImported, type ImportFlow } from "../routes/ImportFile.tsx";
@@ -145,8 +144,6 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
   useEscapeTo(selected === undefined && edge === undefined ? undefined : close);
   const held = valueOf(derived);
   const ready = useMemo(() => (held === undefined ? undefined : routeReady(held)), [held]);
-  const authoredNode = authored === undefined || selected === undefined ? undefined : authored.tree.byKey.get(selected);
-  const structure = authored === undefined || authoredNode === undefined ? undefined : <AuthoringPanel authored={authored} node={authoredNode} onRemoved={() => void navigate(close)} />;
   const card = read === undefined ? null : <VersionCard read={read} version={version} stages={<RouteStages shown={held} schedule={schedule} />} />;
   const head = (
     <>
@@ -161,7 +158,7 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
         {ready === undefined ? (
           <p className="muted small">Reading the route...</p>
         ) : (
-          <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} extra={structure} />
+          <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} authored={authored} onRemoved={() => void navigate(close)} />
         )}
       </Inspector>
     ) : edge === undefined && card !== null ? (
@@ -209,8 +206,7 @@ function LayerFrame({ shown, derived, route, selected, edge, imports, write }: {
   const schedule = useRouteSchedule(held);
   const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={selected === undefined ? edge : undefined} onPick={authored === undefined ? undefined : drawing.pick} />;
   const close = useNodeAddresses().close();
-  const authoredNode = authored === undefined || selected === undefined ? undefined : authored.tree.byKey.get(selected);
-  const structure = authored === undefined || authoredNode === undefined ? undefined : <AuthoringPanel authored={authored} node={authoredNode} onRemoved={() => void navigate(close)} />;
+  const proposalLayer = useProposalNodeLayer(layer?.mode === "reviewing" ? layer : undefined, selected, close, { authored });
   return (
     <ConnectContext value={authored === undefined ? undefined : drawing}>
       <Workspace
@@ -225,7 +221,7 @@ function LayerFrame({ shown, derived, route, selected, edge, imports, write }: {
               {ready === undefined ? (
                 <p className="muted small">Reading the route...</p>
               ) : (
-                <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} extra={structure} />
+                <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} layer={proposalLayer} authored={authored} onRemoved={() => void navigate(close)} />
               )}
             </Inspector>
           ) : null

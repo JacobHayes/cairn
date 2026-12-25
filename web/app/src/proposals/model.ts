@@ -4,7 +4,7 @@
 // host commits it. Strict validation stays the engine's, at preview and at apply.
 import type { Schema } from "@cairn/client";
 
-import { violationNode } from "../data/writes.ts";
+import { subjectOf, violationNode } from "../data/writes.ts";
 import type { Edge, Graph, GraphNode, Mutation } from "../authoring/graph.ts";
 import type { LineLink } from "../canvas/model.ts";
 
@@ -54,6 +54,11 @@ export function withExclusion(draft: ProposalDraft, index: number, excluded: boo
 /** C14: the draft without its mutation at `index`. */
 export function withoutMutation(draft: ProposalDraft, index: number): ProposalDraft {
   return { ...draft, mutations: mutations(draft).filter((_, at) => at !== index) };
+}
+
+/** C14: the draft without any mutation whose subject is `node`. */
+export function withoutNodeMutations(draft: ProposalDraft, node: string): ProposalDraft {
+  return { ...draft, mutations: mutations(draft).filter((mutation) => subjectOf(mutation) !== node) };
 }
 
 /** C14: the draft with `added` after its mutations. */
