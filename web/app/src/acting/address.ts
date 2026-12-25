@@ -14,6 +14,9 @@ export const SORTS: SortBy[] = ["rank", "slack", "gravity", "unlocks", "due"];
 export const LIST_COLUMNS = ["rank", "start_by", "slack", "gravity", "unlocks", "kind", "answer", "why", "affects", "effort"] as const;
 export type ListColumn = (typeof LIST_COLUMNS)[number];
 
+/** C9: the columns Columns adds on a route, which has no live state or calendar. */
+export const ROUTE_COLUMNS: readonly ListColumn[] = ["kind", "effort"];
+
 /** C9: the list's own settings; what it shows is the journey's view state (journeys/view.ts). */
 export interface ListSettings {
   /** The one signal the rows are sorted by, which flattens the tree; none keeps plan order. */
@@ -28,7 +31,10 @@ function listed<T extends string>(params: URLSearchParams, name: string, known: 
   return known.filter((each) => given.has(each));
 }
 
-export function listSettingsFrom(params: URLSearchParams): ListSettings {
+export function listSettingsFrom(params: URLSearchParams, live = true): ListSettings {
+  if (!live) {
+    return { sort: undefined, columns: listed(params, "cols", ROUTE_COLUMNS) };
+  }
   const sort = params.get("sort");
   return { sort: SORTS.find((each) => each === sort), columns: listed(params, "cols", LIST_COLUMNS) };
 }

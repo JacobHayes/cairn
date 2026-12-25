@@ -494,7 +494,7 @@ test("A route's Stages list: a row per stage with its days; choosing one selects
   await visit(page, "/routes/product-launch?version=1&view=list&depth=actions");
   await stages.locator("summary").click();
   await stages.getByTestId("stage-row").last().click({ position: { x: 4, y: 4 } });
-  await expect(page.locator('[data-testid="route-row"][aria-current="true"]')).toBeInViewport();
+  await expect(page.locator('[data-testid="list-row"][aria-selected="true"]')).toBeInViewport();
 });
 
 test("The Stages list on a phone: choosing a stage from the sheet opens it at half and frames the stage above the sheet", async ({ page }) => {

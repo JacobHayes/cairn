@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { treeOf, type Tree } from "../authoring/graph.ts";
 import { useFolds, useLevel, useProjected } from "../canvas/hooks.ts";
 import { valueOf } from "../data/keyed-read.ts";
 
@@ -23,7 +24,9 @@ import { tableQueryOf, type LevelRequest } from "../journeys/requests.ts";
 import type { ViewState } from "../journeys/view.ts";
 import { containerKeys, planOrder } from "../plan/tree.ts";
 import { Menu } from "../screens/Menu.tsx";
-import { journeySubject, NothingMatches, ViewBar } from "../screens/ViewControls.tsx";
+import { routeReady } from "../screens/route-reads.ts";
+import { useRouteBefore } from "../screens/route-views.ts";
+import { journeySubject, NothingMatches, routeSubject, ViewBar } from "../screens/ViewControls.tsx";
 import { useFrameActions } from "../shell/frame.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { DIFF_LABELS, type DiffMark } from "../proposals/model.ts";
@@ -54,8 +57,10 @@ function onRow(event: MouseEvent): boolean {
   return !(event.target instanceof Element && event.target.closest("a, button, select, input, textarea, label"));
 }
 
-function Head({ column, columns, list, onSort }: { column: Column; columns: readonly Column[]; list: ListSettings; onSort: (sort: ListSettings["sort"]) => void }) {
-  const sort = sortOf(column);
+const EMPTY_RANKS = new Map<string, number>();
+
+function Head({ column, columns, list, live, onSort }: { column: Column; columns: readonly Column[]; list: ListSettings; live: boolean; onSort: (sort: ListSettings["sort"]) => void }) {
+  const sort = sortOf(column, live);
   const words = columnWords(column);
   if (sort === undefined) {
     return <th scope="col" data-column={column} data-gives-way={givesWay(column)} className={pinned(column, columns)}>{words}</th>;
@@ -83,12 +88,12 @@ function Change({ mark }: { mark: DiffMark | undefined }) {
   );
 }
 
-function Row({ line, columns, context: shared, selection, current, faded, mark }: { line: Line; columns: Column[]; context: CellContext; selection: Selection; current: boolean; faded: boolean; mark: DiffMark | undefined }) {
+function Row({ line, columns, context: shared, beforeTree, selection, current, faded, mark, onPick }: { line: Line; columns: Column[]; context: CellContext; beforeTree: Tree | undefined; selection: Selection | undefined; current: boolean; faded: boolean; mark: DiffMark | undefined; onPick: ((key: string) => boolean) | undefined }) {
   const { row } = line;
-  // A removed row is read from the journey as it is: the one after has no such node.
-  const context = line.from === undefined ? shared : { ...shared, view: line.from };
+  // A removed row is read from the destination as it is: the one after has no such node.
+  const context = line.from === undefined ? shared : { ...shared, view: line.from, graphTree: beforeTree ?? shared.graphTree };
   const reviewing = useReviewing() !== undefined;
-  const chosen = selection.members.length > 1 && selection.members.includes(line.key);
+  const chosen = selection !== undefined && selection.members.length > 1 && selection.members.includes(line.key);
   const navigate = useNavigate();
   const frame = useFrameActions();
   const addresses = useNodeAddresses();
@@ -106,9 +111,9 @@ function Row({ line, columns, context: shared, selection, current, faded, mark }
       data-node={line.key}
       data-depth={line.depth}
       data-container={line.container}
-      data-state={row?.display_state ?? ""}
+      data-state={shared.live ? (row?.display_state ?? "") : ""}
       style={{ "--depth": line.depth } as CSSProperties}
-      data-slack={row?.slack_days ?? ""}
+      data-slack={shared.live ? (row?.slack_days ?? "") : ""}
       data-selected={chosen}
       data-faded={faded ? true : undefined}
       data-diff={mark?.kind}
@@ -120,22 +125,28 @@ function Row({ line, columns, context: shared, selection, current, faded, mark }
         if (row === undefined || !(own || onRow(event))) {
           return;
         }
-        if (event.shiftKey || event.metaKey || event.ctrlKey) {
+        if (onPick?.(line.key) === true) {
+          event.preventDefault();
+          return;
+        }
+        if (selection !== undefined && (event.shiftKey || event.metaKey || event.ctrlKey)) {
           event.preventDefault();
           selection.toggle(line.key);
           return;
         }
-        selection.release();
+        selection?.release();
+        // The selected row clicked again changes no address, so the inspector must be asked to come back.
+        frame?.show("inspector");
         if (!own) {
-          // The selected row clicked again changes no address, so the inspector must be asked to come back.
-          frame?.show("inspector");
           void navigate(addresses.open(line.key));
         }
       }}
     >
-      <td className="list-check list-pinned">
-        {row === undefined || reviewing ? null : <PickBox className="list-checkbox" aria-label={`Select ${row.title}`} checked={selection.members.includes(line.key)} onChange={() => { selection.toggle(line.key); }} />}
-      </td>
+      {selection === undefined ? null : (
+        <td className="list-check list-pinned">
+          {row === undefined || reviewing ? null : <PickBox className="list-checkbox" aria-label={`Select ${row.title}`} checked={selection.members.includes(line.key)} onChange={() => { selection.toggle(line.key); }} />}
+        </td>
+      )}
       {columns.map((column) => (
         <td key={column} data-column={column} data-gives-way={givesWay(column)} className={[column === "title" ? "list-title-cell" : "list-cell", pinned(column, columns)].filter(Boolean).join(" ")}>
           <div className="list-content">
@@ -148,37 +159,42 @@ function Row({ line, columns, context: shared, selection, current, faded, mark }
 }
 
 /** The table: its header (the column labels) and its lines. */
-function Table({ list, lines, columns, context, selection, selected, everyLine, outOfFocus, marks }: {
+function Table({ list, lines, columns, context, beforeTree, selection, selected, everyLine, outOfFocus, marks, onPick }: {
   marks: Record<string, DiffMark> | undefined;
   list: ListSettings;
   lines: Line[];
   columns: Column[];
   context: CellContext;
-  selection: Selection;
+  beforeTree: Tree | undefined;
+  selection: Selection | undefined;
   selected: string | undefined;
   everyLine: string[];
   /** Whether a row is dimmed: out of focus for Frontier or for Depth's Fade. */
   outOfFocus: (key: string) => boolean;
+  onPick: ((key: string) => boolean) | undefined;
 }) {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const all = everyLine.length > 0 && everyLine.every((key) => selection.members.includes(key));
+  const pickable = selection !== undefined;
+  const all = pickable && everyLine.length > 0 && everyLine.every((key) => selection.members.includes(key));
   return (
-    <table className="data list-table" data-selecting={selection.members.length > 1} data-ranked={columns.find((column) => column !== "change") === "rank"}
+    <table className="data list-table" data-pickable={pickable} data-live={context.live} data-selecting={pickable && selection.members.length > 1} data-ranked={columns.find((column) => column !== "change") === "rank"}
       data-layered={marks !== undefined} data-testid="list-table">
       <thead>
         <tr>
-          <th scope="col" className="list-check list-pinned">
-            {marks === undefined ? <PickBox className="list-checkbox" disabled={everyLine.length === 0} aria-label="Select every row shown" checked={all} onChange={() => { selection.set(all ? [] : everyLine); }} /> : null}
-          </th>
+          {pickable ? (
+            <th scope="col" className="list-check list-pinned">
+              {marks === undefined ? <PickBox className="list-checkbox" disabled={everyLine.length === 0} aria-label="Select every row shown" checked={all} onChange={() => { selection.set(all ? [] : everyLine); }} /> : null}
+            </th>
+          ) : null}
           {columns.map((column) => (
-            <Head key={column} column={column} columns={columns} list={list} onSort={(sort) => void navigate(`${pathname}${withListSettings(search, { ...list, sort })}`)} />
+            <Head key={column} column={column} columns={columns} list={list} live={context.live} onSort={(sort) => void navigate(`${pathname}${withListSettings(search, { ...list, sort })}`)} />
           ))}
         </tr>
       </thead>
       <tbody>
         {lines.map((line) => (
-          <Row key={line.key} line={line} columns={columns} context={context} selection={selection} current={line.key === selected} faded={outOfFocus(line.key)} mark={marks?.[line.key]} />
+          <Row key={line.key} line={line} columns={columns} context={context} beforeTree={beforeTree} selection={selection} current={line.key === selected} faded={outOfFocus(line.key)} mark={marks?.[line.key]} onPick={onPick} />
         ))}
       </tbody>
     </table>
@@ -186,7 +202,7 @@ function Table({ list, lines, columns, context, selection, selected, everyLine, 
 }
 
 /** The list's count and Columns, which ride the end of the view controls' row. */
-function RowEnd({ list, decisionColumns, total }: { list: ListSettings; decisionColumns: boolean; total: number | undefined }) {
+function RowEnd({ list, decisionColumns, live, total }: { list: ListSettings; decisionColumns: boolean; live: boolean; total: number | undefined }) {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   return (
@@ -204,7 +220,7 @@ function RowEnd({ list, decisionColumns, total }: { list: ListSettings; decision
         {() => (
           <Checks
             legend="Show"
-            options={addableColumns(decisionColumns)}
+            options={addableColumns(decisionColumns, live)}
             chosen={list.columns}
             words={columnWords}
             testId="column"
@@ -232,13 +248,19 @@ function FrontierPanels({ view, drawn }: { view: Ready; drawn: ReadonlySet<strin
   );
 }
 
+/** C14: the destination as it is before the proposal, when the proposal removes nodes; derived via `useRouteBefore` for a route. */
+function useBeforeView(layer: ReturnType<typeof useLayer>, live: boolean): Ready | undefined {
+  const { before: routeBefore } = useRouteBefore();
+  const routeWas = useMemo(() => (live || routeBefore === undefined ? undefined : routeReady(routeBefore)), [live, routeBefore]);
+  return layer?.mode === "reviewing" && layer.removed.size > 0 ? (live ? layer.before : routeWas) : undefined;
+}
+
 /**
  * C14: under the layer, the rows the proposal removes put back where they were, read from the
- * journey as it is: the level's entries and the rows with the removed ones added, their plan
+ * destination as it is: the level's entries and the rows with the removed ones added, their plan
  * order, and the keys that come from before. Without a layer the level's own, unchanged.
  */
-function useRemovedRows({ view, layer, request, query, level, kept, order }: { view: Ready; layer: ReturnType<typeof useLayer>; request: LevelRequest | undefined; query: ReturnType<typeof tableQueryOf>; level: ReturnType<typeof useLevel>["level"]; kept: NodeRow[] | undefined; order: ReadonlyMap<string, number> }) {
-  const was = layer?.mode === "reviewing" && layer.removed.size > 0 ? layer.before : undefined;
+function useRemovedRows({ view, was, layer, request, query, level, kept, order }: { view: Ready; was: Ready | undefined; layer: ReturnType<typeof useLayer>; request: LevelRequest | undefined; query: ReturnType<typeof tableQueryOf>; level: ReturnType<typeof useLevel>["level"]; kept: NodeRow[] | undefined; order: ReadonlyMap<string, number> }) {
   const wasRows = useRows(was, query);
   const wasLevel = useLevel(was ?? view, (was ?? view).journey.graph.nodes ?? [], request);
   return useMemo(() => {
@@ -253,53 +275,76 @@ function useRemovedRows({ view, layer, request, query, level, kept, order }: { v
 
 /**
  * PLAN, LIST: the rows the level draws, in the tree or sorted; the tree keeps the viewer's folds
- * across a filter and an emphasis; the rows checked are the journey's one selection.
+ * across a filter and an emphasis; the rows checked are the journey's one selection (a route is
+ * single-select, with no checkboxes and no live state).
  */
-export function ListBody({ view, state, picks, list, selected, selection }: { view: Ready; state: ViewState; picks: number; list: ListSettings; selected?: string | undefined; selection: Selection }) {
+export function ListBody({
+  view,
+  state,
+  picks,
+  list,
+  selected,
+  selection,
+  live = true,
+  onPick,
+}: {
+  view: Ready;
+  state: ViewState;
+  picks: number;
+  list: ListSettings;
+  selected?: string | undefined;
+  selection?: Selection | undefined;
+  live?: boolean;
+  /** Picks a node while an edge is being drawn in edit mode; returns true when handled. */
+  onPick?: ((key: string) => boolean) | undefined;
+}) {
   const nodes = view.journey.graph.nodes ?? [];
   const layer = useLayer();
-  const { depth, step, current, request, level, drawn, error: levelError, base: frontier, dimmed, badges } = useViewLevel({ screen: "list", state, nodes, selected, ready: view, held: view });
-  const query = useMemo(() => tableQueryOf(list.sort), [list.sort]);
+  const was = useBeforeView(layer, live);
+  const { depth, step, current, request, level, drawn, error: levelError, base: frontier, dimmed, badges } = useViewLevel({ screen: "list", state, nodes, selected, ready: live ? view : undefined, held: view });
+  const query = useMemo(() => tableQueryOf(live ? list.sort : undefined), [live, list.sort]);
   const { rows, error: rowsError } = useRows(view, query);
-  const decisionColumns = depth === "decisions";
-  const needsDecisions = decisionColumns || list.columns.some(isDecisionColumn);
+  const decisionColumns = live && depth === "decisions";
+  const needsDecisions = live && (decisionColumns || list.columns.some(isDecisionColumn));
   const projected = valueOf(useProjected(view, needsDecisions ? { projection: "decision_view" as const } : undefined));
   const decisions = useMemo(() => new Map((projected === undefined ? [] : decisionRows(view, projected)).map((decision) => [decision.key, decision])), [view, projected]);
-  const ranks = rankPlaces(view);
+  const ranks = live ? rankPlaces(view) : EMPTY_RANKS;
   const order = useMemo(() => new Map(planOrder(view).map((key, at) => [key, at])), [view]);
-  const containers = useMemo(() => containerKeys([...nodes, ...(layer?.before?.journey.graph.nodes ?? [])]), [nodes, layer]);
-  const tree = list.sort === undefined;
+  const containers = useMemo(() => containerKeys([...nodes, ...(was?.journey.graph.nodes ?? [])]), [nodes, was]);
+  const graphTree = useMemo(() => treeOf(view.journey.graph), [view.journey.graph]);
+  const beforeTree = useMemo(() => (was === undefined ? undefined : treeOf(was.journey.graph)), [was]);
+  const tree = !live || list.sort === undefined;
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
   const { caller } = useCaller();
   const folds = useFolds(nodes, current, state.depth, step, picks, selected, (key) => void navigate(addresses.open(key)));
   const kept = useMemo(() => (rows === undefined || drawn === undefined ? undefined : rows.filter((row) => drawn.has(row.key))), [rows, drawn]);
-  const { entries, rows: allRows, order: placed, was, fromBefore } = useRemovedRows({ view, layer, request, query, level, kept, order });
+  const { entries, rows: allRows, order: placed, was: mergedWas, fromBefore } = useRemovedRows({ view, was, layer, request, query, level, kept, order });
   const lines = useMemo(() => {
     if (allRows === undefined || entries === undefined) {
       return [];
     }
     const made = tree ? treeLines(entries, new Map(allRows.map((row) => [row.key, row])), folds.open, placed, containers) : flatLines(view, allRows, list.sort);
-    return fromBefore === undefined ? made : made.map((line) => (fromBefore.has(line.key) ? { ...line, from: was } : line));
-  }, [view, allRows, entries, tree, list.sort, folds.open, placed, containers, fromBefore, was]);
+    return fromBefore === undefined ? made : made.map((line) => (fromBefore.has(line.key) ? { ...line, from: mergedWas } : line));
+  }, [view, allRows, entries, tree, list.sort, folds.open, placed, containers, fromBefore, mergedWas]);
   const everyLine = lines.flatMap((line) => (line.row === undefined ? [] : [line.row.key]));
-  const columns = columnsOf(list, decisionColumns, layer?.mode === "reviewing");
-  const context: CellContext = { view, tree, decisions, ranks, frontier, sort: list.sort, viewer: caller?.identities ?? [], onFold: folds.fold };
+  const columns = columnsOf(list, decisionColumns, layer?.mode === "reviewing", live);
+  const context: CellContext = { view, live, graphTree, tree, decisions, ranks, frontier, sort: live ? list.sort : undefined, viewer: caller?.identities ?? [], onFold: folds.fold };
   const error = levelError ?? rowsError;
   return (
     <section className="stack list" aria-label="List" data-testid="list">
-      <ViewBar subject={journeySubject(view)} screen="list" badges={badges} end={<RowEnd list={list} decisionColumns={decisionColumns} total={kept?.length} />} />
+      <ViewBar subject={live ? journeySubject(view) : routeSubject(nodes)} screen="list" badges={badges} end={<RowEnd list={list} decisionColumns={decisionColumns} live={live} total={kept?.length} />} />
       {error === undefined ? null : <p className="callout callout-bad"><Failed what="The list" error={error} /></p>}
-      {view.derived.stalled != null && layer === undefined ? <StalledPanel view={view} /> : null}
+      {live && view.derived.stalled != null && layer === undefined ? <StalledPanel view={view} /> : null}
       <div className="node-panel list-panel" data-empty={lines.length === 0 ? true : undefined} data-testid="list-panel">
-        <Table list={list} lines={lines} columns={columns} context={context} selection={selection} selected={selected} everyLine={everyLine} outOfFocus={dimmed} marks={layer?.mode === "reviewing" ? layer.model?.marks ?? {} : undefined} />
+        <Table list={list} lines={lines} columns={columns} context={context} beforeTree={beforeTree} selection={selection} selected={selected} everyLine={everyLine} outOfFocus={dimmed} marks={layer?.mode === "reviewing" ? layer.model?.marks ?? {} : undefined} onPick={onPick} />
         {kept !== undefined && level !== undefined && lines.length === 0 ? (
           <div className="empty-row" data-testid="list-empty">
             <NothingMatches />
           </div>
         ) : null}
       </div>
-      {state.frontier && layer === undefined ? <FrontierPanels view={view} drawn={drawn} /> : null}
+      {live && state.frontier && layer === undefined ? <FrontierPanels view={view} drawn={drawn} /> : null}
     </section>
   );
 }

@@ -18,4 +18,11 @@ describe("the list's own settings (C9)", () => {
     expect(withListSettings("?sort=due&cols=kind", { sort: undefined, columns: [] })).toBe("");
     expect(listSettingsFrom(new URLSearchParams("sort=weight&cols=rank,bogus"))).toEqual({ sort: undefined, columns: ["rank"] });
   });
+
+  it("drop stateful sorts and columns on a route (!live), keeping only route columns", () => {
+    expect(listSettingsFrom(new URLSearchParams("sort=due&cols=rank,kind,slack,effort,answer"), false)).toEqual({
+      sort: undefined,
+      columns: ["kind", "effort"],
+    });
+  });
 });

@@ -137,23 +137,6 @@
 }
 
 /* The title, who proposed it and what it does read as one block; the notes and the folds are the card's own steps. */
-/* C14: a route's List rows the proposal touches take the change's fill over the row's own paper and lead with its word; a removed one is struck. */
-.route-list-row[data-diff="added"] { --diff-fill: var(--color-add); }
-.route-list-row[data-diff="changed"] { --diff-fill: var(--color-change); }
-.route-list-row[data-diff="removed"] { --diff-fill: var(--color-del); }
-
-.route-tree > .route-list-row[data-diff] {
-  background: linear-gradient(var(--diff-fill), var(--diff-fill)), var(--color-surface);
-}
-
-.route-tree > .route-list-row[data-diff][data-container="true"] {
-  background: linear-gradient(var(--diff-fill), var(--diff-fill)), var(--color-band);
-}
-
-.route-list-row[data-diff="removed"] .route-list-title {
-  text-decoration: line-through;
-}
-
 .rail-lead {
   gap: var(--space-2);
 }

@@ -6,7 +6,7 @@ import { actingView } from "./acting.test-support.ts";
 import { containerKeys } from "../plan/tree.ts";
 import { planOrder } from "../plan/tree.ts";
 import type { ListSettings } from "./address.ts";
-import { addableColumns, columnsOf, flatLines, treeLines } from "./listModel.ts";
+import { addableColumns, columnsOf, flatLines, sortOf, treeLines } from "./listModel.ts";
 import type { NodeRow } from "./why.ts";
 
 const view = actingView();
@@ -45,6 +45,15 @@ describe("the columns", () => {
     expect(addableColumns(true)).not.toEqual(expect.arrayContaining(["answer"]));
     expect(addableColumns(true)).toContain("kind");
     expect(addableColumns(false)).toContain("answer");
+  });
+
+  it("show Title, Rule and Owner on a route (!live), omit stateful columns and sorts, and prepend Change under a proposal layer", () => {
+    expect(columnsOf(STOCK, false, false, false)).toEqual(["title", "rule", "owner"]);
+    expect(columnsOf({ sort: "rank", columns: ["rank", "kind", "effort", "slack"] }, true, true, false)).toEqual(["change", "title", "rule", "owner", "kind", "effort"]);
+    expect(addableColumns(false, false)).toEqual(["kind", "effort"]);
+    expect(addableColumns(true, false)).toEqual(["kind", "effort"]);
+    expect(sortOf("rank", false)).toBeUndefined();
+    expect(sortOf("due", false)).toBeUndefined();
   });
 });
 

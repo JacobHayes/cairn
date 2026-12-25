@@ -3,13 +3,16 @@
 // say a signal in words beside its number. A row with nothing to say in a column leaves it blank.
 // With Frontier on, a row on the acting frontier says why it is there and carries its primary
 // action under its title (C10, RowActions), at every width.
+import { OWNER_KIND } from "@cairn/client";
 import { Link, useLocation } from "react-router";
 
+import { ruleFoot } from "../authoring/dates.ts";
+import type { Tree } from "../authoring/graph.ts";
 import type { DecisionRow } from "../decisions/model.ts";
 import { lateOf, type NodeKind, nodeOf, scheduledDate, type Ready, titleOf } from "../detail/model.ts";
 import { screenSwitched, useNodeAddresses } from "../journeys/address.ts";
 import { useJourneyTarget } from "../journeys/useJourneyTarget.ts";
-import { NO_OWNER, ownerWords } from "../detail/sections.tsx";
+import { NO_OWNER, ownerWords, roleTitle } from "../detail/sections.tsx";
 import { snoozeWords } from "../status/snooze.ts";
 import { statusTone, statusWord } from "../status/words.ts";
 import { dateInk, dateWords, daysWords, dueWords, inkClass } from "../status/when.ts";
@@ -28,6 +31,10 @@ import { Words } from "../ui/Words.tsx";
 
 export interface CellContext {
   view: Ready;
+  /** Whether the view has live state (a journey) or only graph structure (a route). */
+  live: boolean;
+  /** The graph's tree, for naming date-rule sources on a route. */
+  graphTree: Tree;
   /** Whether the lines are the tree: its containers fold, and say how far along they are. */
   tree: boolean;
   /** Each decision's answer, rationale and what the answer affects (DECISIONS on). */
@@ -100,11 +107,42 @@ export function PhoneDue({ view, line, fact }: { view: Ready; line: Line; fact: 
   return said.words === fact ? null : <span className={`list-due-phone ${said.ink ?? "muted"}`}><Words text={said.words} /></span>;
 }
 
-/** Who owns a row: its owners' names, "No owner" for unowned work, else nothing. */
+/** Who a route node declares as its owner: its role's title, explicit identities, or the graph's default owner. */
+function routeOwnerWords(view: Ready, key: string, viewer: readonly string[], seen = new Set<string>()): string | undefined {
+  if (seen.has(key)) {
+    return undefined;
+  }
+  seen.add(key);
+  const participation = view.derived.nodes[key]?.participations?.[OWNER_KIND.key];
+  if (participation !== undefined) {
+    const { origin, identities } = participation;
+    if (origin === "explicit") {
+      return identities.length > 0 ? ownerWords(view, identities, viewer) : undefined;
+    }
+    if ("role" in origin) {
+      return roleTitle(view, origin.role);
+    }
+    if ("default_owner" in origin) {
+      return roleTitle(view, origin.default_owner);
+    }
+    return routeOwnerWords(view, origin.ancestor, viewer, seen);
+  }
+  const source = nodeOf(view, key)?.participations?.[OWNER_KIND.key];
+  if (source === undefined) {
+    return undefined;
+  }
+  return Array.isArray(source) ? (source.length > 0 ? ownerWords(view, source, viewer) : undefined) : roleTitle(view, source);
+}
+
+/** Who owns a row: on a journey its owners' names ("No owner" for unowned work), on a route its role or explicit owner. */
 function Owner({ line, context }: { line: Line; context: CellContext }) {
   const { row } = line;
   if (row === undefined) {
     return null;
+  }
+  if (!context.live) {
+    const words = routeOwnerWords(context.view, line.key, context.viewer);
+    return words === undefined ? null : <span data-testid="list-owner">{words}</span>;
   }
   return (row.owners ?? []).length > 0 ? ownerWords(context.view, row.owners, context.viewer) : row.unassigned === true ? <span className="list-unassigned">{NO_OWNER}</span> : null;
 }
@@ -149,8 +187,8 @@ function Acting({ line, context }: { line: Line; context: CellContext }) {
 }
 
 function Title({ line, context }: { line: Line; context: CellContext }) {
-  const { view, tree } = context;
-  const acting = context.frontier?.has(line.key) === true;
+  const { view, tree, live } = context;
+  const acting = live && context.frontier?.has(line.key) === true;
   return (
     <div className="list-title" style={{ "--depth": line.depth } as CSSProperties}>
       {tree ? (
@@ -161,15 +199,19 @@ function Title({ line, context }: { line: Line; context: CellContext }) {
       ) : null}
       <div className="list-node">
         <NodeLink view={view} node={line.key} />
-        {acting ? <Acting line={line} context={context} /> : tree ? (line.container ? <Progress view={view} line={line} /> : null) : <Under view={view} line={line} />}
-        <Return view={view} line={line} />
-        <Scheduled view={view} line={line} />
+        {live ? (
+          <>
+            {acting ? <Acting line={line} context={context} /> : tree ? (line.container ? <Progress view={view} line={line} /> : null) : <Under view={view} line={line} />}
+            <Return view={view} line={line} />
+            <Scheduled view={view} line={line} />
+          </>
+        ) : null}
         {/* Where the region has no room for the Owner and Due columns, the row says them under its title. */}
         <span className="list-stacked small">
           <span className="list-owner-stacked muted">
             <Owner line={line} context={context} />
           </span>
-          <PhoneDue view={view} line={line} fact={acting && line.row !== undefined ? factOf(view, line.row, context.sort ?? "rank")?.words : undefined} />
+          {live ? <PhoneDue view={view} line={line} fact={acting && line.row !== undefined ? factOf(view, line.row, context.sort ?? "rank")?.words : undefined} /> : null}
         </span>
       </div>
     </div>
@@ -223,6 +265,10 @@ export function Cell({ column, line, context }: { column: Column; line: Line; co
     return null;
   }
   switch (column) {
+    case "rule": {
+      const foot = ruleFoot(node, context.graphTree);
+      return foot === undefined ? null : <span data-testid="list-rule">{foot}</span>;
+    }
     case "owner":
       return <Owner line={line} context={context} />;
     case "due":

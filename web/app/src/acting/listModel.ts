@@ -6,11 +6,11 @@
 // unit tests check it without a page.
 import type { Ready } from "../detail/model.ts";
 import { planOrder } from "../plan/tree.ts";
-import { LIST_COLUMNS, SORTS, type ListColumn, type ListSettings, type SortBy } from "./address.ts";
+import { LIST_COLUMNS, ROUTE_COLUMNS, SORTS, type ListColumn, type ListSettings, type SortBy } from "./address.ts";
 import type { NodeRow } from "./why.ts";
 
 /** Everything a column can be: the ones every list has, then the ones Columns adds. */
-export type Column = "change" | "status" | "title" | "owner" | "due" | ListColumn;
+export type Column = "change" | "status" | "title" | "rule" | "owner" | "due" | ListColumn;
 
 /** The columns about a decision, which sit after Title at Decisions depth and need the decisions read. */
 const DECISION_COLUMNS: readonly ListColumn[] = ["answer", "why", "affects"];
@@ -20,8 +20,11 @@ export function isDecisionColumn(column: Column): boolean {
   return DECISION_COLUMNS.some((each) => each === column);
 }
 
-/** What Columns can add: the decision columns are already there at Decisions depth, and the rows are mixed, so Kind stays. */
-export function addableColumns(decisionColumns: boolean): readonly ListColumn[] {
+/** What Columns can add: on a route only the stateless columns; on a journey the decision columns are already there at Decisions depth, and the rows are mixed, so Kind stays. */
+export function addableColumns(decisionColumns: boolean, live = true): readonly ListColumn[] {
+  if (!live) {
+    return ROUTE_COLUMNS;
+  }
   return decisionColumns ? LIST_COLUMNS.filter((column) => !isDecisionColumn(column)) : LIST_COLUMNS;
 }
 
@@ -30,8 +33,13 @@ export function ranked(list: ListSettings): boolean {
   return list.sort === "rank";
 }
 
-/** C9, C12: the columns shown, left to right; at Decisions depth (`decisionColumns`) the decision columns after Title. */
-export function columnsOf(list: ListSettings, decisionColumns: boolean, layered = false): Column[] {
+/** C9, C12: the columns shown, left to right; on a route (`!live`) Title, Rule and Owner; on a journey Status, Title, Owner and Due (with the decision columns after Title at Decisions depth). */
+export function columnsOf(list: ListSettings, decisionColumns: boolean, layered = false, live = true): Column[] {
+  if (!live) {
+    const chosen = addableColumns(false, false).filter((column) => list.columns.includes(column));
+    const own: Column[] = ["title", "rule", "owner"];
+    return [...(layered ? (["change"] as const) : []), ...own, ...chosen];
+  }
   const chosen = addableColumns(decisionColumns).filter((column) => list.columns.includes(column) && !(column === "rank" && ranked(list)));
   const own: Column[] = ["status", "title", ...(decisionColumns ? DECISION_COLUMNS : []), "owner", "due"];
   return [...(layered ? (["change"] as const) : []), ...(ranked(list) ? (["rank"] as const) : []), ...own, ...chosen];
@@ -54,9 +62,9 @@ export function givesWay(column: Column): boolean {
   return column === "why";
 }
 
-/** The signal a column sorts by, the one of the same name; the others have none. */
-export function sortOf(column: Column): SortBy | undefined {
-  return SORTS.find((each) => each === column);
+/** The signal a column sorts by, the one of the same name; the others have none, and a route has no stateful sorts. */
+export function sortOf(column: Column, live = true): SortBy | undefined {
+  return live ? SORTS.find((each) => each === column) : undefined;
 }
 
 /** One line of the table: a node the level draws, with its row. */

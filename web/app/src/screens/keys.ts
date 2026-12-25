@@ -106,7 +106,7 @@ export function rowAfter(keys: readonly string[], selected: string | undefined, 
 
 /** The keys of the rows the page lists now, in order. */
 function visibleRows(): string[] {
-  const rows = document.querySelectorAll<HTMLElement>('[data-testid="list-row"], [data-testid="route-row"][data-navigable]');
+  const rows = document.querySelectorAll<HTMLElement>('[data-testid="list-row"]');
   return [...rows].map((row) => row.dataset["node"] ?? "").filter(Boolean);
 }
 

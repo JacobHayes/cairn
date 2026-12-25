@@ -82,7 +82,7 @@ test("C14, A11: saving a journey as a route is reviewed over the route's own pag
   const layered = await proposeSavingAsRoute(page, "j_vendor_eval", "r_saved");
   // The route's own views stay under the layer: a switch keeps the proposal in the address.
   // Every node of the route it creates is marked added, in the list and on the timeline alike.
-  const added = { list: '[data-testid="route-row"][data-diff="added"]', timeline: '[data-diff="added"] [data-testid="timeline-words"]' };
+  const added = { list: '[data-testid="list-row"][data-diff="added"]', timeline: '[data-diff="added"] [data-testid="timeline-words"]' };
   for (const to of ["list", "timeline"] as const) {
     await page.getByTestId("view-picker").click();
     await page.getByTestId(`view-${to}`).click();

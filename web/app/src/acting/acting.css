@@ -548,6 +548,15 @@ table.data.list-table tbody td {
   --check-w: var(--space-6);
 }
 
+/* A route list has no checkboxes and no status column: the pinned offsets collapse with them. */
+.list-table[data-pickable="false"] {
+  --check-w: 0px;
+}
+
+.list-table[data-live="false"] {
+  --status-width: 0px;
+}
+
 /* C14: under the proposal layer the Change column leads and is held with the others. */
 .list-table[data-layered="true"] {
   --change-width: 92px;

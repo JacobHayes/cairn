@@ -67,7 +67,7 @@ test("C17, C2, C9: v cycles a route's views and m does nothing; the depth and th
   await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(false);
   // A route has no owners: ?mine=1 lists every node and is normalised away.
   await follow(page, "/routes/vendor-evaluation?mine=1&view=list");
-  await expect(page.getByTestId("route-row").first()).toBeVisible();
+  await expect(page.getByTestId("list-row").first()).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.has("mine")).toBe(false);
   await expect(view(page)).toHaveAttribute("data-screen", "list");
 });
@@ -173,7 +173,7 @@ async function putAwayInspectorReturns(page: Page): Promise<void> {
   await page.keyboard.press("]");
   await expect(page.getByTestId("node-detail")).toBeHidden();
   await goToView(page, "list");
-  await page.locator('[data-testid="route-row"][data-node="n_plan_review"] [data-testid="row-open"]').click();
+  await page.locator('[data-testid="list-row"][data-node="n_plan_review"] a[data-node="n_plan_review"]').click();
   await expect(page.getByTestId("node-detail")).toBeVisible();
   await page.keyboard.press("]");
   await goToView(page, "timeline");
@@ -193,7 +193,7 @@ test("C7, C19: a node of a published version is selected as in edit mode: its ad
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review?version=1&q=zzzz-no-match");
   await expect(nodeCard(page, "n_plan_review")).toBeVisible();
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review?version=1&q=zzzz-no-match&view=list");
-  await expect(page.locator('[data-testid="route-row"][data-node="n_plan_review"]')).toBeVisible();
+  await expect(page.locator('[data-testid="list-row"][data-node="n_plan_review"]')).toBeVisible();
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review?version=1&q=zzzz-no-match&view=timeline");
   await expect(page.locator('[data-testid="timeline-track"][data-node="n_plan_review"]')).toBeVisible();
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review?version=1&q=zzzz-no-match");

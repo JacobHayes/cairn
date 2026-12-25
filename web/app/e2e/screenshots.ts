@@ -152,7 +152,7 @@ function viewReady(page: Page, view: string): Locator {
 
 /** The sign that a route screen is drawn. */
 function routeReady(page: Page, view: string): Locator {
-  return page.getByTestId("route-frame").and(page.locator(`[data-screen="${view}"]`)).locator(view === "graph" ? '[data-testid="node-card"]' : `[data-testid="${view === "list" ? "route-list" : view}"]`).first();
+  return page.getByTestId("route-frame").and(page.locator(`[data-screen="${view}"]`)).locator(view === "graph" ? '[data-testid="node-card"]' : `[data-testid="${view}"]`).first();
 }
 
 const inspector = (page: Page) => page.locator(".inspector");
@@ -309,11 +309,12 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [
     { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") },
-    { name: "editing", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review?edit=on`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); await openSheet(page); await fitIfShown(page); }, ready: (page) => page.getByTestId("authoring").getByTestId("node-form") },
+    { name: "list", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review?view=list`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); }, ready: (page) => page.getByTestId("list-table"), only: "desktop" },
+    { name: "editing", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review?edit=on`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); await openSheet(page); await fitIfShown(page); }, ready: (page) => page.getByTestId("authoring").getByTestId("node-form"), only: "desktop" },
     { name: "discarded-creating", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.dropped.route}/proposals/${CLOSED.dropped.proposal}`); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="discarded"]')), only: "desktop" },
   ],
   routeProposalNode: [
-    { name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("node-detail") },
+    { name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("node-detail"), only: "desktop" },
     { name: "changed", reach: (page, on) => layerAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review`, page.getByTestId("fold-changed").first()), ready: (page) => page.getByTestId("fold-changed").first(), only: "desktop" },
   ],
   identities: [{ name: "index", reach: (page) => indexAt(page, "/identities"), ready: (page) => page.getByTestId("identity-list") }],

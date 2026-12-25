@@ -17,6 +17,8 @@ import "./screens.css";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
+import { listSettingsFrom } from "../acting/address.ts";
+import { ListBody } from "../acting/ListScreen.tsx";
 import { required } from "../address.ts";
 import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
@@ -54,7 +56,6 @@ import { KeySheet } from "./KeySheet.tsx";
 import { keyBindingsFor, useViewKeys } from "./keys.ts";
 import { nodesOf, ROUTE_GRAPH, routeGraphKey, routeReady, type Derived, type Shown } from "./route-reads.ts";
 import { useRouteDerived, useRouteSchedule } from "./route-views.ts";
-import { RouteList } from "./RouteList.tsx";
 import { useViewStateValue } from "./useViewStateValue.ts";
 import { useScreenWrite, type ScreenWrite } from "./write.ts";
 
@@ -64,9 +65,12 @@ function RouteBody({ derived, schedule, screen, selected, edge, onPick }: { deri
   const navigate = useNavigate();
   const frame = useFrameActions();
   const { state, picks } = useViewState();
-  const view = graphViewFrom(new URLSearchParams(useLocation().search), ROUTE_OFFERS);
+  const { search } = useLocation();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const view = graphViewFrom(params, ROUTE_OFFERS);
   const shown = valueOf(derived);
-  if (shown === undefined) {
+  const ready = useMemo(() => (shown === undefined ? undefined : routeReady(shown)), [shown]);
+  if (shown === undefined || ready === undefined) {
     return derived.status === "failed" ? <p className="callout callout-bad"><Failed what="The route" error={derived.error} /></p> : <p className="muted small">Reading the route...</p>;
   }
   // A node opens beside the view (its form in edit mode, a read-only panel otherwise), or ends an edge being drawn; opening the node already open brings a hidden inspector back.
@@ -78,7 +82,7 @@ function RouteBody({ derived, schedule, screen, selected, edge, onPick }: { deri
   };
   switch (screen) {
     case "list":
-      return <RouteList shown={shown} state={state} picks={picks} selected={selected} onOpen={onOpen} />;
+      return <ListBody view={ready} live={false} state={state} picks={picks} list={listSettingsFrom(params, false)} selected={selected} onPick={onPick} />;
     case "timeline":
       return <RouteTimeline shown={shown} schedule={schedule} state={state} picks={picks} selected={selected} onOpen={onOpen} />;
     default:

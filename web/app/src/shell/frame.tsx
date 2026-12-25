@@ -43,6 +43,7 @@ export function useMedia(query: string): boolean {
       };
     },
     () => globalThis.matchMedia(query).matches,
+    () => false,
   );
 }
 
