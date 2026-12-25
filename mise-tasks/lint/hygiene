@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+#MISE description="Scan tracked files for personal home paths (and optional CAIRN_HYGIENE_EXTRA_REGEX)"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+p_home="(^|[^A-Za-z0-9_])/(home|Users)/[A-Za-z0-9._-]+"
+if [ -n "${CAIRN_HYGIENE_EXTRA_REGEX:-}" ]; then
+  pattern="(${p_home}|${CAIRN_HYGIENE_EXTRA_REGEX})"
+else
+  pattern="${p_home}"
+fi
+placeholder_home="/(home|Users)/(someone|user|example|alice|bob)([^A-Za-z0-9._-]|$)"
+
+list_files() {
+  if [ -d .jj ] && command -v jj >/dev/null 2>&1; then
+    jj file list
+  else
+    git ls-files
+  fi
+}
+
+files=()
+while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  [ "$file" = "mise-tasks/lint/hygiene" ] && continue
+  files+=("$file")
+done < <(list_files)
+
+if [ "${#files[@]}" -eq 0 ]; then
+  echo 0
+  exit 0
+fi
+
+hits=$(grep -InE "$pattern" "${files[@]}" 2>/dev/null | grep -Ev "$placeholder_home" || true)
+if [ -n "$hits" ]; then
+  echo "repo hygiene check found forbidden personal/private references:" >&2
+  printf '%s\n' "$hits" >&2
+  exit 1
+fi
+
+echo "${#files[@]}"

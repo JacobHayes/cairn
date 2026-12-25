@@ -369,6 +369,12 @@ css_files=$(mise-tasks/lint/css 2>"$typescript/css.err") || {
 }
 ladder_suite "css lint" "$css_files" files
 
+hygiene_files=$(mise-tasks/lint/hygiene 2>"$typescript/hygiene.err") || {
+  ladder_show <"$typescript/hygiene.err"
+  ladder_fail "the repo hygiene check found forbidden internal or personal references"
+}
+ladder_suite "repo hygiene" "$hygiene_files" files
+
 # Files and exports nothing imports, and packages nothing uses (knip.json). The count is the
 # web sources it inspects: every TypeScript file under web/ except generated and built ones.
 ladder_run "dead TypeScript" node_modules/.bin/knip --no-progress
