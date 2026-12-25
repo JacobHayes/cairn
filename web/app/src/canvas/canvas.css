@@ -71,16 +71,35 @@
     gap: var(--space-2);
   }
 
+  .canvas .react-flow__panel.left {
+    margin-left: calc(var(--space-3) + env(safe-area-inset-left, 0px));
+  }
+
+  .canvas .react-flow__panel.right {
+    margin-right: calc(var(--space-3) + env(safe-area-inset-right, 0px));
+  }
+
   /* A sheet at half leaves the canvas too little height for the zoom stack under the Controls button: Fit stays, and a pinch zooms. */
   .frame[data-sheet="half"][data-inspector="on"] .canvas .react-flow__controls-button:not(.react-flow__controls-fitview) {
     display: none;
   }
 }
 
-/* From a tablet up, what floats at the canvas's sides starts where the header's title and the other views' toolbar do. */
+/* Keep search inputs inside floating canvas controls at 16px on phones (portrait and landscape) so focus never triggers browser zoom. */
+@media (max-width: 719px), (max-height: 479px) {
+  .canvas-panel input[type="search"] {
+    font-size: 16px;
+  }
+}
+
+/* From a tablet up, what floats at the canvas's sides starts where the header's title and the other views' toolbar do, clearing any right safe-area inset in landscape. */
 @media (min-width: 720px) {
   .canvas .react-flow__panel {
     margin-inline: var(--space-5);
+  }
+
+  .canvas .react-flow__panel.right {
+    margin-right: calc(var(--space-5) + env(safe-area-inset-right, 0px));
   }
 }
 
@@ -120,6 +139,7 @@
   left: 0;
   z-index: 5;
   margin: var(--space-3);
+  margin-left: calc(var(--space-3) + env(safe-area-inset-left, 0px));
 }
 
 @media (min-width: 720px) {
@@ -162,6 +182,10 @@
 }
 
 @media (max-width: 1099px) {
+  .frame[data-inspector="off"] .canvas {
+    --lift: env(safe-area-inset-bottom, 0px);
+  }
+
   .frame:not([data-inspector="off"]) .canvas {
     --lift: var(--sheet-covers);
   }
@@ -380,6 +404,7 @@
   background: none;
   border: none;
   padding: 0;
+  min-width: 0;
   min-height: 0;
   cursor: pointer;
   text-align: left;

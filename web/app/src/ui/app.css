@@ -432,6 +432,10 @@ body {
 }
 /* On a touch screen the inspector's small controls take the touch target. */
 @media (pointer: coarse) {
+  .keys-hint-button {
+    width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
   .inspector-head button.ghost {
     min-width: var(--touch-target);
     min-height: var(--touch-target);
@@ -586,6 +590,18 @@ body {
   }
 }
 
+@media (min-width: 720px) {
+  .frame > .rail {
+    padding-left: calc(var(--space-3) + env(safe-area-inset-left, 0px));
+  }
+  .ws-head {
+    padding-right: calc(var(--space-5) + env(safe-area-inset-right, 0px));
+  }
+  .ws-body {
+    padding-right: calc(var(--space-5) + env(safe-area-inset-right, 0px));
+  }
+}
+
 /* Below 720px the rail is a bar across the top, the workspace fills the rest, and the sheet spans the window. */
 @media (max-width: 719px) {
   .frame,
@@ -598,10 +614,10 @@ body {
       "work";
   }
   .ws-body {
-    padding: var(--space-4);
+    padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right, 0px)) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)) calc(var(--space-4) + env(safe-area-inset-left, 0px));
   }
   .ws-head {
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) calc(var(--space-4) + env(safe-area-inset-right, 0px)) var(--space-3) calc(var(--space-4) + env(safe-area-inset-left, 0px));
   }
   .ws-canvas > :is(p, .callout) {
     margin: var(--space-3) var(--space-4);
@@ -609,9 +625,13 @@ body {
   .frame > .inspector {
     left: 0;
   }
-  /* The top bar stays in view over a full sheet: a touch-target row and its rule (base.css). */
+  /* Tighten the sheet header's outer padding on phones so 3 tabs + drag handle + hide button never clip. */
+  .inspector-head {
+    padding: 0 var(--space-1) 0 var(--space-2);
+  }
+  /* The top bar stays in view over a full sheet: a touch-target row, its rule, and any top safe-area inset (base.css). */
   .frame {
-    --sheet-full: calc(100dvh - var(--touch-target) - 1px);
+    --sheet-full: calc(100dvh - var(--touch-target) - 1px - env(safe-area-inset-top, 0px));
   }
 }
 
@@ -619,8 +639,8 @@ body {
 /* A confirmation that is not about syncing rises at the workspace's bottom right, above any sheet. */
 .toasts {
   position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
+  right: calc(var(--space-3) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -1693,6 +1713,17 @@ button.tree-fold[aria-expanded="true"] .tree-chevron {
   width: auto;
   min-width: 16px;
   gap: 2px;
+}
+
+/* Inside a laid-out canvas card, the violation mark keeps its 16px box on desktop and touch alike so it never overflows the card head. */
+.node .finding-mark,
+.node-tile .finding-mark {
+  min-width: 0;
+  min-height: 0;
+}
+
+.node .finding-mark.finding-rollup {
+  min-width: 16px;
 }
 
 .finding-mark:hover {

@@ -45,6 +45,12 @@
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .rail nav button.rail-tour {
+    min-height: var(--touch-target);
+  }
+}
+
 @media (max-width: 719px) {
   .rail nav button.rail-tour {
     display: none;

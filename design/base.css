@@ -1148,7 +1148,7 @@ svg.chart .datum-line {
     flex-direction: row;
     align-items: center;
     gap: var(--space-2);
-    padding: 0 var(--space-3);
+    padding: env(safe-area-inset-top, 0px) calc(var(--space-3) + env(safe-area-inset-right, 0px)) 0 calc(var(--space-3) + env(safe-area-inset-left, 0px));
     border-right: 0;
     border-bottom: 1px solid var(--chrome-border);
   }
@@ -1193,6 +1193,15 @@ svg.chart .datum-line {
   }
 }
 
+/* DESIGN, Type: on a phone (portrait or turned landscape) a text field is 16px, so the browser never zooms into it on focus. */
+@media (max-width: 719px), (max-height: 479px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1229,6 +1238,17 @@ svg.chart .datum-line {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+  .rail .brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+  }
+  .rail nav a,
+  .rail nav button.rail-tour,
+  .rail .sync {
+    min-height: var(--touch-target);
+    align-items: center;
   }
   summary {
     align-content: center;
