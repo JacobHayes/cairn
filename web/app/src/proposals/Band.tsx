@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
+import { graphPath, graphViewFrom } from "../canvas/settings.ts";
 import { editAddress, useRouteEdit } from "../routes/edit.ts";
 import { focusForm, openMenu } from "../ui/reveal.ts";
 import type { UnsavedForm } from "../authoring/unsaved.ts";
@@ -72,8 +73,8 @@ function applyWords(layer: Layer): string {
   return version > (was ?? 0) ? `Publish version ${String(version)}` : "Apply";
 }
 
-/** The route's Edit beside Apply while its proposal is open and not being edited: Done in the edit band takes edit mode off. */
-function EditProposal({ route, node }: { route: string; node: string | undefined }) {
+/** Edit beside Apply while a route proposal is open, non-stale, and not being edited: Done in the edit band takes edit mode off. */
+function EditRouteProposal({ route, node }: { route: string; node: string | undefined }) {
   const edit = useRouteEdit(route, false, node);
   return !edit.offered || edit.on ? null : (
     <Link className="button" to={edit.to} data-testid="edit-proposal">
@@ -82,7 +83,23 @@ function EditProposal({ route, node }: { route: string; node: string | undefined
   );
 }
 
-/** How a held Publish points at an unfinished form of the route editor: edit mode and the node's panel (on the inspector's tab) come up, or its popover opens, and its field takes the focus. */
+/** Edit beside Apply while a journey proposal is open, non-stale, and has a graph to edit: Done in the edit band takes edit mode off. */
+function EditJourneyProposal({ journey, layer }: { journey: string; layer: Layer }) {
+  const { search } = useLocation();
+  const review = layer.review;
+  const view = graphViewFrom(new URLSearchParams(search));
+  const offered = layer.mode === "reviewing" && review?.proposal.status === "open" && review.stale == null && layer.drawnAs !== "nothing";
+  if (!offered || view.edit) {
+    return null;
+  }
+  return (
+    <Link className="button" to={graphPath(journey, { ...view, edit: true }, { node: layer.selected, proposal: layer.id }, search)} data-testid="edit-proposal">
+      Edit
+    </Link>
+  );
+}
+
+/** How a held Apply/Publish points at an unfinished form of the proposal editor: edit mode and the node's panel (on the inspector's tab) come up, or its popover opens, and its field takes the focus. */
 function useShowUnsent(layer: Layer) {
   const navigate = useNavigate();
   const { search } = useLocation();
@@ -90,6 +107,7 @@ function useShowUnsent(layer: Layer) {
   const showing = useFrameState()?.inspectorShowing ?? true;
   return (form: UnsavedForm) => {
     const route = layer.destination !== "deployment" && "route" in layer.destination ? layer.destination.route : undefined;
+    const journey = layer.destination !== "deployment" && "journey" in layer.destination ? layer.destination.journey : undefined;
     const node = form.node ?? layer.selected;
     const editing = new URLSearchParams(search).get("edit") === "on";
     // A sheet at its peek shows no pane: showing it brings it up before the field can take the focus.
@@ -98,6 +116,9 @@ function useShowUnsent(layer: Layer) {
     }
     if (route !== undefined && (!editing || (form.node !== undefined && form.node !== layer.selected))) {
       void navigate(editAddress(route, search, true, node, layer.id));
+    } else if (journey !== undefined && (!editing || (form.node !== undefined && form.node !== layer.selected))) {
+      const view = graphViewFrom(new URLSearchParams(search));
+      void navigate(graphPath(journey, { ...view, edit: true }, { node, proposal: layer.id }, search));
     }
     if (form.menu !== undefined) {
       window.requestAnimationFrame(() => { openMenu(form.menu ?? ""); });
@@ -192,7 +213,8 @@ export function Band() {
         </span>
       </Tip>
       <ApplyButton layer={layer} />
-      {layer.kind === "route" && layer.destination !== "deployment" && "route" in layer.destination ? <EditProposal route={layer.destination.route} node={layer.selected} /> : null}
+      {layer.kind === "route" && layer.destination !== "deployment" && "route" in layer.destination ? <EditRouteProposal route={layer.destination.route} node={layer.selected} /> : null}
+      {layer.kind === "journey" && layer.destination !== "deployment" && "journey" in layer.destination ? <EditJourneyProposal journey={layer.destination.journey} layer={layer} /> : null}
       {close}
     </div>
   );

@@ -62,11 +62,12 @@ export function useUnsavedForms(proposal: string | undefined, present?: Readonly
   const role = useDraftHolding<Editing<Slot>>(`slot-form:${domain}:role`, unsent);
   const kind = useDraftHolding<Editing<Slot>>(`slot-form:${domain}:kind`, unsent);
   const palette = useDraftHolding<PaletteDraft>(`add-node:${domain}`, (draft) => draft.title.trim() !== "");
-  const header = useDraftHolding<unknown>(`header:${domain}:route`, () => true);
+  const routeHeader = useDraftHolding<unknown>(`header:${domain}:route`, () => true);
+  const journeyHeader = useDraftHolding<unknown>(`header:${domain}:journey`, () => true);
   if (proposal === undefined) {
     return [];
   }
-  return unsavedForms({ nodes, resources, role, kind, palette, header }, present);
+  return unsavedForms({ nodes, resources, role, kind, palette, header: routeHeader || journeyHeader }, present);
 }
 
 /** A form as the held Publish names it: the node's title, a resource of it, a role, a kind, the node being added, the name and description. */

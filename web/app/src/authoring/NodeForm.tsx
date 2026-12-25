@@ -195,8 +195,8 @@ export function NodeForm({ authored, node }: NodeFormProps) {
           <Button type="submit" primary disabled={write.disabled || !sendable} data-testid="node-form-save" onMouseDown={(event) => { event.preventDefault(); }}>
             {proposing ? "Propose" : "Save"} {changes.length === 0 ? "" : `(${plural(changes.length, "change")})`}
           </Button>
-          {/* A route's edits are already a proposal's: Save adds to the one being edited, never to another. */}
-          {isJourney(authored) ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
+          {/* Edits under a proposal (journey or route) already save into that proposal, never into a new one. */}
+          {isJourney(authored) && authored.proposal === undefined ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
           <Button disabled={kept === undefined} onClick={discard}>
             Discard changes
           </Button>

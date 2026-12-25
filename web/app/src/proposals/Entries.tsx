@@ -45,8 +45,8 @@ export function useDraftAndOpen(edit: string, label?: string) {
 }
 
 /** A proposal write's trouble under its control: a rejection with the way to review again, else what the write is doing. */
-export function Problem({ write, onRebase }: { write: Pick<Write, "rejection" | "status">; onRebase: () => void }) {
-  return write.rejection === undefined ? <WriteStatus view={write.status} /> : <RejectionView rejection={write.rejection} onRebase={onRebase} />;
+export function Problem({ write, onRebase, onDismiss }: { write: Pick<Write, "rejection" | "status">; onRebase?: () => void; onDismiss?: () => void }) {
+  return write.rejection === undefined ? <WriteStatus view={write.status} /> : <RejectionView rejection={write.rejection} onRebase={onRebase} onDismiss={onDismiss} />;
 }
 
 /** B8: the journey's structure saved as the content of a new route, or as the next version of an existing one by its id. */

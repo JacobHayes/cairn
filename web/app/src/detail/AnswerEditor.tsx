@@ -52,65 +52,6 @@ function toggled(list: string[], item: string): string[] {
   return list.includes(item) ? list.filter((each) => each !== item) : [...list, item];
 }
 
-function Checks({ options, chosen, onChange }: { options: [string, string][]; chosen: string[]; onChange: (next: string[]) => void }) {
-  return (
-    <span className="row">
-      {options.map(([id, title]) => (
-        <label key={id}>
-          <input type="checkbox" checked={chosen.includes(id)} onChange={() => { onChange(toggled(chosen, id)); }} /> {title}
-        </label>
-      ))}
-    </span>
-  );
-}
-
-/** An answer of the decision's type, as typed (the proposal editor's input, 5.7; the inspector draws its own; a days answer is `DaysInput` over the text typed). */
-export function Input({ view, node, value, onChange }: { view: Ready; node: GraphNode; value: Exclude<AnswerValue, { days: number }>; onChange: (value: AnswerValue) => void }) {
-  const choices: [string, string][] = (node.choices ?? []).map((choice) => [choiceId(choice), choiceLabel(choice)]);
-  const select = (options: [string, string][], chosen: string, wrap: (id: string) => AnswerValue) => (
-    <select aria-label="Answer" value={chosen} onChange={(event) => { onChange(wrap(event.target.value)); }}>
-      <option value="">Choose</option>
-      {options.map(([id, title]) => (
-        <option key={id} value={id}>
-          {title}
-        </option>
-      ))}
-    </select>
-  );
-  if ("boolean" in value) {
-    return select([["yes", "Yes"], ["no", "No"]], value.boolean ? "yes" : "no", (id) => ({ boolean: id === "yes" }));
-  }
-  if ("single_choice" in value) {
-    return select(choices, value.single_choice, (id) => ({ single_choice: id }));
-  }
-  if ("multi_choice" in value) {
-    return <Checks options={choices} chosen={value.multi_choice} onChange={(next) => { onChange({ multi_choice: next }); }} />;
-  }
-  if ("identity" in value) {
-    return (
-      <select aria-label="Answer" value={value.identity} onChange={(event) => { onChange({ identity: event.target.value }); }}>
-        <option value="">Choose</option>
-        <IdentityOptions view={view} />
-      </select>
-    );
-  }
-  if ("identity_list" in value) {
-    return (
-      <IdentityChipsPicker
-        deployment={view.inputs.deployment}
-        naming={{ journey: view.journey.header.id }}
-        selected={value.identity_list}
-        onChange={(identity_list) => { onChange({ identity_list }); }}
-        labelOf={(id) => identityName(view, id)}
-      />
-    );
-  }
-  if ("date" in value) {
-    return <WhenInput label="Answer" value={value.date} zone={view.inputs.timezone} onChange={(next) => { onChange({ date: next }); }} />;
-  }
-  return <TextInput aria-label="Answer" value={value.text} onChange={(event) => { onChange({ text: event.target.value }); }} />;
-}
-
 /** A9: what the engine says of days typed for a days answer: undefined text is nothing typed. */
 export function useDaysCheck(text: string | undefined) {
   const check = useValueProblems(text === undefined ? [] : [{ field: "days", kind: "days", what: "An answer in days", value: text }]);

@@ -32,30 +32,55 @@ export interface Names {
   date: (date: string) => string;
 }
 
-/** Names from `graphs` (the later one wins) and the deployment's identities, through its merges. */
+/** Names from `graphs` (the earlier one wins, so `before` titles take precedence over renames in `after`) and the deployment's identities, through its merges. */
 export function namesOf(graphs: (Graph | null | undefined)[], deployment: Deployment, today?: string): Names {
   const nodes = new Map<string, GraphNode>();
   const roles = new Map<string, Slot>();
   const kinds = new Map<string, Slot>();
   for (const graph of graphs) {
     for (const node of graph?.nodes ?? []) {
-      nodes.set(node.key, node);
+      if (!nodes.has(node.key)) {
+        nodes.set(node.key, node);
+      }
     }
     for (const role of graph?.roles ?? []) {
-      roles.set(role.key, role);
+      if (!roles.has(role.key)) {
+        roles.set(role.key, role);
+      }
     }
     for (const kind of graph?.participation_kinds ?? []) {
-      kinds.set(kind.key, kind);
+      if (!kinds.has(kind.key)) {
+        kinds.set(kind.key, kind);
+      }
     }
   }
   const identity = (key: string) => identityNamed(deployment, key);
   return {
     node: (key) => nodeTitle(nodes.get(key)?.title),
-    item: (node, id) => nodes.get(node)?.checklist?.find((item) => item.id === id)?.title ?? ITEM_GONE,
+    item: (node, id) => {
+      for (const graph of graphs) {
+        const found = graph?.nodes?.find((each) => each.key === node)?.checklist?.find((item) => item.id === id)?.title;
+        if (found !== undefined) {
+          return found;
+        }
+      }
+      return ITEM_GONE;
+    },
     role: (key) => roleNamed([...roles.values()], key),
     kind: (key) => kindNamed([...kinds.values()], key),
     identity,
-    choice: (decision, id) => choiceNamed(nodes.get(decision)?.choices, id),
+    choice: (decision, id) => {
+      for (const graph of graphs) {
+        const choices = graph?.nodes?.find((each) => each.key === decision)?.choices;
+        if (choices !== undefined) {
+          const matched = choiceNamed(choices, id);
+          if (matched !== id) {
+            return matched;
+          }
+        }
+      }
+      return choiceNamed(nodes.get(decision)?.choices, id);
+    },
     condition: conditionNames((decision) => nodes.get(decision), identity),
     date: (date) => dateWords(date, today),
   };

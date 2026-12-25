@@ -208,7 +208,7 @@ export function JourneyCanvas({ ready, view, selected, edge, onPick, selection }
   const actions = useActions(ready, view, selected, onPick, selection);
   const proposal = useJourneyTarget().proposal;
   const go = (next: GraphView, node: string | undefined) => void navigate(graphPath(journey, next, { node, proposal }, location.search));
-  useEscapeEdit(view.edit && others.length === 0, useCallback(() => { void navigate(graphPath(journey, { ...view, edit: false }, { node: selected }, location.search)); }, [navigate, journey, view, selected, location.search]));
+  useEscapeEdit(view.edit && others.length === 0, useCallback(() => { void navigate(graphPath(journey, { ...view, edit: false }, { node: selected, proposal }, location.search)); }, [navigate, journey, view, selected, proposal, location.search]));
   const reveal = useRevealed(selected);
   const { laidOut, overlay, trace } = graph;
   // The line's card is the shell's inspector's, drawn from the line this canvas draws; a canvas that failed has nothing to say about one.

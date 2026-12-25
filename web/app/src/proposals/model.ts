@@ -56,11 +56,6 @@ export function withoutMutation(draft: ProposalDraft, index: number): ProposalDr
   return { ...draft, mutations: mutations(draft).filter((_, at) => at !== index) };
 }
 
-/** C14: the draft with its mutation at `index` replaced. */
-export function withMutation(draft: ProposalDraft, index: number, mutation: Mutation): ProposalDraft {
-  return { ...draft, mutations: mutations(draft).map((each, at) => (at === index ? mutation : each)) };
-}
-
 /** C14: the draft with `added` after its mutations. */
 export function withMutationsAdded(draft: ProposalDraft, added: Mutation[]): ProposalDraft {
   return { ...draft, mutations: [...mutations(draft), ...added] };
@@ -164,21 +159,16 @@ export function lineChange(changes: EdgeChanges, edges: readonly LineLink[]): Ex
   return CHANGE_LEADS.find((kind) => kinds.has(kind));
 }
 
-/** The editor of the node being typed in the additions: the one hold of an editor that is not a problem to fix. */
-export const ADD_NODE_EDITOR = "add-node";
-
-/** The editor name standing for a route's authoring forms holding input not yet saved. */
+/** The editor name standing for authoring forms holding input not yet saved. */
 export const AUTHORING_EDITOR = "authoring-forms";
 
 /** I6: why a proposal cannot be applied now, each a reason the screen names. */
-export type Blocker = "not_open" | "editing" | "unsaved" | "stale" | "unresolved" | "invalid" | "no_preview";
+export type Blocker = "not_open" | "editing" | "stale" | "unresolved" | "invalid" | "no_preview";
 
 /** What the apply gate reads. */
 export interface GateInput {
   proposal: Pick<Proposal, "status" | "revision">;
-  /** The reviewer has edits the proposal does not hold yet. */
-  dirty: boolean;
-  /** An editor holds a value with a problem, which the proposal cannot take until it is fixed. */
+  /** An authoring form holds input not yet saved or discarded. */
   editing: boolean;
   /** I6: its destination moved since it was drafted. */
   stale: boolean;
@@ -188,7 +178,7 @@ export interface GateInput {
 
 /**
  * C14, I6: what stops applying the proposal now, in the order to fix them: it must be open,
- * have no editor holding a value with a problem, hold every edit, stand on its destination as it is (a stale one is refreshed first), have a
+ * have no authoring form holding unsent input, stand on its destination as it is (a stale one is refreshed first), have a
  * choice for every item and no violation. None means it may be applied (the revision the reviewer
  * saw is the one sent, layer.ts `applyRevision`).
  */
@@ -199,9 +189,6 @@ export function applyBlockers(input: GateInput): Blocker[] {
   }
   if (input.editing) {
     blockers.push("editing");
-  }
-  if (input.dirty) {
-    blockers.push("unsaved");
   }
   if (input.stale) {
     blockers.push("stale");
@@ -309,40 +296,7 @@ export function reviewEntries(diff: GraphDiff, marks: Record<string, DiffMark>, 
   return roots.flatMap((root) => [root, ...entries.filter((entry) => entry.cause === root.key).sort((left, right) => left.key.localeCompare(right.key))]);
 }
 
-/**
- * C14: names for `next`'s mutations that stay with each mutation as the list changes, so an
- * editor stays with its change: carried over unchanged when mutations are edited in place,
- * the dropped one's name dropped when one is removed, fresh names for mutations added after
- * the rest; any other change (the proposal saved or refreshed elsewhere) names every one
- * afresh, and each editor starts again from what it holds.
- */
-export function carryIds(previous: { mutations: readonly Mutation[]; ids: readonly string[] }, next: readonly Mutation[], fresh: () => string): string[] {
-  const same = (left: Mutation | undefined, right: Mutation | undefined) => JSON.stringify(left) === JSON.stringify(right);
-  const before = previous.mutations;
-  if (before.length > 0 && next.length === before.length) {
-    return [...previous.ids];
-  }
-  if (next.length === before.length - 1) {
-    const dropped = next.findIndex((mutation, at) => !same(mutation, before[at]));
-    const at = dropped === -1 ? before.length - 1 : dropped;
-    if (next.slice(at).every((mutation, offset) => same(mutation, before[at + offset + 1]))) {
-      return previous.ids.filter((_, index) => index !== at);
-    }
-  }
-  if (next.length > before.length && before.every((mutation, at) => same(mutation, next[at]))) {
-    return [...previous.ids, ...next.slice(before.length).map(() => fresh())];
-  }
-  return next.map(() => fresh());
-}
-
-/** The node with a field value written: a field cleared (null) is left out, as a node without it. */
-export function withFieldValue(node: GraphNode, value: Record<string, unknown>): GraphNode {
-  const cleared = new Set(Object.entries(value).flatMap(([field, set]) => (set === null ? [field] : [])));
-  const kept = Object.entries({ ...node, ...value }).filter(([field]) => !cleared.has(field));
-  return Object.fromEntries(kept) as GraphNode;
-}
-
-/** C14: whether the reviewer may owe `item` a choice (an identity's mapping), so that while the edits are newer than the preview it shows as being checked rather than settled. */
+/** C14: whether the reviewer may owe `item` a choice (an identity's mapping), so that while the preview is settling it shows as being checked rather than settled. */
 export function needsChoice(item: ReviewItem): boolean {
   return item.item === "participation";
 }

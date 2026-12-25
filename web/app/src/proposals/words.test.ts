@@ -55,6 +55,21 @@ describe("mutationWords", () => {
     expect(words).toContain("Partner");
     expect(words).not.toContain("partner_team");
   });
+
+  it("names a renamed node by its before title rather than its after title, while still naming added nodes", () => {
+    const before: Graph = { nodes: [{ key: "n_plan_review", id: "plan-review", kind: "action", title: "Review the plan" }] };
+    const after: Graph = {
+      nodes: [
+        { key: "n_plan_review", id: "plan-review", kind: "action", title: "Review the plan with the team" },
+        { key: "n_extra", id: "extra", kind: "action", title: "Follow up" },
+      ],
+    };
+    const both = namesOf([before, after], { revision: 1 });
+    expect(mutationWords({ op: "set_node_field", node: "n_plan_review", value: { title: "Review the plan with the team" } }, both)).toBe(
+      'Set the title of "Review the plan" to "Review the plan with the team"',
+    );
+    expect(mutationWords({ op: "set_node_field", node: "n_extra", value: { estimate: 2 } }, both)).toBe('Set the estimate of "Follow up" to 2 days');
+  });
 });
 
 describe("conditionWords", () => {

@@ -18,7 +18,7 @@ import type { Authored } from "./target.ts";
 /** Where `Done` goes: the page with edit mode off. */
 function doneAddress(authored: Authored, view: GraphView, search: string, node: string | undefined): string {
   if ("journey" in authored.target) {
-    return graphPath(authored.target.journey, { ...view, edit: false }, {}, search);
+    return graphPath(authored.target.journey, { ...view, edit: false }, authored.proposal === undefined ? {} : { node, proposal: authored.proposal.id }, search);
   }
   // The same address the header's Done editing goes to: the node stays open.
   return editAddress(authored.target.route, search, false, node, authored.proposal?.id);
@@ -26,9 +26,16 @@ function doneAddress(authored: Authored, view: GraphView, search: string, node: 
 
 /** What the edits are, said for the page they land on. */
 function Line({ authored }: { authored: Authored }) {
+  if (authored.proposal !== undefined) {
+    return (
+      <span data-testid="edit-line">
+        <strong>Editing</strong> &quot;{authored.proposal.title}&quot;. Changes save into the proposal.
+      </span>
+    );
+  }
   if ("journey" in authored.target) {
     return (
-      <span>
+      <span data-testid="edit-line">
         <strong>Editing</strong> this journey. Changes save as you go.
       </span>
     );
@@ -36,7 +43,7 @@ function Line({ authored }: { authored: Authored }) {
   const name = authored.route?.header.name ?? authored.target.route;
   return (
     <span data-testid="edit-line">
-      <strong>Editing</strong> {authored.proposal === undefined ? `${name}. Your changes collect in a proposal until you publish them.` : `"${authored.proposal.title}". Your changes collect in it until you publish them.`}
+      <strong>Editing</strong> {name}. Your changes collect in a proposal until you publish them.
     </span>
   );
 }

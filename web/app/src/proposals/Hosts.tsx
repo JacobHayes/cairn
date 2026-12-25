@@ -124,19 +124,17 @@ function JourneyReviewing({ id, selected, review, refetch, before, children }: O
   const deployment = useDeployment();
   const proposal = review.proposal;
   const creates = before === undefined;
-  const edits = useEdits(review, refetch);
-  const draft = edits.kept?.draft ?? proposal.draft;
-  const local = useJourneyAfter(before, proposal, draft);
+  const local = useJourneyAfter(before, proposal);
   const created = useCreatedAfter(id, review, creates);
   const after = creates ? created.after : local.value?.after;
+  const present = useMemo(() => (after === undefined ? undefined : new Set((after.journey.graph.nodes ?? []).map((node) => node.key))), [after]);
+  const edits = useEdits(review, refetch, present);
   const known = after !== undefined;
   // Apply is held until the journey after is derived for the proposal as it stands (a created one's, or the local preview's).
   const previewed = creates ? created.current : local.current;
   const previewOf = local.value?.preview;
   const model = useLayerModel({
     review,
-    draft,
-    kept: edits.kept,
     local: previewOf,
     localError: local.error,
     previewed,
@@ -237,12 +235,9 @@ function RouteReviewing({ id, selected, review, refetch, before, children }: Omi
   const { shown: after, route } = shownAfter(review.after);
   const present = useMemo(() => (after === undefined ? undefined : new Set((after.graph.nodes ?? []).map((node) => node.key))), [after]);
   const edits = useEdits(review, refetch, present);
-  const draft = edits.kept?.draft ?? proposal.draft;
   const known = after !== undefined;
   const model = useLayerModel({
     review,
-    draft,
-    kept: edits.kept,
     local: undefined,
     localError: undefined,
     previewed: true,
@@ -316,8 +311,6 @@ function DeploymentReviewing({ review, refetch, before, children }: Omit<Deploym
   const proposal = review.proposal;
   const model = useLayerModel({
     review,
-    draft: edits.kept?.draft ?? proposal.draft,
-    kept: edits.kept,
     local: undefined,
     localError: undefined,
     previewed: true,

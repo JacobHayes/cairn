@@ -208,7 +208,7 @@ export function Breakdown({ authored, node }: NodeEditorProps) {
         >
           {proposing ? "Propose the breakdown" : "Break it down"}
         </Button>
-        {isJourney(authored) ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
+        {isJourney(authored) && authored.proposal === undefined ? <Check label="Propose instead" checked={proposing} onChange={(next) => { setProposing(next ? true : undefined); }} testId="propose-instead" /> : null}
         {isJourney(authored) && node.placeholder === true ? (
           <Button disabled={write.disabled} onClick={() => void write.run([{ op: "set_atomic", node: node.key, atomic: !atomic }])}>
             {atomic ? "Needs breaking down after all" : "Mark atomic: nothing to break down"}

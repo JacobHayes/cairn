@@ -24,27 +24,17 @@ import type { ProposalWrite } from "./write.ts";
 import { identityLabel } from "../people/label.ts";
 import type { UnsavedForm } from "../authoring/unsaved.ts";
 
-/** The reviewer's edits not yet saved, and the proposal revision they started from (H5). */
-export interface Kept {
-  base: number;
-  draft: ProposalDraft;
-}
-
-/** What the review does to the proposal: the reviewer's edits and the writes that save, refresh, apply, or discard (I6). */
+/** What the review does to the proposal: immediate draft edits and the writes that refresh, apply, or discard (I6). */
 export interface Reviewing {
   write: ProposalWrite;
-  kept: Kept | undefined;
   editing: boolean;
-  /** The editors holding a value with a problem, or one the engine has not passed yet. */
+  /** The editors holding input not yet saved. */
   invalid: ReadonlySet<string>;
-  /** The route editor's forms holding input the proposal does not, each a way to find it again. */
+  /** Authoring forms holding input the proposal does not, each a way to find it again. */
   unsent: readonly UnsavedForm[];
-  setInvalid: (editor: string, held: boolean) => void;
   blockers: Blocker[];
+  /** Saves `next` immediately into the proposal at its current revision (`edit_proposal`). */
   edit: (next: ProposalDraft) => void;
-  drop: () => void;
-  rebase: () => void;
-  save: () => void;
   refresh: () => void;
   /** Applies the proposal at the revision on screen (`applyRevision`); nothing to send while it is being redrawn. `landed` is called once the apply is committed, never for a refused or stale answer. */
   apply: (landed: (outcome: Outcome) => void) => void;
@@ -52,7 +42,7 @@ export interface Reviewing {
   discard: (landed: (outcome: Outcome) => void) => void;
 }
 
-/** What the layer shows of the proposal, worked out from it as edited and the destination before and after. */
+/** What the layer shows of the proposal, worked out from it as saved and the destination before and after. */
 export interface LayerModel {
   draft: ProposalDraft;
   /** The destination after is known, so the marks and the frontier after can be shown. */
@@ -60,8 +50,6 @@ export interface LayerModel {
   preview: ProposalPreview;
   /** What the proposal does, in counts: the engine's outline, its node counts the ones the layer marks (a mutation that changes nothing is not a change) once the destination after is known. */
   outline: ProposalOutline;
-  /** The preview is of the reviewer's edits (a journey's), or of the proposal as saved. */
-  previewOfEdits: boolean;
   /** The local preview's failure, when the engine refused it. */
   previewError: string | undefined;
   /** The preview is of the proposal at the revision on screen, or the one before is still being replaced. */
@@ -72,9 +60,9 @@ export interface LayerModel {
   marks: Record<string, DiffMark>;
   entries: ReviewEntry[];
   names: Names;
-  /** The unresolved items by index, as the preview of the edits or the items themselves say. */
+  /** The unresolved items by index, as the preview says. */
   unresolved: ReadonlyMap<number, UnresolvedReason>;
-  /** The edits are newer than the preview that says which items still need a choice. */
+  /** The preview is still settling for the proposal revision on screen. */
   checking: boolean;
   today: string;
   editable: boolean;

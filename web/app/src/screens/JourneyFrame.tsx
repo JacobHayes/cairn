@@ -27,7 +27,7 @@ import { JourneyCard } from "../journeys/JourneyCard.tsx";
 import { SummaryPage } from "../summary/SummaryPage.tsx";
 import { useJourneyTarget } from "../journeys/useJourneyTarget.ts";
 import { isStock, JOURNEY_OFFERS, useViewState, ViewStateContext } from "../journeys/view.ts";
-import { Band, ProposalHeading } from "../proposals/Band.tsx";
+import { ApplyButton, Band, ProposalHeading } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { JourneyLayerHost } from "../proposals/Hosts.tsx";
 import { useLayer, useReviewing } from "../proposals/layer.ts";
@@ -125,8 +125,8 @@ function InspectorSlot({
   const journey = ready.journey.header.id;
   const layer = useLayer();
   const insertable = useMemo(() => (inserting.at === undefined ? undefined : journeyAuthored(ready)), [ready, inserting.at]);
-  // The layer: the proposal is what is being inspected while it is under review; one that is over shows its rail until a node is opened.
-  if (layer?.review !== undefined && (layer.mode === "reviewing" || (selected === undefined && edge === undefined))) {
+  // The layer: the proposal is what is being inspected while it is under review (unless editing a selected node); one that is over shows its rail until a node is opened.
+  if (layer?.review !== undefined && ((layer.mode === "reviewing" && !(authored !== undefined && selected !== undefined)) || (selected === undefined && edge === undefined))) {
     return <Rail selected={selected} edge={edge} view={ready} />;
   }
   if (inserting.at !== undefined && insertable !== undefined) {
@@ -147,11 +147,12 @@ function InspectorSlot({
     return null;
   }
   if (selected !== undefined) {
+    const scope = authored === undefined ? journey : domainOf(authored);
     return (
-      <Inspector focus={`${journey}:${selected}`}>
+      <Inspector focus={`${scope}:${selected}`}>
         {screen === "walk" ? <BackToPass /> : null}
-        {/* Keyed by journey and node, so every form and rejection in it is that node's. */}
-        <NodePanel key={`${journey}:${selected}`} view={ready} nodeKey={selected} live extra={structure} />
+        {/* Keyed by target (or proposal) and node, so every form and rejection in it is that node's. */}
+        <NodePanel key={`${scope}:${selected}`} view={ready} nodeKey={selected} live={layer?.mode !== "reviewing"} extra={structure} />
       </Inspector>
     );
   }
@@ -187,6 +188,32 @@ function SummaryNote() {
   );
 }
 
+function useJourneyAuthored(ready: Ready, planned: boolean, edit: boolean, writable: boolean, layer: ReturnType<typeof useLayer>) {
+  const proposal = layer?.review?.proposal;
+  // Only attach authoring when `ready` is the derived preview of `proposal.revision`, never a stale preview or the before-graph.
+  const editingLayer =
+    planned &&
+    edit &&
+    layer?.mode === "reviewing" &&
+    layer.drawnAs === "after" &&
+    layer.model?.checking === false &&
+    proposal !== undefined &&
+    proposal.status === "open" &&
+    layer.review?.stale == null
+      ? layer
+      : undefined;
+  const authored = useMemo(
+    () =>
+      editingLayer !== undefined && proposal !== undefined
+        ? journeyAuthored(ready, { id: proposal.id, title: proposal.draft.title, revision: proposal.revision, baseRevision: proposal.draft.destination_revision })
+        : planned && edit && writable && layer === undefined
+          ? journeyAuthored(ready)
+          : undefined,
+    [ready, planned, edit, writable, layer, editingLayer, proposal],
+  );
+  return { editingLayer, authored };
+}
+
 function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<FrameProps, "id">) {
   const { search } = useLocation();
   const addresses = useNodeAddresses();
@@ -205,7 +232,7 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
   const writable = useWritable(ready);
   const target = useJourneyTarget();
   const planned = screen === "graph";
-  const authored = useMemo(() => (planned && view.edit && writable ? journeyAuthored(ready) : undefined), [ready, planned, view.edit, writable]);
+  const { editingLayer, authored } = useJourneyAuthored(ready, planned, view.edit, writable, layer);
   const drawing = useEdgeDrawing(authored);
   // The set is the frame's, so it survives a switch between the graph and the list; each opens a node on its own screen.
   const selection = useSelection(selected, (node) => void navigate(node === undefined ? addresses.close() : addresses.open(node)));
@@ -232,8 +259,17 @@ function ReadyFrame({ ready, screen, selected, edge }: { ready: Ready } & Omit<F
       <div className="ws-fill journey-frame" data-testid="journey-frame" data-screen={screen} data-layer={layer?.mode}>
         <div className="ws-head stack journey-head">
           <JourneyHeader ready={ready} view={authored === undefined ? { ...view, edit: false } : view} screen={screen} selected={selected} />
-          <Band />
-          {authored === undefined ? null : <EditBand authored={authored} view={view} drawing={drawing} header={<HeaderEditor ready={ready} />} onAdded={(node) => { void navigate(graphPath(ready.journey.header.id, view, { node: node.key }, search)); }} />}
+          {editingLayer === undefined ? <Band /> : null}
+          {authored === undefined ? null : (
+            <EditBand
+              authored={authored}
+              view={view}
+              drawing={drawing}
+              header={<HeaderEditor ready={ready} authored={authored} />}
+              publish={editingLayer === undefined ? undefined : <ApplyButton layer={editingLayer} />}
+              onAdded={(added) => { void navigate(graphPath(ready.journey.header.id, view, { node: added.key, proposal: authored.proposal?.id }, search)); }}
+            />
+          )}
         </div>
         <div className={fills ? "ws-canvas journey-body" : "journey-body journey-scroll stack"}>
           <Workspace ready={ready} view={view} screen={screen} selected={selected} edge={line} authored={authored} drawing={drawing} selection={selection} preview={inserting.preview} onCard={setWalkCard} />

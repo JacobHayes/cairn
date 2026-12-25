@@ -116,9 +116,9 @@ export const LOCAL_USER = "u_local";
  * journey's patch names the deployment revision it saw (E6): the service holds the patch that
  * leaves an identity reference to it, so the page does not decide which writes do.
  */
-export function authoredPatchOf(authored: Authored, mutations: Mutation[], base = authored.revision, id = newPatchId()): Schema<"Patch"> {
+export function authoredPatchOf(authored: Authored, mutations: Mutation[], base = authored.revision, id = newPatchId(), deployment = authored.deploymentRevision): Schema<"Patch"> {
   const patch: Schema<"Patch"> = { id, target: authored.target, base_revision: base, mutations };
-  return "journey" in authored.target ? { ...patch, deployment_revision: authored.deploymentRevision } : patch;
+  return "journey" in authored.target ? { ...patch, deployment_revision: deployment } : patch;
 }
 
 /** A local apply's failure as a preview: the engine's rejection, or why there is no preview. */
@@ -140,12 +140,13 @@ interface PreviewArgs {
 /** The preview of `mutations` against `authored`, applied locally by the derive worker. */
 export async function previewOf({ deriver, user, authored, mutations }: PreviewArgs): Promise<Preview> {
   // A route's patch is applied to the route as read, at its revision: a proposal that creates the route is drafted against 0, and the route it leaves has the revision of its creation.
-  const patch = authoredPatchOf(authored, mutations, authored.route?.revision ?? authored.revision);
+  // A journey proposal's patch is applied to the derived journey held under its slot, at its revision.
+  const patch = authoredPatchOf(authored, mutations, authored.route?.revision ?? authored.previewRevision ?? authored.revision);
   const actor = { user };
   const at = new Date().toISOString();
   try {
     if ("journey" in authored.target) {
-      const applied = await deriver.apply(authored.target.journey, { patch, at, actor });
+      const applied = await deriver.apply(authored.slot ?? authored.target.journey, { patch, at, actor });
       return { outcome: "accepted", consequences: applied.consequences };
     }
     const request = { patch, at, actor, today: authored.today, deployment: authored.deployment, versions: authored.versions };
@@ -172,10 +173,10 @@ export function authorCommand(authored: Authored, mutations: Mutation[], base: B
   if (proposal !== undefined) {
     return { kind: "patch", patch: { id, target: authored.target, base_revision: base.revision, mutations }, note: titled(proposal.title), proposal: proposal.id };
   }
-  if (authored.proposal !== undefined && "route" in authored.target) {
+  if (authored.proposal !== undefined) {
     return { kind: "patch", patch: { id, target: authored.target, base_revision: base.revision, mutations }, proposal: authored.proposal.id, proposalRevision: base.proposal ?? authored.proposal.revision };
   }
-  return { kind: "patch", patch: authoredPatchOf(authored, mutations, base.revision, id) };
+  return { kind: "patch", patch: authoredPatchOf(authored, mutations, base.revision, id, base.deployment) };
 }
 
 /** The write's first phase: what the engine says of `mutations`, as the rejection that stops it, or none. */
@@ -250,8 +251,8 @@ const AT_ONCE_PREVIEW = previewSource(DERIVE);
 
 /** The key of a preview: the target is what it is of; the revisions it is read against, the day, the viewer and the mutations are what it is read from. */
 export function previewKey(deriver: Deriver, user: string, authored: Authored, mutations: Mutation[]): ReadKey<PreviewArgs> {
-  const { target, revision, deploymentRevision, today, route } = authored;
-  return { of: [JSON.stringify(target)], freshness: [revision, deploymentRevision, today, route?.revision, authored.graph, user, JSON.stringify(mutations)], args: { deriver, user, authored, mutations } };
+  const { target, revision, previewRevision, slot, deploymentRevision, today, route } = authored;
+  return { of: [JSON.stringify(target), slot ?? ""], freshness: [revision, previewRevision, deploymentRevision, today, route?.revision, authored.graph, user, JSON.stringify(mutations)], args: { deriver, user, authored, mutations } };
 }
 
 function usePreviewRead(source: ReadSource<PreviewArgs, Preview>, authored: Authored, mutations: Mutation[] | undefined): Preview | undefined {

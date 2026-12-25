@@ -1,12 +1,11 @@
-// The review state of a proposal under the layer (C14, I6): the reviewer's edits kept in the tab
-// until saved, the writes that save, refresh, apply and discard, and the model the views and the
-// rail read, worked out from the proposal as edited and the destination before and after.
+// The review state of a proposal under the layer (C14, I6): immediate writes that edit, refresh,
+// apply and discard, and the model the views and the rail read, worked out from the proposal as
+// saved and the destination before and after.
 import type { Schema } from "@cairn/client";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type { Graph } from "../authoring/graph.ts";
 import { PREVIEW_SETTLE_MS } from "../authoring/write.ts";
-import { useDraft } from "../data/drafts.ts";
 import type { Deployment, Deriver, Host, RouteVersion } from "../data/host.ts";
 import { beforeWork, previewPolicy, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import type { ProposalReview } from "../data/proposals.ts";
@@ -16,67 +15,43 @@ import type { Ready } from "../detail/model.ts";
 import { addedRoles, insertionMembers } from "../insert/model.ts";
 import { useRouteNames } from "../insert/read.ts";
 import type { Outcome } from "./landing.ts";
-import { applyRevision, layerMarks, type Kept, type LayerModel, type ProposalOutline, type Reviewing } from "./layer.ts";
+import { applyRevision, layerMarks, type LayerModel, type ProposalOutline, type Reviewing } from "./layer.ts";
 import { useUnsavedForms } from "../authoring/unsaved.ts";
-import { ADD_NODE_EDITOR, AUTHORING_EDITOR, applyBlockers, type DiffMark, type Proposal, type ProposalDraft, type ProposalPreview, type UnresolvedReason } from "./model.ts";
-import { useNodeTyped } from "./typed.ts";
+import { AUTHORING_EDITOR, applyBlockers, type DiffMark, type Proposal, type ProposalDraft, type ProposalPreview, type UnresolvedReason } from "./model.ts";
 import { namesOf } from "./words.ts";
 import { useProposalWrite } from "./write.ts";
 
-/** The editors holding a value with a problem, by name, and how one reports it. */
-function useInvalidEditors() {
-  const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
-  const setInvalid = useCallback((editor: string, held: boolean) => {
-    setInvalidSet((current) => {
-      if (current.has(editor) === held) {
-        return current;
-      }
-      const next = new Set(current);
-      if (held) {
-        next.add(editor);
-      } else {
-        next.delete(editor);
-      }
-      return next;
-    });
-  }, []);
-  return { invalid, setInvalid };
-}
+const NO_EDITORS: ReadonlySet<string> = new Set();
 
-/** The reviewer's edits to a proposal and the writes that carry them (I6): kept in the tab until saved. */
+/** The writes that act on a proposal (I6), and any authoring forms holding unsaved input for it. */
 export function useEdits(review: ProposalReview, refetch: () => void, present?: ReadonlySet<string>) {
   const proposal = review.proposal;
   const id = proposal.id;
   const write = useProposalWrite(`proposal:${id}`, proposal.draft.title);
-  const [kept, setKept] = useDraft<Kept>(`proposal:${id}`);
-  const { invalid: problems, setInvalid } = useInvalidEditors();
-  // A node typed in the additions and not yet added is left out of the proposal: Apply waits for it, whichever editor is shown.
-  const typed = useNodeTyped(id);
-  // A route's forms hold changes the proposal does not until they are saved: Apply waits for them too, while the proposal's graph (`present`) still holds their node.
-  const unsent = useUnsavedForms(typeof proposal.destination === "object" && "route" in proposal.destination ? id : undefined, present);
-  const forms = unsent.length > 0;
-  const invalid = useMemo(() => new Set([...problems, ...(typed ? [ADD_NODE_EDITOR] : []), ...(forms ? [AUTHORING_EDITOR] : [])]), [problems, typed, forms]);
+  // Authoring forms hold changes the proposal does not until they are saved: Apply waits for them while the proposal's graph (`present`) still holds their node.
+  const unsent = useUnsavedForms(proposal.destination === "deployment" ? undefined : id, present);
+  const invalid = useMemo(() => (unsent.length > 0 ? new Set([AUTHORING_EDITOR]) : NO_EDITORS), [unsent.length]);
   /** Reads the proposal again once a write landed, if the review is still there to read it. */
   const reread = () => {
     if (write.mounted()) {
       refetch();
     }
   };
-  return { write, kept, setKept, invalid, unsent, editing: invalid.size > 0, setInvalid, reread };
+  return { write, invalid, unsent, editing: invalid.size > 0, reread };
 }
 
 export type Edits = ReturnType<typeof useEdits>;
 
 /**
- * I6: the review's actions over the edits. Apply sends the revision the layer has drawn, when
- * that is the latest (`applyRevision`). Once an apply or a discard is committed, the review is over:
- * the band and the rail's `landed` takes the person to the result, which it does also for a write
- * that needed a Retry from the sync chip first (an apply or a discard waits through the Retry). A refused or stale
- * answer keeps them on the review with its reason. `landed` does not move a person who is no
- * longer on the proposal's address.
+ * I6: the review's actions. Each item choice or dropped mutation saves immediately via `edit_proposal`.
+ * Apply sends the revision the layer has drawn, when that is the latest (`applyRevision`). Once an
+ * apply or a discard is committed, the review is over: the band and the rail's `landed` takes the
+ * person to the result, which it does also for a write that needed a Retry from the sync chip first
+ * (an apply or a discard waits through the Retry). A refused or stale answer keeps them on the
+ * review with its reason. `landed` does not move a person who is no longer on the proposal's address.
  */
 export function reviewing(edits: Edits, review: ProposalReview, preview: ProposalPreview | undefined, drawn: number | undefined): Reviewing {
-  const { write, kept, invalid, unsent, setKept, editing, setInvalid, reread } = edits;
+  const { write, invalid, unsent, editing, reread } = edits;
   const proposal = review.proposal;
   const id = proposal.id;
   const done = (outcome: Outcome, landed: (outcome: Outcome) => void) => (answer: Awaited<ReturnType<typeof write.run>>) => {
@@ -88,36 +63,16 @@ export function reviewing(edits: Edits, review: ProposalReview, preview: Proposa
   };
   return {
     write,
-    kept,
     editing,
     invalid,
     unsent,
-    setInvalid,
-    blockers: applyBlockers({ proposal, dirty: kept !== undefined, editing, stale: review.stale != null, preview: drawn === undefined ? undefined : preview }),
+    blockers: applyBlockers({ proposal, editing, stale: review.stale != null, preview: drawn === undefined ? undefined : preview }),
     edit: (next) => {
-      setKept({ base: kept?.base ?? proposal.revision, draft: next });
-    },
-    drop: () => {
-      setKept(undefined);
-    },
-    /** H5: the reviewer's edits kept, to be saved over the proposal as it now stands. */
-    rebase: () => {
-      if (kept !== undefined) {
-        setKept({ base: proposal.revision, draft: kept.draft });
-      }
-      write.dismiss();
-    },
-    save: () => {
-      if (kept !== undefined && !editing) {
-        void write.run({ op: "edit", destination: proposal.destination, proposal: id, request: { base_revision: kept.base, draft: kept.draft } }).then((answer) => {
-          if (answer !== undefined) {
-            setKept(undefined);
-          }
-          if (answer !== undefined && !isPatchAnswer(answer)) {
-            reread();
-          }
-        });
-      }
+      void write.run({ op: "edit", destination: proposal.destination, proposal: id, request: { base_revision: proposal.revision, draft: next } }).then((answer) => {
+        if (answer !== undefined && !isPatchAnswer(answer)) {
+          reread();
+        }
+      });
     },
     refresh: () => {
       void write.run({ op: "refresh", destination: proposal.destination, proposal: id, request: { base_revision: proposal.revision } }).then((answer) => {
@@ -218,23 +173,24 @@ const JOURNEY_AFTER: ReadSource<AfterArgs, JourneyAfter> = {
   },
 };
 
-/** The read of a journey proposal's preview: what it holds, its failure, and whether it is of the edits now on screen. */
-export function useJourneyAfter(before: Ready | undefined, proposal: Proposal, draft: ProposalDraft) {
+/** The read of a journey proposal's preview as saved: what it holds, its failure, and whether it is of the proposal revision on screen. */
+export function useJourneyAfter(before: Ready | undefined, proposal: Proposal) {
   const { deriver, host } = useSession();
+  const draft = proposal.draft;
   // Only an open proposal is previewed here: one applied or discarded has nothing left to apply.
   const key =
     before === undefined || proposal.status !== "open"
       ? undefined
       : {
           of: [before.journey.header.id, proposal.id],
-          freshness: [JSON.stringify(before.key), proposal.revision, JSON.stringify(draft)],
+          freshness: [JSON.stringify(before.key), proposal.revision],
           args: { host, deriver, before, proposal, draft },
         };
   const { view } = useKeyedRead(JOURNEY_AFTER, key);
   const value = valueOf(view);
   return {
     value,
-    /** The read is of the proposal and edits on screen now, not the earlier ones it is replacing. */
+    /** The read is of the proposal revision on screen now, not the earlier one it is replacing. */
     current: view.status === "current",
     error: view.status === "failed" || view.status === "behind" ? view.error.message : undefined,
     gone: view.status === "gone",
@@ -244,10 +200,7 @@ export function useJourneyAfter(before: Ready | undefined, proposal: Proposal, d
 /** What the model is made from. */
 export interface ModelArgs {
   review: ProposalReview;
-  /** The edits on screen, or the proposal as saved. */
-  draft: ProposalDraft;
-  kept: Kept | undefined;
-  /** The preview of the edits (a journey's), or none, the host's being the proposal as saved. */
+  /** The local preview of a journey proposal as saved, or none, the host's being used directly. */
   local: ProposalPreview | undefined;
   localError: string | undefined;
   /** The preview is of what is on screen now. */
@@ -260,26 +213,22 @@ export interface ModelArgs {
   writing: boolean;
 }
 
-/** What a review shows, worked out from the proposal as edited and the graphs before and after it. */
+/** What a review shows, worked out from the proposal as saved and the graphs before and after it. */
 export function useLayerModel(args: ModelArgs): LayerModel {
-  const { review, draft, kept, local, localError, previewed, before, after, deployment, writing } = args;
+  const { review, local, localError, previewed, before, after, deployment, writing } = args;
   const proposal = review.proposal;
+  const draft = proposal.draft;
   const sessionToday = useToday();
-  // A journey's preview follows the edits; any other's is the host's, of the proposal as saved.
-  const previewOfEdits = local !== undefined;
   const preview = local ?? review.preview;
   // A candidate that breaks a rule has no destination after; that is not an empty graph, so nothing is compared.
   const known = after !== undefined;
   const nameOf = useRouteNames();
   const members = useMemo(() => insertionMembers(before, after, nameOf), [before, after, nameOf]);
-  const current = previewOfEdits || kept === undefined;
-  // Which items still need a choice is known only from a preview of the edits on screen.
-  const settled = current && previewed;
-  const unresolved = useMemo(() => (settled ? new Map((preview.unresolved ?? []).map((item) => [item.item, item.reason])) : new Map<number, UnresolvedReason>()), [settled, preview.unresolved]);
+  const unresolved = useMemo(() => (previewed ? new Map((preview.unresolved ?? []).map((item) => [item.item, item.reason])) : new Map<number, UnresolvedReason>()), [previewed, preview.unresolved]);
   const marked = useMemo(() => layerMarks({ before, after, items: draft.items ?? [], known, members }), [before, after, draft.items, known, members]);
   const added = useMemo<Graph>(() => ({ nodes: (draft.mutations ?? []).flatMap((mutation) => (mutation.op === "add_node" ? [mutation.node] : [])) }), [draft.mutations]);
   const today = args.today ?? sessionToday;
-  const names = useMemo(() => namesOf([added, before, after], deployment ?? { revision: 0 }, today), [added, before, after, deployment, today]);
+  const names = useMemo(() => namesOf([before, after, added], deployment ?? { revision: 0 }, today), [before, after, added, deployment, today]);
   const outline = useMemo<ProposalOutline>(
     () => (known ? { ...preview.outline, nodes_added: markedCount(marked.marks, "added"), nodes_changed: markedCount(marked.marks, "changed"), nodes_removed: markedCount(marked.marks, "removed") } : preview.outline),
     [known, preview.outline, marked.marks],
@@ -289,7 +238,6 @@ export function useLayerModel(args: ModelArgs): LayerModel {
     known,
     preview,
     outline,
-    previewOfEdits,
     previewError: localError,
     previewed,
     before,
@@ -299,7 +247,7 @@ export function useLayerModel(args: ModelArgs): LayerModel {
     entries: marked.entries,
     names,
     unresolved,
-    checking: !settled,
+    checking: !previewed,
     today,
     editable: proposal.status === "open" && !writing,
   };

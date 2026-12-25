@@ -9,7 +9,7 @@ import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { openJourneyCard } from "./around.ts";
 import { addNode, formField, openEditing } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
-import { apply, blockers, discard, draftBreakdown, graphRoom, marginIn, moveJourneyOn, pickNode, reviewOpen } from "./proposals.ts";
+import { apply, blockers, discard, draftBreakdown, graphRoom, marginIn, moveJourneyOn, reviewOpen } from "./proposals.ts";
 import { derivedRevision, expectAddress, goTo, nodeCard, open, openFromCanvas, readable, setDepth, syncChip, whenSettled } from "./shell.ts";
 
 /** The drafted proposal is listed in its journey's Proposals tab and on Home, and opens under the journey. */
@@ -260,57 +260,44 @@ test("C14: on a desktop and then a phone the layer opens the graph on its first 
   await firstChangeFramed(page, journey, layered, { width: 390, height: 844 });
 });
 
-test("C14, A1a: a node a reviewer adds to a proposal is checked as it is typed, and its editor keeps an edit until the engine has passed it", async ({ page }) => {
+test("C14, I6: a journey proposal offers Edit mode that saves additions directly into the proposal, and Drop removes a change immediately", async ({ page }) => {
   await draftBreakdown(page);
+  await page.getByTestId("edit-proposal").click();
+  await expect(page.getByTestId("edit-line")).toContainText("Changes save into the proposal.");
+  const key = await addNode(page, "action", "Extra step");
+  await expect(nodeCard(page, key)).toHaveAttribute("data-diff", "added");
+  await page.getByTestId("edit-done").click();
+  await page.getByTestId("back-to-proposal").click();
   const changes = page.getByTestId("all-changes");
   if ((await whenSettled(page, () => changes.getAttribute("open"))) === null) {
     await changes.locator("summary").first().click();
   }
-  await page.getByTestId("proposal-additions").locator("summary").first().click();
-  const adder = page.getByTestId("proposal-add-node");
-  const add = adder.getByRole("button", { name: "Add a node" });
-  // Labels are visible, and a title past the limit says so at the box and holds the button.
-  for (const label of ["Kind", "Title", "Inside"]) {
-    await expect(adder.locator(".label", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
-  }
-  await adder.getByLabel("New node title").fill("t".repeat(300));
-  await expect(adder.getByTestId("problem")).toContainText("256");
-  await expect(adder.getByLabel("New node title")).toHaveAttribute("aria-invalid", "true");
-  await expect(add).toBeDisabled();
-  await adder.getByLabel("New node title").fill("Extra step");
-  await expect(adder.getByTestId("problem")).toHaveCount(0);
-  await add.click();
-  // Its editor: Done waits while the title is refused, and keeps the title once it is fine.
   const added = page.locator('[data-testid="change"][data-op="add_node"]', { hasText: "Extra step" });
   await expect(added).toBeVisible();
-  await added.getByRole("button", { name: "Edit" }).click();
-  const title = added.getByTestId("added-node-form").getByLabel("Title", { exact: true });
-  await title.fill("x".repeat(300));
-  await expect(added.getByRole("button", { name: "Done" })).toBeDisabled();
-  await title.fill("Renamed step");
-  await added.getByRole("button", { name: "Done" }).click();
-  await expect(page.locator('[data-testid="change"][data-op="add_node"]', { hasText: "Renamed step" })).toBeVisible();
+  await added.getByRole("button", { name: "Drop" }).click();
+  await expect(added).toHaveCount(0);
+  await expect(page.getByTestId("unsaved")).toHaveCount(0);
 });
 
-test("C14: a node typed in a proposal's additions survives switching to another node's editor, and the hold says what it is", async ({ page }) => {
-  await draftBreakdown(page);
-  const changes = page.getByTestId("all-changes");
-  if ((await whenSettled(page, () => changes.getAttribute("open"))) === null) {
-    await changes.locator("summary").first().click();
+test("C14, B8: resolving review item choices saves immediately and enables Apply with no Save the edits button", async ({ page }) => {
+  await open(page, "/routes/platform-hiring/proposals/pr_save_hiring");
+  await reviewOpen(page);
+  await expect(page.getByTestId("save-proposal")).toHaveCount(0);
+  await expect(page.getByTestId("apply-proposal")).toHaveAttribute("data-blockers", /unresolved/);
+  // Resolve every pending identity mapping in turn.
+  for (;;) {
+    const item = page.getByTestId("to-decide-item").first();
+    if ((await whenSettled(page, () => item.count())) === 0) {
+      break;
+    }
+    await item.getByRole("button").click();
+    const picker = page.getByTestId("review-item").locator('select[aria-label="Map to"]').first();
+    await picker.selectOption("default_owner");
+    await expect(page.getByTestId("unsaved")).toHaveCount(0);
+    await page.getByTestId("back-to-proposal").click();
   }
-  const additions = page.getByTestId("proposal-additions");
-  await additions.locator("summary").first().click();
-  await page.getByTestId("proposal-add-node").getByLabel("New node title").fill("Kept while away");
-  // A node typed and not added is no problem to fix: the hold says to add or clear it.
-  await expect(page.getByTestId("apply-waits")).toContainText("the node you are adding to be added or cleared");
-  await expect(page.getByTestId("apply-waits")).not.toContainText("fixed or dropped");
-  // Another node's editor takes the rail; coming back finds the title and the additions open on it.
-  await pickNode(page, "n_workload");
-  // The typed node still holds Apply while another editor is shown.
-  expect(await blockers(page)).toContain("editing");
-  await page.getByRole("link", { name: /The proposal/ }).click();
-  await expect(page.getByTestId("proposal-additions")).toHaveAttribute("open", "");
-  await expect(page.getByTestId("proposal-add-node").getByLabel("New node title")).toHaveValue("Kept while away");
+  await expect.poll(() => blockers(page)).toEqual([]);
+  await expect(page.getByTestId("save-proposal")).toHaveCount(0);
 });
 
 test("I6: a node form saved with Propose instead opens a proposal for review, and applying it makes the change", async ({ page }) => {

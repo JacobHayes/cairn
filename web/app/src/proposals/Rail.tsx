@@ -9,9 +9,8 @@ import { useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 
 import type { Kind, Role } from "../authoring/graph.ts";
-import { treeOf } from "../authoring/graph.ts";
 import { valueOf } from "../data/keyed-read.ts";
-import { useDeployment, useJourney, useUserWords } from "../data/react.ts";
+import { useJourney, useUserWords } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
 import { NodePanel } from "../detail/NodeDetail.tsx";
 import { Section } from "../detail/parts.tsx";
@@ -24,7 +23,7 @@ import { Badge, Button } from "../ui/kit.tsx";
 import { namedList } from "../ui/words.ts";
 import { Markdown } from "../ui/markdown.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
-import { Additions, ChangeList } from "./Changes.tsx";
+import { ChangeList } from "./Changes.tsx";
 import { Problem } from "./Entries.tsx";
 import type { DrawnLine } from "../canvas/tiles.ts";
 import { RailLine, useLineOf, type LineOf } from "./lineSlot.tsx";
@@ -32,7 +31,7 @@ import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
 import { useLand } from "./landing.ts";
 import { identityDiff, useLayer, type Layer, type LayerModel, type Reviewing } from "./layer.ts";
-import { ADD_NODE_EDITOR, AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type Blocker, type DiffKind, type Proposal } from "./model.ts";
+import { AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type Blocker, type DiffKind, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
 import { subjectOf, violationNode } from "../data/writes.ts";
@@ -44,19 +43,17 @@ import "./proposals.css";
 /** What each thing that stops an apply says, in the rail's "Apply waits for" line and on Apply's hover. */
 const BLOCKER_WORDS: Record<Exclude<Blocker, "editing">, string> = {
   not_open: "it is no longer open",
-  unsaved: "your unsaved edits",
   stale: "a refresh",
   unresolved: "the choices below",
   invalid: "the proposal to be valid",
   no_preview: "its preview",
 };
 
-/** What an editor still holding something is waiting on, said for what it holds: a node typed and not added, input typed in a form and not saved (`unsent` names the forms), or an edit with a problem. */
+/** What an editor still holding something is waiting on, said for what it holds: input typed in a form and not saved (`unsent` names the forms), or an edit with a problem. */
 function editingWords(invalid: ReadonlySet<string>, unsent: readonly string[]): string[] {
   return [
-    ...(invalid.has(ADD_NODE_EDITOR) ? ["the node you are adding to be added or cleared"] : []),
     ...(invalid.has(AUTHORING_EDITOR) ? [`what you typed in ${namedList(unsent)} to be saved or cleared`] : []),
-    ...([...invalid].some((editor) => editor !== ADD_NODE_EDITOR && editor !== AUTHORING_EDITOR) ? ["an edit with a problem to be fixed or dropped"] : []),
+    ...([...invalid].some((editor) => editor !== AUTHORING_EDITOR) ? ["an edit with a problem to be fixed or dropped"] : []),
   ];
 }
 
@@ -130,40 +127,15 @@ function FrontierAfter({ layer, model }: { layer: Layer; model: LayerModel }) {
   );
 }
 
-/** What the rail says when the preview is not the whole story: the engine's refusal, edits not yet previewed, and a destination with no "after". */
+/** What the rail says when the preview is not the whole story: the engine's refusal, or a destination with no "after". */
 function PreviewNotes({ layer, model }: { layer: Layer; model: LayerModel }) {
-  const kept = layer.reviewing?.kept;
   return (
     <>
       {model.previewError === undefined ? null : <p className="callout callout-bad">No preview: {model.previewError}</p>}
-      {kept !== undefined && !model.previewOfEdits ? (
-        <p className="muted small" data-testid="preview-of-saved">
-          {layer.kind === "journey" ? "Previewing your edits..." : "The preview shows the proposal as saved: save your edits to preview them."}
-        </p>
-      ) : null}
       {model.known || layer.kind === "deployment" || (model.preview.violations ?? []).length === 0 ? null : (
         <p className="muted small" data-testid="no-graph-after">As it stands it breaks a rule, so the views show the destination as it is, with the changes it names marked.</p>
       )}
     </>
-  );
-}
-
-/** I6: the reviewer's edits not yet saved: kept, and saved or dropped from the rail, where they cannot be missed. */
-function Unsaved({ layer }: { layer: Layer }) {
-  const reviewing = layer.reviewing;
-  const proposal = layer.review?.proposal;
-  if (reviewing === undefined || reviewing.kept === undefined || proposal === undefined || proposal.status !== "open") {
-    return null;
-  }
-  return (
-    <span className="row callout" data-testid="unsaved">
-      <span>Unsaved edits</span>
-      {reviewing.kept.base === proposal.revision ? null : <span className="muted small">The proposal changed since you started editing.</span>}
-      <Button primary disabled={reviewing.write.disabled || reviewing.editing} onClick={reviewing.save} data-testid="save-proposal">
-        Save the edits
-      </Button>
-      <Button onClick={reviewing.drop}>Drop them</Button>
-    </span>
   );
 }
 
@@ -186,38 +158,16 @@ function SavedFromName({ journey }: { journey: string }) {
   return <>{view.status === "ready" ? view.journey.header.name : "a journey"}</>;
 }
 
-const NO_EDITORS: ReadonlySet<string> = new Set();
-
-/** The contexts the item and change lists read, over the proposal as edited. */
+/** The contexts the item and change lists read, over the proposal as saved. */
 function useContexts(layer: Layer, model: LayerModel) {
-  const deployment = useDeployment();
   const structure = model.after ?? model.before ?? { nodes: [] };
-  const tree = useMemo(() => treeOf(structure), [structure]);
   const roles: readonly Role[] = structure.roles ?? [];
   const kinds: readonly Kind[] = structure.participation_kinds ?? [];
   const reviewing = layer.reviewing;
-  const placeholder = (model.draft.mutations ?? []).find((mutation) => mutation.op === "add_node")?.node.parent ?? undefined;
   const edit = reviewing?.edit ?? (() => undefined);
-  const setInvalid = reviewing?.setInvalid ?? (() => undefined);
-  const invalid = reviewing?.invalid ?? NO_EDITORS;
   return {
     items: { draft: model.draft, edit, names: model.names, roles, kinds, unresolved: model.unresolved, checking: model.checking, editable: model.editable },
-    changes: {
-      draft: model.draft,
-      edit,
-      names: model.names,
-      tree,
-      roles,
-      deployment: deployment ?? { revision: 0, identities: [], aliases: {} },
-      today: model.today,
-      ready: layer.before,
-      editable: model.editable,
-      hasGraph: layer.kind !== "deployment",
-      proposal: layer.review?.proposal.id ?? "",
-      defaultParent: placeholder,
-      invalid,
-      setInvalid,
-    },
+    changes: { draft: model.draft, edit, names: model.names, editable: model.editable },
   };
 }
 
@@ -420,7 +370,6 @@ function ProposalBody({ layer, model, lineOf, onPick, onLine }: { layer: Layer; 
         <Section title="All its changes" testId="all-changes">
           <ChangeList context={contexts.changes} />
         </Section>
-        <Additions context={contexts.changes} />
       </div>
     </>
   );
@@ -513,10 +462,9 @@ export function Rail({ selected, edge, view }: { selected: string | undefined; e
               <div className="stack rail-notes" data-testid="rail-notes">
                 <HoldsLine holds={holds} blockers={reviewing.blockers} />
                 <StalePanel review={review} disabled={!model.editable} onRefresh={reviewing.refresh} />
-                <Problem write={reviewing.write} onRebase={reviewing.rebase} />
+                <Problem write={reviewing.write} onDismiss={reviewing.write.dismiss} />
                 <Receipt receipt={reviewing.write.receipt} />
                 <PreviewNotes layer={layer} model={model} />
-                <Unsaved layer={layer} />
                 <Violations layer={layer} model={model} />
               </div>
             }

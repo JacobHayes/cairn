@@ -3,7 +3,7 @@
 // reviewer's edits to its items and mutations.
 import { describe, expect, it } from "vitest";
 
-import type { Graph, Mutation } from "../authoring/graph.ts";
+import type { Graph } from "../authoring/graph.ts";
 import type { LineLink } from "../canvas/model.ts";
 import {
   applyBlockers,
@@ -14,12 +14,9 @@ import {
   reviewEntries,
   graphDiff,
   intervening,
-  carryIds,
   needsChoice,
-  withFieldValue,
   withExclusion,
   withMapping,
-  withMutation,
   withMutationsAdded,
   withoutMutation,
   type GateInput,
@@ -72,7 +69,6 @@ describe("graphDiff (C14)", () => {
 
 const open: GateInput = {
   proposal: { status: "open", revision: 3 },
-  dirty: false,
   editing: false,
   stale: false,
   preview: { unresolved: [], violations: [] },
@@ -81,13 +77,12 @@ const open: GateInput = {
 describe("applyBlockers (C14, I6)", () => {
   const cases: [string, Partial<GateInput>, string[]][] = [
     ["nothing", {}, []],
-    ["an unsaved edit", { dirty: true }, ["unsaved"]],
-    ["an editor holding a value with a problem", { editing: true }, ["editing"]],
+    ["an editor holding unsent input", { editing: true }, ["editing"]],
     ["a destination that moved", { stale: true }, ["stale"]],
     ["an item still needing a choice", { preview: { unresolved: [{ item: 0, reason: "no_choice" }], violations: [] } }, ["unresolved"]],
     ["a violation of the candidate", { preview: { unresolved: [], violations: [{ code: "containment_cycle", at: {}, message: "" }] } }, ["invalid"]],
     ["no preview yet", { preview: undefined }, ["no_preview"]],
-    ["a proposal no longer open, whatever else", { proposal: { status: "applied", revision: 3 }, dirty: true }, ["not_open"]],
+    ["a proposal no longer open, whatever else", { proposal: { status: "applied", revision: 3 }, stale: true }, ["not_open"]],
   ];
   it.each(cases)("blocks on %s", (_, change, blockers) => {
     expect(applyBlockers({ ...open, ...change })).toEqual(blockers);
@@ -130,9 +125,8 @@ describe("a reviewer's edits (C14)", () => {
     expect(edited.mutations).toEqual(draft.mutations);
   });
 
-  it("drops, replaces, and adds mutations in place", () => {
+  it("drops and adds mutations in place", () => {
     expect(withoutMutation(draft, 0).mutations).toEqual([{ op: "clear_pin", node: "n_a" }]);
-    expect(withMutation(draft, 1, { op: "set_pin", node: "n_a", date: "2026-11-02" }).mutations?.[1]).toEqual({ op: "set_pin", node: "n_a", date: "2026-11-02" });
     expect(withMutationsAdded(draft, [{ op: "clear_pin", node: "n_c" }]).mutations).toHaveLength(3);
   });
 });
@@ -175,39 +169,6 @@ describe("needsChoice (C14)", () => {
   it("is true for the items a reviewer resolves and false for those only shown", () => {
     expect(needsChoice({ item: "participation", identity: "who_a", uses: [] })).toBe(true);
     expect(needsChoice({ item: "exclusion", node: "n_a", excluded: true })).toBe(false);
-  });
-});
-
-describe("carryIds (C14)", () => {
-  const field = (title: string): Mutation => ({ op: "set_node_field", node: "n_a", value: { title } });
-  const list = [field("one"), field("two"), field("three")];
-  let count = 0;
-  const fresh = () => {
-    count += 1;
-    return `id-${String(count)}`;
-  };
-  const named = carryIds({ mutations: [], ids: [] }, list, fresh);
-
-  it("keeps every name when a mutation is edited in place", () => {
-    const edited = [field("one"), field("two, edited"), field("three")];
-    expect(carryIds({ mutations: list, ids: named }, edited, fresh)).toEqual(named);
-  });
-
-  it("drops only the dropped mutation's name, even among mutations alike", () => {
-    expect(carryIds({ mutations: list, ids: named }, [field("one"), field("three")], fresh)).toEqual([named[0], named[2]]);
-  });
-
-  it("names added mutations afresh and keeps the rest", () => {
-    const more = carryIds({ mutations: list, ids: named }, [...list, field("four")], fresh);
-    expect(more.slice(0, 3)).toEqual(named);
-    expect(named).not.toContain(more[3]);
-  });
-});
-
-describe("withFieldValue", () => {
-  it("leaves a cleared field out rather than writing null", () => {
-    const node = withFieldValue({ key: "n_a", id: "a", kind: "action", title: "A", estimate: 2 }, { estimate: null });
-    expect("estimate" in node).toBe(false);
   });
 });
 

@@ -7,7 +7,6 @@ import type { Ready } from "../detail/model.ts";
 import { useFormDraft } from "../detail/write.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
 import { WriteStatus } from "../screens/WriteStatus.tsx";
-import { useScreenWrite } from "../screens/write.ts";
 import { Button, Input } from "../ui/kit.tsx";
 import { OwnersField } from "./OwnersField.tsx";
 
@@ -22,12 +21,13 @@ interface HeaderDraft {
   owners: string[];
 }
 
-/** Edit mode's name, description and owners (edit mode is offered only where the page offers writes): a button that opens the form, which closes again once saved or cancelled. */
-export function HeaderEditor({ ready }: { ready: Ready }) {
-  const { header, revision } = ready.journey;
-  const seen = { base: revision, deployment: ready.key.deployment_revision };
-  const write = useScreenWrite(`journey-header:${header.id}`, header.name);
-  const form = useFormDraft<HeaderDraft>(header.id, "journey", "header");
+/** Edit mode's name, description and owners (on a live journey, or in a journey proposal): a button that opens the form, which closes again once saved or cancelled. */
+export function HeaderEditor({ ready, authored }: { ready: Ready; authored: Authored }) {
+  const { header } = ready.journey;
+  const basis = basisOf(authored);
+  const seen = { base: basis.revision, deployment: authored.deploymentRevision, ...(basis.proposal === undefined ? {} : { proposal: basis.proposal }) };
+  const write = useAuthorWrite(authored, `journey-header:${header.id}`, header.name);
+  const form = useFormDraft<HeaderDraft>(domainOf(authored), "journey", "header");
   const start = { name: header.name, description: header.description ?? "", owners: [...(header.owners ?? [])] };
   if (form.draft === undefined) {
     return (
@@ -38,12 +38,15 @@ export function HeaderEditor({ ready }: { ready: Ready }) {
       </span>
     );
   }
-  const { base, deployment } = form.draft;
   const value = form.draft.value;
   const save = async () => {
     const description = value.description.trim();
     const mutation = { op: "edit_journey" as const, name: value.name.trim(), ...(description === "" ? {} : { description }), owners: value.owners };
-    if (await write.run({ target: { journey: header.id }, baseRevision: base, deploymentRevision: deployment, mutations: [mutation] })) {
+    const opened = form.draft ?? seen;
+    const basis = opened.proposal === undefined
+      ? { revision: opened.base, deployment: opened.deployment }
+      : { revision: opened.base, proposal: opened.proposal };
+    if (await write.run([mutation], basis)) {
       form.close();
     }
   };
@@ -58,10 +61,10 @@ export function HeaderEditor({ ready }: { ready: Ready }) {
         <Button primary disabled={write.disabled || value.name.trim() === ""} onClick={() => void save()}>Save</Button>
         <Button onClick={() => { form.close(); write.dismiss(); }}>Cancel</Button>
       </span>
-      {write.rejection === undefined ? (
+      {write.failed === undefined ? (
         <WriteStatus view={write.status} />
       ) : (
-        <RejectionView rejection={write.rejection} onDismiss={() => { form.open(value, seen); write.dismiss(); }} />
+        <RejectionView rejection={write.failed.rejection} onDismiss={() => { form.open(value, seen); write.dismiss(); }} />
       )}
     </div>
   );
@@ -92,7 +95,10 @@ export function RouteHeaderEditor({ authored }: { authored: Authored }) {
     const description = value.description.trim();
     const mutation = { op: "edit_route" as const, name: value.name.trim(), ...(description === "" ? {} : { description }) };
     const opened = form.draft ?? seen;
-    if (await write.run([mutation], { revision: opened.base, ...(opened.proposal === undefined ? {} : { proposal: opened.proposal }) })) {
+    const basis = opened.proposal === undefined
+      ? { revision: opened.base, deployment: opened.deployment }
+      : { revision: opened.base, proposal: opened.proposal };
+    if (await write.run([mutation], basis)) {
       form.close();
     }
   };
