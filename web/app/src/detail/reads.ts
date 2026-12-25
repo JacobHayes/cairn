@@ -11,9 +11,9 @@ import type { Ready } from "./model.ts";
 
 type HeldDependent = Schema<"HeldDependent">;
 
-/** C10: the node's row of the next list: its rank and its terms. None while unread, or when it is not on the acting frontier. */
-export function useRankRow(view: Ready, key: string): NodeRow | undefined {
-  const onFrontier = view.derived.acting_frontier.includes(key);
+/** C10: the node's row of the next list: its rank and its terms. None while unread, disabled, or when it is not on the acting frontier. */
+export function useRankRow(view: Ready, key: string, enabled = true): NodeRow | undefined {
+  const onFrontier = enabled && view.derived.acting_frontier.includes(key);
   const next = valueOf(useProjected(view, onFrontier ? { projection: "next" } : undefined));
   return next?.items.find((row) => row.key === key);
 }

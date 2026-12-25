@@ -41,7 +41,7 @@ export type JourneyView =
   | { status: "missing" }
   | { status: "failed"; message: string }
   | { status: "skew" }
-  | { status: "ready"; journey: Journey; inputs: DeriveInputs; key: DerivationKey; derived: Derived };
+  | { status: "ready"; journey: Journey; inputs: DeriveInputs; key: DerivationKey; derived: Derived; reads?: string };
 
 /**
  * Journeys kept derived after their view closes, so going back to one shows it at once

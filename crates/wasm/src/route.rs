@@ -121,4 +121,10 @@ impl RouteDerivation {
     pub fn schedule(&self) -> String {
         json(&self.scheduled())
     }
+
+    /// C8, D3: every derived value of the route's day-0 derivation in the schema's shape.
+    #[must_use]
+    pub fn derived(&self) -> String {
+        json(&self.derived.to_schema(&self.graph))
+    }
 }

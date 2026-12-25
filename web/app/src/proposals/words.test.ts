@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { conditionWords } from "../authoring/condition.ts";
 import type { Graph, Mutation } from "../authoring/graph.ts";
-import { mutationWords, namesOf, outlineWords, stateValueWords } from "./words.ts";
+import { mutationWords, namesOf, outlineWords } from "./words.ts";
 
 const graph: Graph = {
   nodes: [
@@ -97,30 +97,5 @@ describe("outlineWords (C14)", () => {
   it("puts a lifecycle fact first, before the nodes", () => {
     const words = outlineWords({ facts: [{ fact: "retires_route" }], nodes_added: 1 });
     expect(words.indexOf("retires")).toBeLessThan(words.indexOf("1"));
-  });
-});
-
-describe("stateValueWords (C14)", () => {
-  it("says the ticked items by their titles, and nothing ticked in words", () => {
-    expect(stateValueWords("ticks", ["load"], "n_test", names)).toContain("Load test");
-    expect(stateValueWords("ticks", [], "n_test", names)).not.toBe("");
-  });
-
-  const cases: [string, string, unknown, string[], string[]][] = [
-    ["an identity answer by the identity's name", "answers", { identity: "who_ann" }, ["Ann"], ["who_ann", "{"]],
-    ["a choice answer by its label", "answers", { single_choice: "partner_team" }, ["Partner"], ["partner_team", "{"]],
-    ["a snooze on a node by its title", "snoozes", { node: "n_test" }, ["Run the tests"], ["n_test", "{"]],
-    ["a snooze on a date in words", "snoozes", { date: "2026-11-25" }, ["Nov 25"], ["2026-11-25", "{"]],
-    ["a pin as a date in words", "pins", "2026-11-25", ["Nov 25"], ["2026-11-25"]],
-    ["a node's stored state as what it is", "nodes", { state: "in_progress", started_on: "2026-11-25" }, ["in progress", "started"], ["{", "provenance", "2026-11-25"]],
-  ];
-  it.each(cases)("says %s", (_, field, value, shown, hidden) => {
-    const words = stateValueWords(field, value, "n_who", names);
-    for (const part of shown) {
-      expect(words).toContain(part);
-    }
-    for (const part of hidden) {
-      expect(words).not.toContain(part);
-    }
   });
 });

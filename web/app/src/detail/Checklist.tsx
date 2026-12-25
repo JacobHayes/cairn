@@ -1,11 +1,10 @@
-// G5: a node's own checklist, ticked and unticked in place, each tick one patch. A box shows
-// what the held write sends while it is out (it outlives this panel), else what the journey
-// records; the counts catch up when the write lands. An item only a person ticks carries a
-// person mark after its title; anyone signed in ticks it as normal, and an agent's tick is refused.
+// G5: Fold 5 (Checklist and completion) — a node's checklist items (with the by_person mark)
+// and its completion requirements (artifact link, note, every checklist item ticked). When live,
+// items are ticked and unticked in place, each tick one patch.
 import { useId } from "react";
-import { foldKey } from "./folds.ts";
-import { checklistOf, type NodeDetail, type Ready } from "./model.ts";
 import { Tip } from "../ui/Tip.tsx";
+import { foldKey } from "./folds.ts";
+import { checklistOf, type GraphNode, type NodeDetail, type Ready } from "./model.ts";
 import { Section } from "./parts.tsx";
 import { Rejected } from "./Rejected.tsx";
 import { useNodeWrite } from "./write.ts";
@@ -24,7 +23,34 @@ function PersonMark({ title }: { title: string }) {
   );
 }
 
-function ChecklistRow({ view, node, item, ticked: recorded, editable }: { view: Ready; node: string; item: { id: string; title: string; byPerson: boolean }; ticked: boolean; editable: boolean }) {
+/** Completion requirements authored on `node`, in plain words. */
+function completionNeedsOf(node: GraphNode): string[] {
+  const needs: string[] = [];
+  if (node.requires_artifact === true) {
+    needs.push("Needs an artifact link");
+  }
+  if (node.requires_note === true) {
+    needs.push("Needs a note");
+  }
+  if (node.requires_checklist === true) {
+    needs.push("Needs every checklist item ticked");
+  }
+  return needs;
+}
+
+function ChecklistRow({
+  view,
+  node,
+  item,
+  ticked: recorded,
+  editable,
+}: {
+  view: Ready;
+  node: string;
+  item: { id: string; title: string; byPerson: boolean };
+  ticked: boolean;
+  editable: boolean;
+}) {
   const write = useNodeWrite(view, `tick:${node}:${item.id}`, node);
   const sent = write.sending?.find((mutation) => mutation.op === "set_ticked" && mutation.item === item.id);
   const ticked = sent?.op === "set_ticked" ? sent.ticked : recorded;
@@ -63,22 +89,100 @@ function ChecklistRow({ view, node, item, ticked: recorded, editable }: { view: 
   );
 }
 
-export function Checklist({ view, detail }: { view: Ready; detail: NodeDetail }) {
+/** Body of Fold 5 (Checklist and completion), reused for current and proposal Was blocks. */
+export function ChecklistBody({
+  view,
+  detail,
+  live,
+  readOnly = false,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live: boolean;
+  readOnly?: boolean;
+}) {
+  const { key } = detail.node;
+  const items = checklistOf(view, key);
+  const needs = completionNeedsOf(detail.node);
+  const state = detail.derived.display_state;
+  const editable = live && !readOnly && state !== "skipped" && state !== "not_relevant";
+  if (items.length === 0 && needs.length === 0) {
+    return <span className="muted small">None.</span>;
+  }
+  return (
+    <>
+      {items.length === 0 ? null : live ? (
+        <ul className="checklist">
+          {items.map((item) => (
+            <ChecklistRow key={item.id} view={view} node={key} item={item} ticked={item.ticked} editable={editable} />
+          ))}
+        </ul>
+      ) : (
+        <ul className="checklist">
+          {items.map((item) => (
+            <li key={item.id}>
+              <div className="checklist-line">
+                <div className="checklist-item checklist-read" data-testid="checklist-item" data-item={item.id}>
+                  <span aria-hidden="true">·</span>
+                  <span className="checklist-title">{item.title}</span>
+                </div>
+                {item.byPerson ? <PersonMark title={item.title} /> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {needs.length === 0 ? null : (
+        <ul className="completion-needs muted small" data-testid="completion-needs">
+          {needs.map((need) => (
+            <li key={need}>{need}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** Fold 5: Checklist and completion. */
+export function Checklist({
+  view,
+  detail,
+  live = true,
+  changed = false,
+  before,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live?: boolean;
+  changed?: boolean;
+  before?: { view: Ready; detail: NodeDetail } | undefined;
+}) {
   const { key, kind } = detail.node;
   const items = checklistOf(view, key);
-  if (items.length === 0) {
+  const needs = completionNeedsOf(detail.node);
+  if (items.length === 0 && needs.length === 0 && !changed) {
     return null;
   }
-  const state = detail.derived.display_state;
-  const editable = state !== "skipped" && state !== "not_relevant";
   const ticked = items.filter((item) => item.ticked).length;
+  const summary =
+    items.length > 0
+      ? live
+        ? `${String(ticked)} of ${String(items.length)} ticked`
+        : String(items.length)
+      : needs.length > 0
+        ? String(needs.length)
+        : undefined;
   return (
-    <Section title="Checklist" summary={`${String(ticked)} of ${String(items.length)} ticked`} open fold={foldKey(kind, "checklist")} testId="checklist">
-      <ul className="checklist">
-        {items.map((item) => (
-          <ChecklistRow key={item.id} view={view} node={key} item={item} ticked={item.ticked} editable={editable} />
-        ))}
-      </ul>
+    <Section
+      title="Checklist and completion"
+      summary={summary}
+      open
+      changed={changed}
+      was={changed && before !== undefined ? <ChecklistBody view={before.view} detail={before.detail} live={live} readOnly /> : undefined}
+      fold={foldKey(kind, "checklist")}
+      testId="checklist"
+    >
+      <ChecklistBody view={view} detail={detail} live={live} />
     </Section>
   );
 }

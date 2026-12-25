@@ -21,6 +21,7 @@ interface WorkerScope {
 
 /** What both kinds of derivation answer and release. */
 interface Derivation {
+  derivedText: DerivedDocument["derivedText"];
   projectText: DerivedDocument["projectText"];
   free(): void;
 }
@@ -180,7 +181,7 @@ async function answer(request: WorkerRequest): Promise<string> {
     case "load":
       return load(request.document, request.slot);
     case "derived":
-      return holding(request.journey).derivation.derivedText();
+      return derivationOf(request.journey).derivedText();
     case "load_route":
       return loadRoute(request.request, request.slot);
     case "project":

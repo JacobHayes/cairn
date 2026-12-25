@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Deployment, Deriver, Route, RouteVersion } from "../data/host.ts";
 import { sameKey, type ReadAt } from "../data/keyed-read.ts";
 import { FakeDeriver, FakeHost } from "../data/fake.test-support.ts";
-import { ROUTE_DERIVED, ROUTE_GRAPH, routeDerivedKey, routeGraphKey, type Derived, type Shown } from "./route-reads.ts";
+import { ROUTE_DERIVED, ROUTE_GRAPH, routeDerivedKey, routeGraphKey, routeReady, type Derived, type Shown } from "./route-reads.ts";
 import { routeScheduleKey } from "./route-views.ts";
 
 const graph = { nodes: [] };
@@ -56,8 +56,9 @@ function holding() {
   const deriver = {
     loadRoute: (request: { graph: unknown }, slot: string) => {
       loaded.push({ graph: request.graph, slot });
-      return Promise.resolve({ key: { journey: slot, revision: 0, deployment_revision: 4, today: "2000-01-01", generation: loaded.length }, handle: { journey: slot, load: loaded.length } });
+      return Promise.resolve({ key: { journey: slot, revision: 0, deployment_revision: 4, today: "2000-01-01", now: "2000-01-01T00:00:00Z", generation: loaded.length }, handle: { journey: slot, load: loaded.length } });
     },
+    derived: () => Promise.resolve({ today: "2000-01-01", nodes: {}, frontier: [], acting_frontier: [] }),
     release: (handle: unknown) => { released.push(handle); return Promise.resolve(); },
   } as unknown as Deriver;
   return { deriver, loaded, released };
@@ -102,6 +103,11 @@ describe("a shown graph, derived and held", () => {
     expect(first.key.journey).toBe(loaded[0]?.slot);
     expect(loaded[0]?.slot).not.toBe(loaded[1]?.slot);
     expect(first.reads).toBe(second.reads);
+    const view = routeReady(first, first.derived);
+    expect(view.status).toBe("ready");
+    expect(view.journey.graph).toBe(graph);
+    expect(view.derived).toBe(first.derived);
+    expect(view.inputs.deployment).toBe(deployment);
   });
 
   it("frees the derivation it loaded once, when its value is dropped or its read is", async () => {

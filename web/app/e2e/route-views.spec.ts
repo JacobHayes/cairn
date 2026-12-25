@@ -12,6 +12,7 @@ import { addNode } from "./authoring.ts";
 import { formField, saveForm } from "./authoring.ts";
 import { publishVersionTwo } from "./proposals.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
+import { section } from "./detail.ts";
 import { expectAddress, follow, goWithin, nodeCard, readable, setDepth, settled, whenSettled } from "./shell.ts";
 import { search } from "./view-state.ts";
 
@@ -138,7 +139,7 @@ test("C13: the route timeline lays the product launch from day 0, panning its ax
   await expect(view(page)).toHaveAttribute("data-screen", "timeline");
   await page.locator('[data-testid="timeline-track"][data-node="n_features"] .timeline-hit').click();
   await expect(page).toHaveURL(/\/routes\/product-launch\/nodes\/n_features\?version=1/);
-  await expect(page.getByTestId("route-node")).toHaveAttribute("data-node", "n_features");
+  await expect(page.getByTestId("node-detail")).toHaveAttribute("data-node", "n_features");
 });
 
 /** Selecting a node on a route in edit mode traces it: tagged cards, faded others, and a contributor's mark; an edit keeps the trace on the edited graph. */
@@ -168,16 +169,16 @@ test("C7: selecting a node on a route in edit mode traces it, as on a journey, t
 /** On a version the inspector put away comes back when the same node is picked again from the List and the Timeline. */
 async function putAwayInspectorReturns(page: Page): Promise<void> {
   await selectCard(page, "n_plan_review");
-  await expect(page.getByTestId("route-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toBeVisible();
   await page.keyboard.press("]");
-  await expect(page.getByTestId("route-node")).toBeHidden();
+  await expect(page.getByTestId("node-detail")).toBeHidden();
   await goToView(page, "list");
   await page.locator('[data-testid="route-row"][data-node="n_plan_review"] [data-testid="row-open"]').click();
-  await expect(page.getByTestId("route-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toBeVisible();
   await page.keyboard.press("]");
   await goToView(page, "timeline");
   await page.locator('[data-testid="timeline-track"][data-node="n_plan_review"] .timeline-hit').click();
-  await expect(page.getByTestId("route-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toBeVisible();
 }
 
 test("C7, C19: a node of a published version is selected as in edit mode: its address keeps the version, its panel is read only, it traces (Reveal and Hide at Stages, and a hidden-prerequisites marker with nothing selected), a search that hides it still draws it on every view, Esc clears it, and a version's node says when it applies", async ({ page }) => {
@@ -185,8 +186,7 @@ test("C7, C19: a node of a published version is selected as in edit mode: its ad
   await openRoute(page, "vendor-evaluation", "?version=1");
   await selectCard(page, "n_plan_review");
   await expect(page).toHaveURL(/\/routes\/vendor-evaluation\/nodes\/n_plan_review\?version=1/);
-  await expect(page.getByTestId("route-node")).toHaveAttribute("data-node", "n_plan_review");
-  await expect(page.getByTestId("version-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toHaveAttribute("data-node", "n_plan_review");
   await expect(page.getByTestId("authoring")).toHaveCount(0);
   await expect(nodeCard(page, "n_plan_draft")).toHaveAttribute("data-trace", "needs");
   // A search that hides the selected node still draws it, on every view.
@@ -219,14 +219,16 @@ test("C7, C19: a node of a published version is selected as in edit mode: its ad
   await expect(page.getByTestId("card-mark").first()).toBeVisible();
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_partner_results?version=1");
   // Its own node has no condition; the one it follows is its container's, named and linked.
-  await expect(page.getByTestId("version-applies").locator('li[data-node="n_partner_led"]')).toContainText("Applies only if ");
+  await section(page.getByTestId("node-detail"), "applies");
+  await expect(page.getByTestId("applies").locator('li[data-node="n_partner_led"]')).toContainText("Applies only if ");
   // A top-level group is a stage here as on the canvas; a nested one stays a group.
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_testing?version=1");
-  await expect(page.getByTestId("route-node")).toContainText("stage");
+  await expect(page.getByTestId("node-detail")).toContainText("stage");
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_partner_led?version=1");
-  await expect(page.getByTestId("route-node")).toContainText("group in testing");
-  await page.getByTestId("version-holds").locator("summary").click();
-  await expect(page.getByTestId("version-holds").locator('li[data-node="n_partner_results"]')).toBeVisible();
+  await expect(page.getByTestId("detail-header")).toContainText("group");
+  await expect(page.getByTestId("detail-header")).toContainText("Testing");
+  await section(page.getByTestId("node-detail"), "contents");
+  await expect(page.getByTestId("contents").locator('li[data-node="n_partner_results"]')).toBeVisible();
 });
 
 /** Clicks the line between two cards on the route canvas. */
@@ -250,7 +252,7 @@ async function versionLineOpensCard(page: Page): Promise<void> {
   await expect(card.locator("[data-waits]")).toHaveCount(0);
   await row.getByRole("link", { name: "Comparison set" }).click();
   await expect(page).toHaveURL(/\/routes\/vendor-evaluation\/nodes\/n_comparison_set\?.*version=1/);
-  await expect(page.getByTestId("version-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toBeVisible();
   await page.goBack();
   const pane = (await whenSettled(page, () => page.locator(".react-flow__pane").boundingBox())) ?? { x: 0, y: 0, width: 0, height: 0 };
   await page.mouse.click(pane.x + pane.width - 12, pane.y + pane.height - 60);

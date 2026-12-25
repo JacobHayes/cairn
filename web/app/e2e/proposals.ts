@@ -44,7 +44,7 @@ export async function reviewOpen(page: Page): Promise<Locator> {
 /** Picks `node`'s card on the layer, which puts its item editor in the inspector. The layer opens on its first change, so the card may be off screen: the click is sent to the card itself, as panning to it would. */
 export async function pickNode(page: Page, node: string): Promise<void> {
   await nodeCard(page, node).getByTestId("card-open").dispatchEvent("click");
-  await expect(page.getByTestId("item-editor")).toHaveAttribute("aria-label", await whenSettled(page, () => nodeCard(page, node).getByTestId("title").innerText()));
+  await expect(page.getByTestId("node-detail")).toHaveAttribute("aria-label", await whenSettled(page, () => nodeCard(page, node).getByTestId("title").innerText()));
 }
 
 /** What blocks the apply now, as the footer lists it. */

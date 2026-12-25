@@ -20,7 +20,7 @@ import { useSelection, type Selection } from "../canvas/selection.ts";
 import { graphPath, graphViewFrom, type GraphView } from "../canvas/settings.ts";
 import { useIsJourneyId, useJourney } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
-import { NodeDetailPanel } from "../detail/NodeDetail.tsx";
+import { NodePanel } from "../detail/NodeDetail.tsx";
 import { SelectionPanel } from "../detail/SelectionPanel.tsx";
 import { indexPath, unavailableScreens, useNodeAddresses, type Screen } from "../journeys/address.ts";
 import { JourneyCard } from "../journeys/JourneyCard.tsx";
@@ -127,7 +127,7 @@ function InspectorSlot({
   const insertable = useMemo(() => (inserting.at === undefined ? undefined : journeyAuthored(ready)), [ready, inserting.at]);
   // The layer: the proposal is what is being inspected while it is under review; one that is over shows its rail until a node is opened.
   if (layer?.review !== undefined && (layer.mode === "reviewing" || (selected === undefined && edge === undefined))) {
-    return <Rail selected={selected} edge={edge} />;
+    return <Rail selected={selected} edge={edge} view={ready} />;
   }
   if (inserting.at !== undefined && insertable !== undefined) {
     return (
@@ -151,7 +151,7 @@ function InspectorSlot({
       <Inspector focus={`${journey}:${selected}`}>
         {screen === "walk" ? <BackToPass /> : null}
         {/* Keyed by journey and node, so every form and rejection in it is that node's. */}
-        <NodeDetailPanel key={`${journey}:${selected}`} view={ready} nodeKey={selected} extra={structure} />
+        <NodePanel key={`${journey}:${selected}`} view={ready} nodeKey={selected} live extra={structure} />
       </Inspector>
     );
   }

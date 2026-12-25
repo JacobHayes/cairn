@@ -115,6 +115,16 @@ export class DerivedRoute {
     this.#derivation = derivation;
   }
 
+  /** Every derived value of the route's day-0 derivation, as the module wrote it. */
+  derivedText(): string {
+    return hosted(() => this.#derivation.derived());
+  }
+
+  /** Every derived value of the route's day-0 derivation. */
+  derived(): Derived {
+    return parsed<Derived>(this.derivedText());
+  }
+
   /** One projection, as the module wrote it. */
   projectText(request: ProjectionRequest): string {
     return hosted(() => this.#derivation.project(JSON.stringify(request)));

@@ -18,11 +18,11 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { required } from "../address.ts";
+import { AuthoringPanel } from "../authoring/AuthoringPanel.tsx";
 import { ConnectContext, useEdgeDrawing } from "../authoring/connect.tsx";
 import { EditBand } from "../authoring/EditBand.tsx";
-import { RouteNodePanel } from "../authoring/RouteAuthoring.tsx";
-import { treeOf } from "../authoring/graph.ts";
 import { routeAuthored, type Authored } from "../authoring/target.ts";
+import { NodePanel } from "../detail/NodeDetail.tsx";
 import { RouteCanvas } from "../canvas/RouteCanvas.tsx";
 import { stepsFor } from "../canvas/ladder.ts";
 import { graphViewFrom } from "../canvas/settings.ts";
@@ -52,7 +52,7 @@ import { RouteTimeline } from "../timeline/RouteTimeline.tsx";
 import { Failed } from "../ui/Failed.tsx";
 import { KeySheet } from "./KeySheet.tsx";
 import { keyBindingsFor, useViewKeys } from "./keys.ts";
-import { nodesOf, ROUTE_GRAPH, routeGraphKey, type Derived, type Shown } from "./route-reads.ts";
+import { nodesOf, ROUTE_GRAPH, routeGraphKey, routeReady, type Derived, type Shown } from "./route-reads.ts";
 import { useRouteDerived, useRouteSchedule } from "./route-views.ts";
 import { RouteList } from "./RouteList.tsx";
 import { useViewStateValue } from "./useViewStateValue.ts";
@@ -131,7 +131,6 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
   const read = useRouteRead(id);
   const deployment = useDeployment();
   const today = useToday();
-  const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
   const version = shown.of;
   const editing = useRouteEdit(id, version === latestVersion(shown.route), selected).on;
   const authored = useMemo(() => (editing && deployment !== undefined ? routeAuthored(shown.route, shown.graph, version, deployment, today, undefined) : undefined), [editing, shown, version, deployment, today]);
@@ -140,7 +139,11 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
   // The same address the canvas's background goes to: a bare address stays bare, a named version stays named.
   const close = useNodeAddresses().close();
   useEscapeTo(selected === undefined && edge === undefined ? undefined : close);
-  const card = read === undefined ? null : <VersionCard read={read} version={version} stages={<RouteStages shown={valueOf(derived)} schedule={schedule} />} />;
+  const held = valueOf(derived);
+  const ready = useMemo(() => (held === undefined ? undefined : routeReady(held)), [held]);
+  const authoredNode = authored === undefined || selected === undefined ? undefined : authored.tree.byKey.get(selected);
+  const structure = authored === undefined || authoredNode === undefined ? undefined : <AuthoringPanel authored={authored} node={authoredNode} onRemoved={() => void navigate(close)} />;
+  const card = read === undefined ? null : <VersionCard read={read} version={version} stages={<RouteStages shown={held} schedule={schedule} />} />;
   const head = (
     <>
       <RouteHeader route={shown.route} of={version} screen={screen} node={selected} write={write} imports={imports} />
@@ -151,7 +154,11 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
   const inspector =
     selected !== undefined ? (
       <Inspector focus={`${id}:${selected}`}>
-        <RouteNodePanel tree={authored?.tree ?? tree} held={valueOf(derived)} authored={authored} nodeKey={selected} close={close} onRemoved={() => void navigate(close)} />
+        {ready === undefined ? (
+          <p className="muted small">Reading the route...</p>
+        ) : (
+          <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} extra={structure} />
+        )}
       </Inspector>
     ) : edge === undefined && card !== null ? (
       <Inspector focus={`${id}:v${String(version)}`} reveal={false}>
@@ -166,7 +173,7 @@ function VersionFrame({ shown, derived, schedule, selected, edge, write, imports
 }
 
 /** C14: the route with a proposal's layer on: the header, the band, the views over the graph after, and the rail in the inspector. With edit mode on, the edit band below the proposal band edits the proposal itself. */
-function LayerFrame({ shown, route, selected, edge, imports, write }: { shown: Shown; route: Route; selected: string | undefined; edge: string | undefined; imports: ImportFlow; write: ScreenWrite }) {
+function LayerFrame({ shown, derived, route, selected, edge, imports, write }: { shown: Shown; derived: ReadView<Derived<Shown>>; route: Route; selected: string | undefined; edge: string | undefined; imports: ImportFlow; write: ScreenWrite }) {
   const layer = useLayer();
   const navigate = useNavigate();
   const { search } = useLocation();
@@ -193,11 +200,13 @@ function LayerFrame({ shown, route, selected, edge, imports, write }: { shown: S
   );
   useEscapeTo(selected === undefined && edge === undefined ? undefined : routePath(id, { screen, proposal: layer?.id }, search));
   const fills = screen === "graph";
-  const derived = useRouteDerived(shown);
-  const schedule = useRouteSchedule(valueOf(derived));
+  const held = valueOf(derived);
+  const ready = useMemo(() => (held === undefined ? undefined : routeReady(held)), [held]);
+  const schedule = useRouteSchedule(held);
   const body = <RouteBody derived={derived} schedule={schedule} screen={screen} selected={selected} edge={selected === undefined ? edge : undefined} onPick={authored === undefined ? undefined : drawing.pick} />;
-  const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
   const close = useNodeAddresses().close();
+  const authoredNode = authored === undefined || selected === undefined ? undefined : authored.tree.byKey.get(selected);
+  const structure = authored === undefined || authoredNode === undefined ? undefined : <AuthoringPanel authored={authored} node={authoredNode} onRemoved={() => void navigate(close)} />;
   return (
     <ConnectContext value={authored === undefined ? undefined : drawing}>
       <Workspace
@@ -209,7 +218,11 @@ function LayerFrame({ shown, route, selected, edge, imports, write }: { shown: S
         inspector={
           (layer?.mode !== "reviewing" || authored !== undefined) && selected !== undefined ? (
             <Inspector focus={`${id}:${selected}`}>
-              <RouteNodePanel tree={authored?.tree ?? tree} held={valueOf(derived)} authored={authored} nodeKey={selected} close={close} onRemoved={() => void navigate(close)} />
+              {ready === undefined ? (
+                <p className="muted small">Reading the route...</p>
+              ) : (
+                <NodePanel key={`${id}:${selected}`} view={ready} nodeKey={selected} live={false} extra={structure} />
+              )}
             </Inspector>
           ) : null
         }
@@ -267,6 +280,9 @@ function LayerViewKeys({ id, proposal, shown, state, onState, selected }: { id: 
 function LayerBody({ id, shown, route, selected, edge, write, imports }: { id: string; shown: Shown | undefined; route: Route | undefined; selected: string | undefined; edge: string | undefined; write: ScreenWrite; imports: ImportFlow }) {
   const layer = useLayer();
   const editing = useRouteEdit(id, false, selected).on;
+  const derived = useRouteDerived(shown);
+  const held = valueOf(derived);
+  const ready = useMemo(() => (held === undefined ? undefined : routeReady(held)), [held]);
   if (shown === undefined || route === undefined) {
     return (
       <>
@@ -279,7 +295,7 @@ function LayerBody({ id, shown, route, selected, edge, write, imports }: { id: s
             {layer?.mode === "reviewing" ? <p className="callout" data-testid="nothing-to-draw">Nothing to draw until the proposal no longer breaks a rule: see the rail.</p> : null}
           </div>
         </div>
-        {layer?.review === undefined ? null : <Rail selected={selected} />}
+        {layer?.review === undefined ? null : <Rail selected={selected} view={ready} />}
       </>
     );
   }
@@ -287,8 +303,8 @@ function LayerBody({ id, shown, route, selected, edge, write, imports }: { id: s
   const rail = layer?.review === undefined || (layer.mode !== "reviewing" && (selected !== undefined || edge !== undefined)) || (editing && selected !== undefined);
   return (
     <LineSlotHost>
-      <LayerFrame shown={shown} route={route} selected={selected} edge={edge} write={write} imports={imports} />
-      {rail ? null : <Rail selected={selected} edge={edge} />}
+      <LayerFrame shown={shown} derived={derived} route={route} selected={selected} edge={edge} write={write} imports={imports} />
+      {rail ? null : <Rail selected={selected} edge={edge} view={ready} />}
     </LineSlotHost>
   );
 }

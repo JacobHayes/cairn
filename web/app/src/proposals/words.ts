@@ -95,41 +95,6 @@ export function fieldValueWords(field: string, value: unknown, names: Names): st
   }
 }
 
-/** What a journey's state holds of one node under `field` (nodes, answers, rationales, overrides, pins, snoozes), in a person's words: names and dates, never a key or the record's own shape. */
-export function stateValueWords(field: string, value: unknown, node: string, names: Names): string {
-  if (value === null || value === undefined) {
-    return "nothing";
-  }
-  const record = value as Record<string, unknown>;
-  switch (field) {
-    case "nodes": {
-      const own = record as { state?: string; started_on?: string; finished_on?: string; reason?: string; atomic?: boolean };
-      const parts = [
-        own.state === undefined ? undefined : own.state.replaceAll("_", " "),
-        own.started_on === undefined ? undefined : `started ${names.date(own.started_on)}`,
-        own.finished_on === undefined ? undefined : `finished ${names.date(own.finished_on)}`,
-        own.reason === undefined ? undefined : `because ${quoted(briefly(own.reason))}`,
-        own.atomic === true ? "atomic" : undefined,
-      ];
-      return parts.filter((part) => part !== undefined).join(", ");
-    }
-    case "answers":
-      return answerWords(value as Parameters<typeof answerWords>[0], { choice: (id) => names.choice(node, id), identity: (key) => names.identity(key), date: names.date });
-    case "rationales":
-      return typeof value === "string" ? quoted(briefly(value)) : "a reason";
-    case "pins":
-      return typeof value === "string" ? names.date(value) : "a date";
-    case "ticks":
-      return Array.isArray(value) && value.length > 0 ? value.map((item) => quoted(names.item(node, String(item)))).join(", ") : "nothing ticked";
-    case "snoozes":
-      return "date" in record && typeof record["date"] === "string" ? `until ${names.date(record["date"])}` : typeof record["node"] === "string" ? `until ${quoted(names.node(record["node"]))}${SNOOZE_NODE_TAIL}` : "set aside";
-    case "overrides":
-      return [record["force_include"] == null ? undefined : "forced in", record["keep"] == null ? undefined : "kept", record["bypass"] == null ? undefined : "its guard bypassed"].filter((part) => part !== undefined).join(", ");
-    default:
-      return "changed";
-  }
-}
-
 /** The one field a field value sets, and the value. */
 function fieldOf(value: Record<string, unknown>): [string, unknown] {
   const [entry] = Object.entries(value);

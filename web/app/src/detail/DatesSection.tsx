@@ -1,19 +1,19 @@
-// C8, F7: a node's dates, each told apart as pin, actual, or derived, each with the chain that
-// produced it (conditional links labeled) and the pins and rules to edit to change it; slack;
-// a shortfall with its chain and the moves that resolve it (F5, F6). Everything comes from
-// the local derive. What editing a pin looks like is the caller's (`pinEditor`), since it
-// routes through a feeding decision when there is one (E3).
+// C8, F7: Fold 7 (Dates) — date rules (`due_by`, `not_before`) in words, milestone date flags
+// (`auto_done`, `final`), and linked dates (`LinkedDates`). When live, adds derived due date,
+// actuals, how dates are worked out (earliest/latest start, effective date, slack), shortfalls,
+// and the pin editor. Estimate lives in the Effort fold (`WhyRank.tsx`).
 import type { ReactNode } from "react";
 
-import { dateLinkId } from "../canvas/pointed.tsx";
+import { ruleWords } from "../authoring/dates.ts";
 import { dateLinkRowWords } from "../canvas/dates.ts";
-import { dateWords, daysWords, originWord } from "../status/when.ts";
+import { dateLinkId } from "../canvas/pointed.tsx";
+import { dateWords, originWord } from "../status/when.ts";
+import { Words } from "../ui/Words.tsx";
 import { ChainView } from "./ChainView.tsx";
 import { parseInstant, type Bound } from "./explain.ts";
-import { estimateFeeder, nodeOf, titleOf, type Mutation, type NodeDetail, type Ready } from "./model.ts";
+import { nodeOf, titleOf, type GraphNode, type Mutation, type NodeDetail, type Ready } from "./model.ts";
 import { LinkedDateRow, NodeLink, Section } from "./parts.tsx";
 import { ShortfallView } from "./ShortfallView.tsx";
-import { Words } from "../ui/Words.tsx";
 
 /** F7: where a bound comes from. */
 export type BoundOrigin = "pin" | "actual" | "derived";
@@ -39,7 +39,10 @@ export function boundOrigin(bound: Bound, node: string): BoundOrigin {
 function BoundFact({ view, node, bound }: { view: Ready; node: string; bound: Bound }) {
   return (
     <>
-      <strong><Words text={dateWords(bound.date, view.derived.today)} /></strong> <span className="muted small">{originWord(boundOrigin(bound, node))}</span>
+      <strong>
+        <Words text={dateWords(bound.date, view.derived.today)} />
+      </strong>{" "}
+      <span className="muted small">{originWord(boundOrigin(bound, node))}</span>
     </>
   );
 }
@@ -61,24 +64,6 @@ function BoundWhy({ view, node, label, bound, said = false }: { view: Ready; nod
   );
 }
 
-/**
- * A9, E3: how long the node's own work takes, and where that number comes from: a decision's answer
- * while it is in effect, the node's own estimate otherwise (said with the decision that will replace it).
- */
-function Estimate({ view, detail }: { view: Ready; detail: NodeDetail }) {
-  const { estimate } = detail.derived.dates;
-  const feeder = estimate?.fed_by ?? estimateFeeder(view, detail.node.key)?.key;
-  if (estimate == null && feeder === undefined) {
-    return null;
-  }
-  const link = feeder === undefined ? null : <NodeLink view={view} node={feeder} />;
-  return (
-    <div className="date-row" data-testid="estimate" data-fed={estimate?.fed_by ?? undefined}>
-      {estimate == null ? <>No estimate unless {link} sets one</> : <>Takes <strong>{daysWords(estimate.days)}</strong>{estimate.fed_by == null ? (link === null ? null : <>{" "}unless {link} sets it</>) : <>, from {link}</>}</>}
-    </div>
-  );
-}
-
 function Actuals({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const { started_on: started, finished_on: finished } = detail.record;
   if (started == null && finished == null) {
@@ -86,18 +71,48 @@ function Actuals({ view, detail }: { view: Ready; detail: NodeDetail }) {
   }
   return (
     <div className="row" data-testid="actuals">
-      {started == null ? null : <span>Started <strong><Words text={dateWords(started, view.derived.today)} /></strong></span>}
-      {finished == null ? null : <span>Finished <strong><Words text={dateWords(finished, view.derived.today)} /></strong></span>}
+      {started == null ? null : (
+        <span>
+          Started{" "}
+          <strong>
+            <Words text={dateWords(started, view.derived.today)} />
+          </strong>
+        </span>
+      )}
+      {finished == null ? null : (
+        <span>
+          Finished{" "}
+          <strong>
+            <Words text={dateWords(finished, view.derived.today)} />
+          </strong>
+        </span>
+      )}
     </div>
   );
 }
 
+/** Authored date rules (`due_by`, `not_before`) and milestone date flags (`auto_done`, `final`) in words. */
+function dateRuleLines(view: Ready, node: GraphNode): string[] {
+  const lines: string[] = [];
+  if (node.due_by != null) {
+    lines.push(`Due ${ruleWords(node.due_by, (source) => titleOf(view, source))}`);
+  }
+  if (node.not_before != null) {
+    lines.push(`Starts ${ruleWords(node.not_before, (source) => titleOf(view, source))}`);
+  }
+  if (node.auto_done === true) {
+    lines.push("Marks itself done on its date");
+  }
+  if (node.final === true) {
+    lines.push("Final milestone");
+  }
+  return lines;
+}
+
 /**
  * C1, C8: the node's date relationships in both directions (its due-by and not-before rules, and
- * a decision that sets a milestone's date), each
- * as the sentence the canvas says on hover, with the other node as a link. These are the date lines
- * the canvas draws for the node while this section is open, read and followed here with the keyboard
- * or by touch; pointing at a row draws its lines in ink.
+ * a decision that sets a milestone's date), each as the sentence the canvas says on hover, with
+ * the other node as a link.
  */
 function LinkedDates({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const key = detail.node.key;
@@ -105,7 +120,8 @@ function LinkedDates({ view, detail }: { view: Ready; detail: NodeDetail }) {
   if (links.length === 0) {
     return null;
   }
-  const words = (link: (typeof links)[number], other: string) => dateLinkRowWords(link, other, titleOf(view, link.node), titleOf(view, link.source), { decision: nodeOf(view, link.node)?.kind === "decision" });
+  const words = (link: (typeof links)[number], other: string) =>
+    dateLinkRowWords(link, other, titleOf(view, link.node), titleOf(view, link.source), { decision: nodeOf(view, link.node)?.kind === "decision" });
   return (
     <div className="stack" data-testid="linked-dates">
       <span className="muted small">Linked dates</span>
@@ -119,26 +135,25 @@ function LinkedDates({ view, detail }: { view: Ready; detail: NodeDetail }) {
   );
 }
 
-export function DatesSection({
+function LiveDatesBody({
   view,
   detail,
+  rules,
   pinEditor,
   onMove,
-  open = true,
-  fold,
+  readOnly,
 }: {
   view: Ready;
   detail: NodeDetail;
+  rules: string[];
   pinEditor?: ReactNode;
   onMove?: ((move: Mutation) => void) | undefined;
-  /** Whether it starts open, and the key the viewer's choice is remembered under (folds.ts). */
-  open?: boolean;
-  fold?: string;
+  readOnly: boolean;
 }) {
   const { dates } = detail.derived;
   const key = detail.node.key;
   return (
-    <Section title="Dates" summary={dates.links === undefined || dates.links.length === 0 ? undefined : `${String(dates.links.length)} linked`} open={open} {...(fold === undefined ? {} : { fold })} testId="dates">
+    <>
       {dates.due == null ? (
         <div className="date-row" data-testid="date" data-label="Due" data-origin="none">
           <span className="date-label">Due</span> <span className="muted small">no date reaches it</span>
@@ -148,7 +163,15 @@ export function DatesSection({
           <span className="date-label">Due</span> <BoundFact view={view} node={key} bound={dates.due} />
         </div>
       )}
-      <Estimate view={view} detail={detail} />
+      {rules.length === 0 ? null : (
+        <div className="stack" data-testid="date-rules">
+          {rules.map((line) => (
+            <span key={line} className="muted small">
+              {line}
+            </span>
+          ))}
+        </div>
+      )}
       <Actuals view={view} detail={detail} />
       <LinkedDates view={view} detail={detail} />
       <details className="date-more" data-testid="more-dates">
@@ -159,7 +182,10 @@ export function DatesSection({
           <BoundWhy view={view} node={key} label="Latest start" bound={dates.latest_start} />
           {dates.effective_date == null ? null : (
             <span data-testid="effective-date">
-              <span className="date-label">Effective date</span> <strong><Words text={dateWords(dates.effective_date.date, view.derived.today)} /></strong>{" "}
+              <span className="date-label">Effective date</span>{" "}
+              <strong>
+                <Words text={dateWords(dates.effective_date.date, view.derived.today)} />
+              </strong>{" "}
               <span className="muted small">{originWord(dates.effective_date.origin)}</span>
             </span>
           )}
@@ -168,8 +194,90 @@ export function DatesSection({
           </span>
         </div>
       </details>
-      {dates.shortfall == null ? null : <ShortfallView view={view} short={dates.shortfall} onMove={onMove} />}
-      {pinEditor}
+      {dates.shortfall == null ? null : <ShortfallView view={view} short={dates.shortfall} onMove={readOnly ? undefined : onMove} />}
+      {readOnly ? null : pinEditor}
+    </>
+  );
+}
+
+/** Body of Fold 7 (Dates), reused for current and proposal Was blocks. */
+export function DatesBody({
+  view,
+  detail,
+  live,
+  pinEditor,
+  onMove,
+  readOnly = false,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live: boolean;
+  pinEditor?: ReactNode;
+  onMove?: ((move: Mutation) => void) | undefined;
+  readOnly?: boolean;
+}) {
+  const rules = dateRuleLines(view, detail.node);
+  const links = detail.derived.dates.links ?? [];
+
+  if (!live) {
+    if (rules.length === 0 && links.length === 0) {
+      return <span className="muted small">None.</span>;
+    }
+    return (
+      <>
+        {rules.length === 0 ? null : (
+          <div className="stack" data-testid="date-rules">
+            {rules.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </div>
+        )}
+        <LinkedDates view={view} detail={detail} />
+      </>
+    );
+  }
+  return <LiveDatesBody view={view} detail={detail} rules={rules} pinEditor={pinEditor} onMove={onMove} readOnly={readOnly} />;
+}
+
+export function DatesSection({
+  view,
+  detail,
+  live = true,
+  pinEditor,
+  onMove,
+  open = true,
+  fold,
+  changed = false,
+  before,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live?: boolean;
+  pinEditor?: ReactNode;
+  onMove?: ((move: Mutation) => void) | undefined;
+  /** Whether it starts open, and the key the viewer's choice is remembered under (folds.ts). */
+  open?: boolean;
+  fold?: string;
+  changed?: boolean;
+  before?: { view: Ready; detail: NodeDetail } | undefined;
+}) {
+  const { dates } = detail.derived;
+  const rules = dateRuleLines(view, detail.node);
+  const links = dates.links ?? [];
+  if (!live && rules.length === 0 && links.length === 0 && !changed) {
+    return null;
+  }
+  return (
+    <Section
+      title="Dates"
+      summary={links.length === 0 ? undefined : `${String(links.length)} linked`}
+      open={open}
+      changed={changed}
+      was={changed && before !== undefined ? <DatesBody view={before.view} detail={before.detail} live={live} readOnly /> : undefined}
+      {...(fold === undefined ? {} : { fold })}
+      testId="dates"
+    >
+      <DatesBody view={view} detail={detail} live={live} pinEditor={pinEditor} onMove={onMove} />
     </Section>
   );
 }

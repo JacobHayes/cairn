@@ -20,6 +20,7 @@ export const preview: (a: number, b: number, c: number, d: number, e: number) =>
 export const readRouteFile: (a: number, b: number, c: number) => void;
 export const removalPlan: (a: number, b: number, c: number, d: number, e: number) => void;
 export const routeFileText: (a: number, b: number, c: number) => void;
+export const routederivation_derived: (a: number, b: number) => void;
 export const routederivation_new: (a: number, b: number, c: number) => void;
 export const routederivation_project: (a: number, b: number, c: number, d: number) => void;
 export const routederivation_schedule: (a: number, b: number) => void;

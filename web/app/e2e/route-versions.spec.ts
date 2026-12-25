@@ -14,7 +14,7 @@ test("C17, C14: applying a route's edit proposal publishes the next version, whi
   await publishProposal(page);
   await expect(versionSelect(page)).toContainText("Version 2");
   await goWithin(page, "/routes/vendor-evaluation/nodes/n_plan_review");
-  await expect(page.getByTestId("route-node")).toContainText("Review the plan with the team");
+  await expect(page.getByTestId("node-detail")).toContainText("Review the plan with the team");
   await expect(page.getByTestId("edit-route")).toBeVisible();
 });
 
@@ -72,7 +72,7 @@ test("A12, C17: Edit, add a node, and the address becomes a proposal's with the 
   await publishProposal(page);
   await expect(versionSelect(page)).toContainText("Version 2");
   await goWithin(page, `/routes/vendor-evaluation/nodes/${added}`);
-  await expect(page.getByTestId("route-node")).toContainText("Follow up with the vendor");
+  await expect(page.getByTestId("node-detail")).toContainText("Follow up with the vendor");
 });
 
 test("A12: input typed in a node's form under one proposal is not carried to the same node under another proposal, and does not hold the other's Publish", async ({ page }) => {

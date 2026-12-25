@@ -201,7 +201,8 @@ it("a route's slot refuses what only a journey's document answers, and a journey
   const loaded = await worker.loadRoute({ graph: lead, deployment }, "route:a#1");
   const journey = await worker.load(sample());
   const patch = note("p_x", 1, "a_x");
-  expect(await reasonOf(started, () => worker.derivedText("route:a#1"))).toMatchObject({ error: "missing" });
+  const routeDerived = JSON.parse(await worker.derivedText("route:a#1")) as { nodes: Record<string, unknown> };
+  expect(routeDerived.nodes["n_first"]).toBeDefined();
   expect(await reasonOf(started, () => worker.renderDraft("route:a#1", { key: "n_kickoff", resource: "a_x" }))).toMatchObject({ error: "missing" });
   expect(await reasonOf(started, () => worker.applyText("route:a#1", { patch, at: NOW, actor: { user: "u_local" } }))).toMatchObject({ error: "missing" });
   expect(await reasonOf(started, () => worker.preview(loaded.key, { proposal: adding("n_x", 1), at: NOW }, "slot"))).toMatchObject({ error: "missing" });

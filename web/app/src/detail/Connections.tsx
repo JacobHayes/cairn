@@ -1,49 +1,121 @@
-// C8, Gating, D4: what the node waits on, what finishing it would unblock, and why
-// it applies or not. Every row is a link that opens that node's detail. Folded, and open when
-// the node is blocked, stale, or conditional, which is when there is something to read.
+// C8, Gating, D4: Fold 2 (When it applies) and Fold 4 (Connections).
+// When it applies shows the node's own condition and each inherited condition with the
+// container linked, plus live relevance explanation and ForceInclude when live.
+// Connections shows what the node requires / waits on and what finishing it unblocks.
+import { conditionClause, conditionNames } from "../authoring/condition.ts";
 import { useCaller } from "../data/react.ts";
-import { useContributions } from "./contributions.ts";
-import { ForceInclude } from "./editors.tsx";
-import { viaText, namer } from "./explain.ts";
-import { foldKey } from "./folds.ts";
-import { waitsMore, waitsOn, type NodeDetail, type Ready } from "./model.ts";
-import { NodeLink, Section } from "./parts.tsx";
-import { appliesIf, ownerName } from "./sentence.ts";
 import { dateWords } from "../status/when.ts";
 import { Words } from "../ui/Words.tsx";
+import { useContributions } from "./contributions.ts";
+import { ForceInclude } from "./editors.tsx";
+import { namer, viaText } from "./explain.ts";
+import { directDependents } from "./fieldSection.ts";
+import { foldKey } from "./folds.ts";
+import { nodeOf, waitsMore, waitsOn, type NodeDetail, type Ready } from "./model.ts";
+import { NodeLink, Section } from "./parts.tsx";
+import { identityName } from "./sections.tsx";
+import { ownerName } from "./sentence.ts";
 
-/** Gating: why the node is, or is not, in scope, in words; nothing when nothing conditions it. */
-function relevanceWords(view: Ready, detail: NodeDetail): React.ReactNode {
+/** Own and inherited conditions of `detail`, ancestors first. */
+function conditionsOf(view: Ready, detail: NodeDetail): { holder: NodeDetail["node"]; words: string }[] {
+  const names = conditionNames((decision) => nodeOf(view, decision), (key) => identityName(view, key));
+  return [...detail.ancestors, detail.node].flatMap((holder) =>
+    holder.relevant_when == null ? [] : [{ holder, words: conditionClause(holder.relevant_when, names) }],
+  );
+}
+
+/** Live relevance summary line, when live. */
+function liveRelevanceLine(detail: NodeDetail): string | undefined {
   const { relevance } = detail.derived;
-  const key = detail.node.key;
-  const applies = appliesIf(view, detail);
   if (relevance.forced === true) {
-    return "It is included anyway.";
+    return "Included anyway.";
   }
-  if (relevance.condition_on == null && detail.node.relevant_when == null) {
-    return null;
+  if (relevance.value === "undecided") {
+    return "Undecided right now: waiting on an answer.";
   }
-  const from = relevance.condition_on == null || relevance.condition_on === key ? undefined : relevance.condition_on;
+  if (relevance.value === "not_relevant") {
+    return "Ruled out by its condition.";
+  }
+  return undefined;
+}
+
+/** Body of Fold 2 (When it applies), reused for current and proposal Was blocks. */
+export function AppliesBody({ view, detail, live, readOnly = false }: { view: Ready; detail: NodeDetail; live: boolean; readOnly?: boolean }) {
+  const conditions = conditionsOf(view, detail);
+  const liveLine = live ? liveRelevanceLine(detail) : undefined;
+  if (conditions.length === 0 && liveLine === undefined) {
+    return <span className="muted small">Always applies.</span>;
+  }
   return (
     <>
-      {from === undefined ? "Its own condition: " : <>The condition on <NodeLink view={view} node={from} />: </>}
-      {applies === undefined ? "none" : `applies ${applies}`}.
+      {conditions.length === 0 ? null : (
+        <ul className="detail-list" data-testid="applies-conditions">
+          {conditions.map(({ holder, words }) => (
+            <li key={holder.key} data-node={holder.key}>
+              {`Applies ${words}`}
+              {holder.key === detail.node.key ? "." : <> (from <NodeLink view={view} node={holder.key} />).</>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {liveLine === undefined ? null : (
+        <span className="muted small" data-testid="relevance-why" data-status={detail.derived.relevance.value}>
+          {liveLine}
+        </span>
+      )}
+      {live && !readOnly ? <ForceInclude view={view} detail={detail} /> : null}
     </>
   );
 }
 
-export function Connections({ view, detail }: { view: Ready; detail: NodeDetail }) {
+/** Fold 2: When it applies. */
+export function Applies({
+  view,
+  detail,
+  live,
+  changed = false,
+  before,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live: boolean;
+  changed?: boolean;
+  before?: { view: Ready; detail: NodeDetail } | undefined;
+}) {
+  const conditions = conditionsOf(view, detail);
+  const liveLine = live ? liveRelevanceLine(detail) : undefined;
+  const hasContent = conditions.length > 0 || liveLine !== undefined;
+  if (!hasContent && !changed) {
+    return null;
+  }
+  const open = !live || detail.derived.display_state === "conditional" || detail.derived.relevance.value === "not_relevant";
+  return (
+    <Section
+      title="When it applies"
+      summary={conditions.length === 0 ? undefined : String(conditions.length)}
+      open={open}
+      changed={changed}
+      was={changed && before !== undefined ? <AppliesBody view={before.view} detail={before.detail} live={live} readOnly /> : undefined}
+      fold={foldKey(detail.node.kind, "applies")}
+      testId="applies"
+    >
+      <AppliesBody view={view} detail={detail} live={live} />
+    </Section>
+  );
+}
+
+function LiveConnections({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const viewer = useCaller().caller?.identities;
   const { node, derived } = detail;
   const name = namer(view);
   const waits = waitsOn(view, node.key);
-  const frees = useContributions(view, node.key, "unlocks", derived.unlocks_from);
-  const why = relevanceWords(view, detail);
   const more = waitsMore(view, node.key);
-  const count = waits.length + more + derived.unlocks_from.total;
-  const open = derived.display_state === "blocked" || derived.display_state === "conditional" || (derived.stale ?? []).length > 0;
+  const frees = useContributions(view, node.key, "unlocks", derived.unlocks_from);
+  if (waits.length === 0 && frees.entries.length === 0) {
+    return <span className="muted small">None.</span>;
+  }
   return (
-    <Section title="Connections" summary={count === 0 ? undefined : String(count)} open={open} fold={foldKey(node.kind, "connections")} testId="connections">
+    <>
       {waits.length === 0 ? null : (
         <div className="stack">
           <span className="muted small">Waits on</span>
@@ -77,12 +149,85 @@ export function Connections({ view, detail }: { view: Ready; detail: NodeDetail 
           </ul>
         </div>
       )}
-      {why === null ? null : (
-        <span data-testid="relevance-why" data-status={derived.relevance.value}>
-          {why}
-        </span>
+    </>
+  );
+}
+
+/** Body of Fold 4 (Connections), reused for current and proposal Was blocks. */
+export function ConnectionsBody({ view, detail, live }: { view: Ready; detail: NodeDetail; live: boolean }) {
+  if (live) {
+    return <LiveConnections view={view} detail={detail} />;
+  }
+  const requires = detail.node.requires ?? [];
+  const dependents = directDependents(view, detail.node.key);
+  if (requires.length === 0 && dependents.length === 0) {
+    return <span className="muted small">None.</span>;
+  }
+  return (
+    <>
+      {requires.length === 0 ? null : (
+        <div className="stack">
+          <span className="muted small">Requires</span>
+          <ul className="detail-list" data-testid="requires">
+            {requires.map((key) => (
+              <li key={key} data-testid="requirement" data-node={key}>
+                <NodeLink view={view} node={key} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      <ForceInclude view={view} detail={detail} />
+      {dependents.length === 0 ? null : (
+        <div className="stack">
+          <span className="muted small">Unblocks</span>
+          <ul className="detail-list" data-testid="unblocks">
+            {dependents.map((key) => (
+              <li key={key} data-node={key}>
+                <NodeLink view={view} node={key} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Fold 4: Connections. */
+export function Connections({
+  view,
+  detail,
+  live = true,
+  changed = false,
+  before,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  live?: boolean;
+  changed?: boolean;
+  before?: { view: Ready; detail: NodeDetail } | undefined;
+}) {
+  const { node, derived } = detail;
+  const count = live
+    ? waitsOn(view, node.key).length + waitsMore(view, node.key) + derived.unlocks_from.total
+    : (node.requires ?? []).length + directDependents(view, node.key).length;
+  if (count === 0 && !changed) {
+    return null;
+  }
+  const open = live
+    ? derived.display_state === "blocked" || (derived.stale ?? []).length > 0
+    : true;
+  return (
+    <Section
+      title="Connections"
+      summary={count === 0 ? undefined : String(count)}
+      open={open}
+      changed={changed}
+      was={changed && before !== undefined ? <ConnectionsBody view={before.view} detail={before.detail} live={live} /> : undefined}
+      fold={foldKey(node.kind, "connections")}
+      testId="connections"
+    >
+      <ConnectionsBody view={view} detail={detail} live={live} />
     </Section>
   );
 }

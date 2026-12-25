@@ -6,6 +6,8 @@ import { useId } from "react";
 
 import { CheckFailed, invalidAttrs, Problem } from "../authoring/parts.tsx";
 
+import { MarkWord } from "../proposals/MarkWord.tsx";
+import type { DiffMark } from "../proposals/model.ts";
 import { RejectionView } from "../screens/RejectionView.tsx";
 import { WriteStatus } from "../screens/WriteStatus.tsx";
 import { useCaller } from "../data/react.ts";
@@ -73,15 +75,52 @@ function Meta({ view, detail }: { view: Ready; detail: NodeDetail }) {
   );
 }
 
-export function Header({ view, detail, rename }: { view: Ready; detail: NodeDetail; rename: Rename }) {
-  const { node } = detail;
+function HeaderStatus({ detail, before }: { detail: NodeDetail; before: NodeDetail | undefined }) {
   const shown = detail.derived.display_state;
+  const wasState = before?.derived.display_state;
+  const stateChanged = wasState !== undefined && wasState !== shown;
+  return (
+    <span className="detail-state-was">
+      {stateChanged ? (
+        <span className="muted small" data-testid="detail-state-was">
+          was {statusWord(wasState, before?.node.kind ?? detail.node.kind)}
+        </span>
+      ) : null}
+      <Badge tone={statusTone(shown)} data-testid="detail-state" data-status={shown}>
+        {statusWord(shown, detail.node.kind)}
+      </Badge>
+    </span>
+  );
+}
+
+export function Header({
+  view,
+  detail,
+  rename,
+  live = true,
+  mark,
+  before,
+}: {
+  view: Ready;
+  detail: NodeDetail;
+  rename: Rename;
+  live?: boolean;
+  mark?: DiffMark | undefined;
+  before?: NodeDetail | undefined;
+}) {
+  const { node } = detail;
+  const titleChanged = before !== undefined && before.node.title !== node.title;
   // An unassigned node says so with the Assign control beside its meta line, not with a flag as well.
-  const flags = flagsOf(detail.derived).filter(({ flag }) => flag !== "no owner");
+  const flags = live ? flagsOf(detail.derived).filter(({ flag }) => flag !== "no owner") : [];
   return (
     <div className="stack detail-head" data-testid="detail-header">
       <div className="row detail-band">
         <span className="detail-kind">
+          {mark === undefined ? null : (
+            <>
+              <MarkWord mark={mark} />{" "}
+            </>
+          )}
           <span className="label">{kindWord(node.kind, isStage(node))}</span>
           {detail.ancestors.map((ancestor) => (
             <span key={ancestor.key} className="muted small">
@@ -91,13 +130,16 @@ export function Header({ view, detail, rename }: { view: Ready; detail: NodeDeta
           ))}
         </span>
         <span className="spacer" />
-        <Badge tone={statusTone(shown)} data-testid="detail-state" data-status={shown}>
-          {statusWord(shown, node.kind)}
-        </Badge>
+        {live ? <HeaderStatus detail={detail} before={before} /> : null}
       </div>
-      {rename.open ? <RenameForm view={view} title={node.title} rename={rename} /> : <h2 data-testid="detail-title">{node.title}</h2>}
-      <Receipt receipt={rename.receipt} />
-      <Meta view={view} detail={detail} />
+      {live && rename.open ? <RenameForm view={view} title={node.title} rename={rename} /> : <h2 data-testid="detail-title">{node.title}</h2>}
+      {titleChanged ? (
+        <span className="muted small" data-testid="title-was">
+          Was {before.node.title}
+        </span>
+      ) : null}
+      {live ? <Receipt receipt={rename.receipt} /> : null}
+      {live ? <Meta view={view} detail={detail} /> : null}
       {flags.length === 0 ? null : (
         <div className="row" data-testid="flags">
           {flags.map(({ flag, tone }) => (

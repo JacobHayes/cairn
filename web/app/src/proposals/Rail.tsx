@@ -10,10 +10,15 @@ import { Link, useNavigate } from "react-router";
 
 import type { Kind, Role } from "../authoring/graph.ts";
 import { treeOf } from "../authoring/graph.ts";
+import { valueOf } from "../data/keyed-read.ts";
 import { useDeployment, useJourney, useUserWords } from "../data/react.ts";
+import type { Ready } from "../detail/model.ts";
+import { NodePanel } from "../detail/NodeDetail.tsx";
 import { Section } from "../detail/parts.tsx";
 import { ShortfallView } from "../detail/ShortfallView.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
+import { routeReady } from "../screens/route-reads.ts";
+import { useRouteDerived } from "../screens/route-views.ts";
 import { Inspector } from "../shell/frame.tsx";
 import { Badge, Button } from "../ui/kit.tsx";
 import { namedList } from "../ui/words.ts";
@@ -27,13 +32,12 @@ import { MarkWord } from "./MarkWord.tsx";
 import { ItemList } from "./Items.tsx";
 import { useLand } from "./landing.ts";
 import { identityDiff, useLayer, type Layer, type LayerModel, type Reviewing } from "./layer.ts";
-import { ADD_NODE_EDITOR, AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type DiffKind, type DiffMark, type Proposal } from "./model.ts";
+import { ADD_NODE_EDITOR, AUTHORING_EDITOR, DIFF_LABELS, itemNode, withMutationsAdded, type Blocker, type DiffKind, type Proposal } from "./model.ts";
 import { rolesAddedBy } from "./review.ts";
 import { StalePanel } from "./Stale.tsx";
 import { subjectOf, violationNode } from "../data/writes.ts";
-import { fieldValueWords, itemHeading, mutationWords, outlineWords, stateValueWords } from "./words.ts";
+import { itemHeading, mutationWords, outlineWords } from "./words.ts";
 import { fieldWords } from "../status/words.ts";
-import { stateOf, type Blocker } from "./model.ts";
 import { unsavedLabel } from "../authoring/unsaved.ts";
 import "./proposals.css";
 
@@ -76,50 +80,6 @@ export function layerHolds(layer: Layer, reviewing: Reviewing, blockers: readonl
   const titleOf = (key: string) => layer.model?.names.node(key) ?? key;
   return holdsWords(blockers, reviewing.invalid, layer.kind === "route" ? "Publish" : "Apply", reviewing.unsent.map((form) => unsavedLabel(form, titleOf)));
 }
-
-/** Before and after for the node picked: the fields that differ with what they were and are, or what it is to be added or removed. */
-function BeforeAfter({ node, mark, model }: { node: string; mark: DiffMark | undefined; model: LayerModel }) {
-  const { before, after, names } = model;
-  if (after === undefined && before !== undefined) {
-    return <p className="muted small">Not known until the proposal no longer breaks a rule; see the violations.</p>;
-  }
-  const was = (before?.nodes ?? []).find((each) => each.key === node);
-  const now = (after?.nodes ?? []).find((each) => each.key === node);
-  if (mark === undefined) {
-    return <p className="muted small">Nothing about it changes.</p>;
-  }
-  if (was === undefined || now === undefined) {
-    return <p className="muted small">{now === undefined ? "It is removed." : "It is new: nothing of it exists yet."}</p>;
-  }
-  const fields = Object.keys({ ...was, ...now }).filter((field) => field !== "key" && JSON.stringify((was as Record<string, unknown>)[field] ?? null) !== JSON.stringify((now as Record<string, unknown>)[field] ?? null));
-  const [stateWas, stateNow] = [stateOf(before, node), stateOf(after, node)];
-  const states = [...new Set([...Object.keys(stateWas), ...Object.keys(stateNow)])].filter((field) => JSON.stringify(stateWas[field] ?? null) !== JSON.stringify(stateNow[field] ?? null)).sort();
-  if (fields.length === 0 && states.length === 0) {
-    return <p className="muted small">What changes depends on the choice below.</p>;
-  }
-  return (
-    <dl className="stack" data-testid="before-after">
-      {fields.map((field) => (
-        <div key={field} className="stack" data-testid="changed-field" data-field={field}>
-          <dt className="muted small">{fieldWords(field)}</dt>
-          <dd>
-            <s>{fieldValueWords(field, (was as Record<string, unknown>)[field], names)}</s> {"→"} {fieldValueWords(field, (now as Record<string, unknown>)[field], names)}
-          </dd>
-        </div>
-      ))}
-      {states.map((field) => (
-        <div key={field} className="stack" data-testid="changed-state" data-field={field}>
-          <dt className="muted small">{STATE_WORDS[field] ?? field}</dt>
-          <dd>
-            <s>{stateValueWords(field, stateWas[field], node, names)}</s> {"→"} {stateValueWords(field, stateNow[field], node, names)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-const STATE_WORDS: Record<string, string> = { nodes: "progress", answers: "answer", rationales: "reason", overrides: "override", pins: "pin", snoozes: "snooze", ticks: "ticked items" };
 
 /** A15, F5: the candidate's violations; a contradictory chain offers the inspector's resolution moves, each added to the proposal. */
 function Violations({ layer, model }: { layer: Layer; model: LayerModel }) {
@@ -372,41 +332,55 @@ function ChoicesFold({ model, contexts, onPick }: { model: LayerModel; contexts:
   );
 }
 
-/** C14: the node picked, as an item to edit: what changes in it, the choices it needs, and its own changes. */
-function NodeEditor({ layer, model, node, back }: { layer: Layer; model: LayerModel; node: string; back: string }) {
+/** C14: the node picked under a proposal layer, rendered with the unified `NodePanel` over the proposal's after graph (or before graph for a removed node). */
+function ProposalNode({ layer, model, node, back, view }: { layer: Layer; model: LayerModel; node: string; back: string; view: Ready | undefined }) {
   const contexts = useContexts(layer, model);
+  const beforeRoute = valueOf(useRouteDerived(layer.kind === "route" ? layer.beforeShown : undefined));
+  const beforeView = useMemo(() => (layer.kind === "route" ? (beforeRoute === undefined ? undefined : routeReady(beforeRoute)) : layer.before), [layer.kind, layer.before, beforeRoute]);
   const own = (key: string | undefined) => key === node;
   const itemsOf = (model.draft.items ?? []).filter((item) => itemNode(item) === node);
-  const items = itemsOf.length > 0;
+  const hasItems = itemsOf.length > 0;
   // A choice is owed; leaving a node out is optional and says so, so ticking it never reads as progress.
   const owes = itemsOf.some((item) => item.item !== "exclusion");
   const mark = model.marks[node];
   const changes = (model.draft.mutations ?? []).some((mutation) => subjectOf(mutation) === node);
-  return (
-    <div className="stack item-editor" data-testid="item-editor" aria-label={model.names.node(node)}>
-      <Link to={back} data-testid="back-to-proposal">
-        {"‹"} The proposal
-      </Link>
-      <div className="stack detail-head">
-        {mark === undefined ? null : (
-          <span>
-            <MarkWord mark={mark} />
-          </span>
-        )}
-        <h2 data-testid="detail-title">{model.names.node(node)}</h2>
+  const itemsPanel = hasItems ? (
+    <Section title={owes ? "To decide" : "In the route"} open testId="item-decide">
+      <ItemList context={contexts.items} itemNode={itemNode} only={own} />
+    </Section>
+  ) : undefined;
+  const changesPanel = (
+    <Section title="Its changes" open={changes} testId="item-changes">
+      <ChangeList context={contexts.changes} only={own} />
+    </Section>
+  );
+  const activeView = view ?? beforeView;
+  if (activeView === undefined) {
+    return (
+      <div className="stack item-editor" data-testid="node-detail" data-node={node} aria-label={model.names.node(node)}>
+        <Link to={back} data-testid="back-to-proposal">
+          {"‹"} The proposal
+        </Link>
+        {itemsPanel}
+        <p className="muted small">Reading the node...</p>
+        {changesPanel}
       </div>
-      <Section title="What changes" open testId="item-before-after">
-        <BeforeAfter node={node} mark={mark} model={model} />
-      </Section>
-      {items ? (
-        <Section title={owes ? "To decide" : "In the route"} open testId="item-decide">
-          <ItemList context={contexts.items} itemNode={itemNode} only={own} />
-        </Section>
-      ) : null}
-      <Section title="Its changes" open={changes} testId="item-changes">
-        <ChangeList context={contexts.changes} only={own} />
-      </Section>
-    </div>
+    );
+  }
+  return (
+    <NodePanel
+      key={`${layer.id}:${node}`}
+      view={activeView}
+      nodeKey={node}
+      live={layer.kind === "journey"}
+      layer={{
+        mark,
+        before: beforeView,
+        back,
+        items: itemsPanel,
+        changes: changesPanel,
+      }}
+    />
   );
 }
 
@@ -503,8 +477,8 @@ function HoldsLine({ holds, blockers }: { holds: string | undefined; blockers: r
   );
 }
 
-/** C14: the review rail of the layer on the page; `selected` is the node picked, if any, whose item editor replaces the proposal's folds, and `edge` the line picked (`<from>~<to>`), whose card does. */
-export function Rail({ selected, edge }: { selected: string | undefined; edge?: string | undefined }) {
+/** C14: the review rail of the layer on the page; `selected` is the node picked, if any, whose `NodePanel` replaces the proposal's folds, and `edge` the line picked (`<from>~<to>`), whose card does. */
+export function Rail({ selected, edge, view }: { selected: string | undefined; edge?: string | undefined; view?: Ready | undefined }) {
   const layer = useLayer();
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
@@ -528,7 +502,7 @@ export function Rail({ selected, edge }: { selected: string | undefined; edge?: 
   const lined = selected === undefined && edge !== undefined && layer.kind !== "deployment";
   const holds = layerHolds(layer, reviewing, reviewing.blockers.filter((blocker) => blocker !== "stale")); // the out-of-date panel says the refresh
   const body: ReactNode =
-    selected !== undefined && layer.kind !== "deployment" ? <NodeEditor layer={layer} model={model} node={selected} back={addresses.close()} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} lineOf={lineOf} onPick={onPick} onLine={onLine} />;
+    selected !== undefined && layer.kind !== "deployment" ? <ProposalNode layer={layer} model={model} node={selected} back={addresses.close()} view={view} /> : lined ? <LineBody back={addresses.close()} /> : <ProposalBody layer={layer} model={model} lineOf={lineOf} onPick={onPick} onLine={onLine} />;
   return (
     <Inspector focus={`proposal:${layer.id}:${selected ?? edge ?? ""}`} reveal={selected !== undefined || lined || reviewing.blockers.some((blocker) => blocker !== "editing")}>
       <aside className="detail-panel panel stack rail" aria-label="The proposal" data-testid="proposal-rail" data-mode={layer.mode} data-revision={proposal.revision}>

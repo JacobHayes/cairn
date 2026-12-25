@@ -16,7 +16,7 @@ import { stepOf } from "../canvas/ladder.ts";
 import type { Step } from "../canvas/model.ts";
 import { useDraft } from "../data/drafts.ts";
 import { useSaves, useSession } from "../data/react.ts";
-import { NodeDetailPanel } from "../detail/NodeDetail.tsx";
+import { NodePanel } from "../detail/NodeDetail.tsx";
 import type { Ready } from "../detail/model.ts";
 import { walkQueryOf } from "../journeys/requests.ts";
 import { useViewState, type ViewState } from "../journeys/view.ts";
@@ -151,7 +151,7 @@ function PassCard({ view, card, place, by, onPass }: { view: Ready; card: NodeRo
           Pass <kbd>P</kbd>
         </Button>
       </span>
-      <NodeDetailPanel key={card.key} view={view} nodeKey={card.key} folded />
+      <NodePanel key={card.key} view={view} nodeKey={card.key} live folded />
     </div>
   );
 }

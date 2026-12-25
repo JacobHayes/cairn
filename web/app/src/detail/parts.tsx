@@ -13,6 +13,7 @@ import { titleOf, type Ready } from "./model.ts";
 import { assignOwner } from "../acting/acts.ts";
 import { identityName } from "./sections.tsx";
 import type { NodeWrite } from "./write.ts";
+import { Badge } from "../ui/kit.tsx";
 import { Tip } from "../ui/Tip.tsx";
 
 /** B2: an answer's rationale as the journey records it, rendered as markdown. */
@@ -73,6 +74,8 @@ export function Section({
   summary,
   open = false,
   keep = false,
+  changed = false,
+  was,
   testId,
   fold,
   children,
@@ -81,19 +84,23 @@ export function Section({
   summary?: ReactNode;
   open?: boolean;
   keep?: boolean;
+  changed?: boolean;
+  was?: ReactNode;
   testId: string;
   fold?: string;
   children?: ReactNode;
 }) {
   const folded = use(FoldedSections) && !keep;
   // A card starts calm whatever the inspector remembers, and its own toggles are not remembered.
+  // A changed fold under a proposal starts open while staying synced with fold state (e.g. canvas date lines).
   const remembered = folded ? undefined : fold;
-  const shown = useFold(remembered, open && !folded);
+  const shown = useFold(remembered, (open || changed) && !folded);
   return (
     <details
       className="detail-section"
       open={shown}
       data-testid={testId}
+      data-changed={changed ? "true" : undefined}
       onToggle={(event) => {
         // Only a person's click is a choice: setting `open` here fires a toggle too.
         if (remembered !== undefined && event.currentTarget.open !== shown) {
@@ -103,9 +110,22 @@ export function Section({
     >
       <summary>
         <span className="detail-section-title">{title}</span>
+        {changed ? (
+          <Badge tone="warn" data-testid="fold-changed">
+            Changed
+          </Badge>
+        ) : null}
         {summary === undefined || summary === "0" ? null : <span className="muted small"> {summary}</span>}
       </summary>
-      <div className="stack detail-section-body">{children}</div>
+      <div className="stack detail-section-body">
+        {children}
+        {was == null ? null : (
+          <div className="detail-was stack" data-testid="fold-was">
+            <span className="detail-was-label muted small">Was</span>
+            {was}
+          </div>
+        )}
+      </div>
     </details>
   );
 }

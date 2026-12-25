@@ -175,6 +175,26 @@ export class RouteDerivation {
         wasm.__wbg_routederivation_free(ptr, 0);
     }
     /**
+     * C8, D3: every derived value of the route's day-0 derivation in the schema's shape.
+     * @returns {string}
+     */
+    derived() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.routederivation_derived(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * Reads a [`RouteDeriveRequest`] and derives it.
      *
      * # Errors

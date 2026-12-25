@@ -182,7 +182,7 @@ export function useCanvasGraph({ view, side, was, wait = false, layer, ready, se
       learn(rolledUp);
     }
   }, [rolledUp, learn]);
-  const { dates, farEnds } = useDateLines(side.held, side.nodes, layer !== undefined || !datesOpen ? undefined : traceOnly === undefined ? request : everythingOf(collapsed), selected);
+  const { dates, farEnds } = useDateLines(side.held, side.nodes, !datesOpen ? undefined : traceOnly === undefined ? request : everythingOf(collapsed), selected);
   const overlay = useMemo(() => {
     if (laidOut === undefined) {
       return undefined;
@@ -250,10 +250,10 @@ export function useRevealed(selected: string | undefined): Reveal | undefined {
 }
 
 /**
- * C1: the selected node's date lines, drawn while it alone is selected, its Dates section is open and no
- * proposal's layer is on (no `request` then), and the cards at their far ends, which stay in focus. The level carries
- * the relationships for the card its query selects only, so they are a read of their own that the
- * layout never waits on.
+ * C1: the selected node's date lines, drawn while it alone is selected and its Dates section is
+ * open (no `request` otherwise), and the cards at their far ends, which stay in focus. The level
+ * carries the relationships for the card its query selects only, so they are a read of their own
+ * that the layout never waits on.
  */
 function useDateLines(held: Held, nodes: readonly GraphNode[], request: LevelRequest | undefined, selected: string | undefined) {
   const around = valueOf(useProjected(held, request === undefined || selected === undefined ? undefined : { ...request, selected }));

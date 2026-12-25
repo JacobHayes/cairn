@@ -533,7 +533,6 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
     return <Rejected view={view} write={write} />;
   }
   const asked = node.prompt !== undefined;
-  const description = node.description ?? "";
   return (
     <div
       ref={box}
@@ -546,8 +545,7 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
         }
       }}
     >
-      {asked && description !== "" ? <Markdown text={description} data-testid="description" /> : null}
-      <Markdown className="question" text={asked ? (node.prompt ?? "") : description} data-testid="prompt" />
+      {asked ? <Markdown className="question" text={node.prompt ?? ""} data-testid="prompt" /> : null}
       {node.help === undefined ? null : <Markdown className="muted small" text={node.help} />}
       <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} typed={state.typed} daysProblem={state.days.problem} onTyped={state.type} />
       <Why

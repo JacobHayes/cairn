@@ -54,6 +54,10 @@ export class RouteDerivation {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * C8, D3: every derived value of the route's day-0 derivation in the schema's shape.
+     */
+    derived(): string;
+    /**
      * Reads a [`RouteDeriveRequest`] and derives it.
      *
      * # Errors
@@ -228,6 +232,7 @@ export interface InitOutput {
     readonly readRouteFile: (a: number, b: number, c: number) => void;
     readonly removalPlan: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly routeFileText: (a: number, b: number, c: number) => void;
+    readonly routederivation_derived: (a: number, b: number) => void;
     readonly routederivation_new: (a: number, b: number, c: number) => void;
     readonly routederivation_project: (a: number, b: number, c: number, d: number) => void;
     readonly routederivation_schedule: (a: number, b: number) => void;

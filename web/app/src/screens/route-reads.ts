@@ -6,13 +6,13 @@
 // sync chip; a route that no longer exists is gone (A19).
 import type { Schema } from "@cairn/client";
 
-import type { DerivationKey } from "@cairn/wasm";
+import type { DerivationKey, Derived as DerivedValues } from "@cairn/wasm";
 
 import type { Deployment, Deriver, Host, Route } from "../data/host.ts";
 import { latestVersion } from "../routes/model.ts";
 import { beforeWork, DERIVE, HOST_READ, type ReadKey, type ReadSource } from "../data/keyed-read.ts";
 import { isRoute, routeOf } from "../data/reads.ts";
-import type { GraphNode } from "../detail/model.ts";
+import type { GraphNode, Ready } from "../detail/model.ts";
 
 /** The graph a route's page shows: one published version. */
 export interface Shown {
@@ -67,7 +67,40 @@ interface DerivedArgs<S extends { graph: Schema<"Graph"> }> {
  * nodes beside the derivation's level, trace and schedule, so a newer graph is never paired with
  * an older derivation. The handle is released when the read drops the value.
  */
-export type Derived<S extends { graph: Schema<"Graph"> }> = S & { key: DerivationKey; reads: string; free: () => void };
+export type Derived<S extends { graph: Schema<"Graph"> }> = S & {
+  key: DerivationKey;
+  derived: DerivedValues;
+  deployment: Deployment;
+  reads: string;
+  free: () => void;
+};
+
+/** Adapts a derived route graph into the `Ready` shape shared by `NodePanel` and its sections (with no live state). */
+export function routeReady(shown: Derived<Shown>, derived: DerivedValues = shown.derived): Ready {
+  return {
+    status: "ready",
+    journey: {
+      header: {
+        id: shown.route.header.id,
+        name: shown.route.header.name,
+        status: "active",
+        created_at: `${shown.key.today}T00:00:00Z`,
+        created_on: shown.key.today,
+      },
+      revision: 0,
+      graph: shown.graph,
+    },
+    inputs: {
+      today: shown.key.today,
+      now: shown.key.now,
+      timezone: "UTC",
+      deployment: shown.deployment,
+    },
+    key: shown.key,
+    derived,
+    reads: shown.reads,
+  };
+}
 
 let loads = 0;
 
@@ -89,7 +122,9 @@ export function derivedSource<S extends { graph: Schema<"Graph"> }>(): ReadSourc
       at.signal.addEventListener("abort", free, { once: true });
       try {
         beforeWork(at);
-        return { ...subject, key: loaded.key, reads, free };
+        const derived = await deriver.derived(loaded.key.journey);
+        beforeWork(at);
+        return { ...subject, key: loaded.key, derived, deployment, reads, free };
       } catch (thrown) {
         free();
         throw thrown;

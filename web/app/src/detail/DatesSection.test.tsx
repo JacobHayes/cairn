@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { DatesSection, boundOrigin } from "./DatesSection.tsx";
+import { Estimate } from "./WhyRank.tsx";
 import { nodeDetail } from "./model.ts";
 import { testView } from "./view.test-support.ts";
 
@@ -59,9 +60,24 @@ describe("DatesSection (F7)", () => {
     }
     own.dates.estimate = { days: 3, fed_by: "n_when" };
     chain.constraints = chain.constraints.map((step) => (step.source === "estimate:n_report" ? { ...step, source: "estimate:n_report:n_when" } : step));
-    expect(dates("n_report", fed)).toMatch(/data-testid="estimate" data-fed="n_when">Takes <strong>3 days<\/strong>, from /);
+    const reportDetail = nodeDetail(fed, "n_report");
+    const plainDetail = nodeDetail(view, "n_report");
+    if (reportDetail === undefined || plainDetail === undefined) {
+      throw new Error("no n_report");
+    }
+    const fedEstimate = renderToStaticMarkup(
+      <MemoryRouter>
+        <Estimate view={fed} detail={reportDetail} live />
+      </MemoryRouter>,
+    );
+    const plainEstimate = renderToStaticMarkup(
+      <MemoryRouter>
+        <Estimate view={view} detail={plainDetail} live />
+      </MemoryRouter>,
+    );
+    expect(fedEstimate).toMatch(/data-testid="estimate" data-fed="n_when">Takes <strong>3 days<\/strong>, from /);
     expect(dates("n_findings", fed)).toContain("the estimate of Report, set by the answer to Meeting date");
-    expect(dates("n_report")).not.toContain('data-testid="estimate"');
+    expect(plainEstimate).not.toContain('data-testid="estimate"');
     expect(dates("n_findings")).not.toContain("set by the answer");
   });
 });

@@ -488,7 +488,7 @@ test("A route's Stages list: a row per stage with its days; choosing one selects
   await expect(row.locator(".badge")).toHaveCount(0);
   await row.click({ position: { x: 4, y: 4 } });
   await expect(page).toHaveURL(/nodes\/n_beta/);
-  await expect(page.getByTestId("route-node")).toBeVisible();
+  await expect(page.getByTestId("node-detail")).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 420 });
   await visit(page, "/routes/product-launch?version=1&view=list&depth=actions");
