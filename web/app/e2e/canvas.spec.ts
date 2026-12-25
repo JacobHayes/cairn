@@ -449,8 +449,8 @@ test("The journey card's Stages list: a row per stage, choosing one selects and 
   await expect(nodeCard(page, "n_build")).toBeVisible();
   const stages = page.getByTestId("card-stages");
   await stages.locator("summary").click();
-  await expect(stages.getByTestId("stage-row")).toHaveCount(3);
-  for (const [at, key] of ["n_build", "n_materials", "n_beta"].entries()) {
+  await expect(stages.getByTestId("stage-row")).toHaveCount(4);
+  for (const [at, key] of ["n_build", "n_materials", "n_beta", "n_data_protection"].entries()) {
     await expect(stages.getByTestId("stage-row").nth(at)).toHaveAttribute("data-node", key);
   }
   // Pointing at a row outlines its stage, and leaving it takes the outline away.
@@ -481,7 +481,7 @@ test("A route's Stages list: a row per stage with its days; choosing one selects
   await expect(nodeCard(page, "n_beta")).toBeVisible();
   const stages = page.getByTestId("card-stages");
   await stages.locator("summary").click();
-  await expect(stages.getByTestId("stage-row")).toHaveCount(3);
+  await expect(stages.getByTestId("stage-row")).toHaveCount(4);
   // A route's stage has no state or progress to show: its title and the days it spans.
   const row = stages.locator('[data-testid="stage-row"][data-node="n_beta"]');
   await expect(row).toContainText(/Days? \d/);

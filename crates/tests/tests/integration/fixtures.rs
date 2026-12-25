@@ -2,9 +2,10 @@
 //! scenario, the patch that publishes a fixture's route, and playing a fixture into a service.
 #![cfg(test)]
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use cairn_schema::{Patch, Scenario, Timestamp, from_yaml};
+use cairn_schema::{Patch, RouteFile, Scenario, Timestamp, from_yaml};
 use cairn_service::{DeploymentSettings, Service};
 use cairn_store::{AuthStore, LoginRecord, UserRecord};
 use jiff::tz::TimeZone;
@@ -41,9 +42,10 @@ pub fn publish_fixture_route(name: &str) -> Patch {
     cairn_service::route_patch(name, &route_text(name)).unwrap()
 }
 
-/// Plays fixture `name` into `service`: the shared people, its route when it has one, and its
-/// scenario's first `first` steps or all of them, each as its actor at its time. Answers the
-/// time of the last step played, the clock a test continues from.
+/// Plays fixture `name` into `service`: the shared people, its route (and any fixture routes it
+/// transitively includes, included routes first) when it has one, and its scenario's first `first`
+/// steps or all of them, each as its actor at its time. Answers the time of the last step played,
+/// the clock a test continues from.
 pub async fn play_fixture(
     service: &Service,
     name: &str,
@@ -51,11 +53,7 @@ pub async fn play_fixture(
 ) -> Option<Timestamp> {
     let people = crate::people::people_step();
     cairn_service::play(service, &[people], None).await.unwrap();
-    if fixtures_root().join(name).join("route.yaml").exists() {
-        cairn_service::publish_route(service, name, &route_text(name))
-            .await
-            .unwrap();
-    }
+    publish_route_with_includes(service, name, &mut BTreeSet::new()).await;
     let scenario = scenario(name);
     let steps = scenario.steps.as_slice();
     cairn_service::play(service, steps, first).await.unwrap();
@@ -64,6 +62,35 @@ pub async fn play_fixture(
         .take(first.unwrap_or(steps.len()))
         .next_back()
         .map(|step| step.at)
+}
+
+fn publish_route_with_includes<'a>(
+    service: &'a Service,
+    name: &'a str,
+    published: &'a mut BTreeSet<String>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        if !published.insert(name.to_owned()) {
+            return;
+        }
+        if !fixtures_root().join(name).join("route.yaml").exists() {
+            return;
+        }
+        let text = route_text(name);
+        let file: RouteFile = from_yaml(&text).unwrap();
+        let deps: Vec<String> = file
+            .nodes
+            .as_slice()
+            .iter()
+            .filter_map(|node| node.payload.includes().map(|id| id.as_str().to_owned()))
+            .collect();
+        for dep in deps {
+            publish_route_with_includes(service, &dep, published).await;
+        }
+        cairn_service::publish_route(service, name, &text)
+            .await
+            .unwrap();
+    })
 }
 
 /// Signs `user` in at the fixture provider with `email` verified, as the demo's fixture logins

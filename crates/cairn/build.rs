@@ -10,9 +10,10 @@
 //!
 //! The script also writes `fixtures.rs` into the build directory: one `Fixture` for each
 //! directory under `fixtures/` that holds a `journey.yaml`, in name order, with its
-//! `route.yaml` when it has one. The directory is the list's one owner: a fixture added there
-//! is seeded with no edit here, and a directory with no scenario (a lone route file) is not a
-//! fixture.
+//! `route.yaml` when it has one, plus `ROUTE_FILES` for every directory that holds a
+//! `route.yaml` (including lone route files like `security-review` that other fixture routes
+//! include). The directory is the list's one owner: a fixture added there is seeded with no
+//! edit here.
 //!
 //! The script also hands the compile the version the binary reports, in
 //! `CAIRN_BUILD_VERSION`: the release tag in `CAIRN_VERSION` (`v1.2.3`), or `dev` when it is
@@ -93,18 +94,26 @@ fn write_fixtures() -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR")?).join("../../fixtures");
     println!("cargo::rerun-if-changed={}", root.display());
     let mut names = Vec::new();
+    let mut route_names = Vec::new();
     for entry in fs::read_dir(&root)? {
         let path = entry?.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .ok_or("a directory has a name")?
+            .to_string_lossy()
+            .into_owned();
         if path.join("journey.yaml").exists() {
-            names.push(
-                path.file_name()
-                    .ok_or("a directory has a name")?
-                    .to_string_lossy()
-                    .into_owned(),
-            );
+            names.push(name.clone());
+        }
+        if path.join("route.yaml").exists() {
+            route_names.push(name);
         }
     }
     names.sort();
+    route_names.sort();
     let mut out = format!(
         "/// Every fixture, in name order (the order they are seeded).\npub const FIXTURES: [Fixture; {}] = [\n",
         names.len()
@@ -122,6 +131,16 @@ fn write_fixtures() -> Result<(), Box<dyn std::error::Error>> {
             "    Fixture {{ name: {name:?}, route: {route}, journey: include_str!({:?}) }},",
             file("journey.yaml")
         )?;
+    }
+    out.push_str("];\n");
+    writeln!(
+        out,
+        "/// Every fixture route file (including lone route files with no scenario), in name order.\npub const ROUTE_FILES: [(&str, &str); {}] = [",
+        route_names.len()
+    )?;
+    for name in &route_names {
+        let route_file = format!("{}/route.yaml", root.join(name).display());
+        writeln!(out, "    ({name:?}, include_str!({route_file:?})),")?;
     }
     out.push_str("];\n");
     let target = Path::new(&std::env::var("OUT_DIR")?).join("fixtures.rs");

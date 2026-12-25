@@ -44,6 +44,7 @@ export const fieldSection: Record<MappedNodeField, SectionId> = {
   feeds_estimate: "question",
   relevant_when: "applies",
   placeholder: "contents",
+  includes: "contents",
   requires: "connections",
   checklist: "checklist",
   requires_checklist: "checklist",

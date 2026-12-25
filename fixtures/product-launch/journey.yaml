@@ -29,6 +29,10 @@ steps:
     - op: set_pin
       node: n_launch
       date: "2026-11-16"
+    - op: answer
+      decision: n_handles_personal_data
+      value:
+        boolean: false
 - note: Kickoff is done, recording its actual date, and feature work starts.
   today: "2026-09-05"
   at: "2026-09-05T10:00:00Z"
@@ -103,3 +107,20 @@ steps:
       decision: n_beta_days
       value:
         days: 10
+- note: >-
+    Scope changes to include personal data, bringing the included security review
+    into scope.
+  today: "2026-11-10"
+  at: "2026-11-10T09:00:00Z"
+  actor:
+    user: u_ana
+  patch:
+    id: p_pl_06
+    target:
+      journey: j_launch
+    base_revision: 5
+    mutations:
+    - op: answer
+      decision: n_handles_personal_data
+      value:
+        boolean: true

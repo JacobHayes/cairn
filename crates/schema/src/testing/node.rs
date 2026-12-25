@@ -4,6 +4,7 @@ use proptest::prelude::*;
 
 use super::arb_identity_key;
 use super::arb_lineage;
+use super::arb_route_id;
 use super::model::{bounded_set, bounded_vec};
 use super::{
     ArbRefs, arb_condition, arb_days, arb_markdown, arb_resource, arb_slug, arb_title, arb_weight,
@@ -13,7 +14,7 @@ use crate::collections::OneOrMany;
 use crate::field::{NodeField, NodeFieldValue};
 use crate::node::{
     Action, AnswerSpec, Checklist, ChecklistItem, Choice, Choices, DateRule, DateSource, Decision,
-    Deliverable, Direction, Milestone, Node, ParticipationSource, Participations, Payload,
+    Deliverable, Direction, Group, Milestone, Node, ParticipationSource, Participations, Payload,
 };
 
 /// A date rule.
@@ -164,7 +165,7 @@ pub fn arb_payload<R: ArbRefs>() -> impl Strategy<Value = Payload<R>> {
                 auto_done
             }
         )),
-        Just(Payload::Group),
+        prop::option::of(arb_route_id()).prop_map(|includes| Payload::Group(Group { includes })),
     ]
 }
 
@@ -261,5 +262,6 @@ pub fn arb_node_field_value<R: ArbRefs>() -> impl Strategy<Value = NodeFieldValu
         prop::option::of(R::arb_role_ref()).prop_map(NodeFieldValue::FillsRole),
         optional_node().prop_map(NodeFieldValue::FeedsMilestone),
         optional_node().prop_map(NodeFieldValue::FeedsEstimate),
+        prop::option::of(arb_route_id()).prop_map(NodeFieldValue::Includes),
     ]
 }

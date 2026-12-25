@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::id::Slug;
+use crate::id::{RouteId, Slug};
 use crate::node::{Checklist, Choices, DateRule, KindField, Node, Payload};
 use crate::number::{Days, Weight};
 use crate::refs::References;
@@ -63,6 +63,9 @@ pub enum NodeField {
     FeedsMilestone,
     /// A days decision's `feeds_estimate`.
     FeedsEstimate,
+    // PRD: A21.
+    /// A route group's `includes`.
+    Includes,
 }
 
 impl NodeField {
@@ -92,6 +95,7 @@ impl NodeField {
             NodeField::FillsRole => KindField::FillsRole,
             NodeField::FeedsMilestone => KindField::FeedsMilestone,
             NodeField::FeedsEstimate => KindField::FeedsEstimate,
+            NodeField::Includes => KindField::Includes,
         })
     }
 
@@ -103,7 +107,7 @@ impl NodeField {
     }
 
     /// Every field, in declaration order.
-    pub const ALL: [NodeField; 22] = [
+    pub const ALL: [NodeField; 23] = [
         NodeField::Id,
         NodeField::Parent,
         NodeField::Title,
@@ -126,6 +130,7 @@ impl NodeField {
         NodeField::FillsRole,
         NodeField::FeedsMilestone,
         NodeField::FeedsEstimate,
+        NodeField::Includes,
     ];
 }
 
@@ -180,6 +185,9 @@ pub enum NodeFieldValue<R: References> {
     FeedsMilestone(Option<R::Node>),
     /// A new `feeds_estimate`, or none.
     FeedsEstimate(Option<R::Node>),
+    // PRD: A21.
+    /// A new `includes` route, or none.
+    Includes(Option<RouteId>),
 }
 
 impl<R: References> NodeFieldValue<R> {
@@ -209,6 +217,7 @@ impl<R: References> NodeFieldValue<R> {
             NodeFieldValue::FillsRole(_) => NodeField::FillsRole,
             NodeFieldValue::FeedsMilestone(_) => NodeField::FeedsMilestone,
             NodeFieldValue::FeedsEstimate(_) => NodeField::FeedsEstimate,
+            NodeFieldValue::Includes(_) => NodeField::Includes,
         }
     }
 
@@ -237,7 +246,8 @@ impl<R: References> NodeFieldValue<R> {
             | NodeField::Choices
             | NodeField::FillsRole
             | NodeField::FeedsMilestone
-            | NodeField::FeedsEstimate => return Self::read_payload(field, &node.payload),
+            | NodeField::FeedsEstimate
+            | NodeField::Includes => return Self::read_payload(field, &node.payload),
         })
     }
 
@@ -326,6 +336,9 @@ impl<R: References> NodeFieldValue<R> {
                 }
                 _ => unreachable!("the kind field table allows feeds_estimate only on a days"),
             },
+            (NodeField::Includes, Payload::Group(group)) => {
+                Some(NodeFieldValue::Includes(group.includes.clone()))
+            }
             _ => unreachable!("the kind field table allows only the fields read above"),
         }
     }
@@ -435,6 +448,9 @@ impl<R: References> NodeFieldValue<R> {
                     }
                     _ => unreachable!("the kind field table allows feeds_estimate only on a days"),
                 }
+            }
+            (NodeFieldValue::Includes(route), Payload::Group(group)) => {
+                group.includes = route;
             }
             _ => unreachable!("the kind field table allows only the fields written above"),
         }

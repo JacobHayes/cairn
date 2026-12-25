@@ -16,6 +16,7 @@ export const draftStored: (a: number, b: number, c: number, d: number, e: number
 export const draftWritten: (a: number, b: number, c: number, d: number, e: number) => void;
 export const insertionPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const nodeFormProblems: (a: number, b: number, c: number) => void;
+export const patchReads: (a: number, b: number, c: number, d: number, e: number) => void;
 export const preview: (a: number, b: number, c: number, d: number, e: number) => void;
 export const readRouteFile: (a: number, b: number, c: number) => void;
 export const removalPlan: (a: number, b: number, c: number, d: number, e: number) => void;

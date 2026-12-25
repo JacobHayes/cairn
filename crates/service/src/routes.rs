@@ -92,8 +92,15 @@ impl Service {
             self.settings
                 .derive_inputs(call.now, BTreeSet::new(), deployment.clone());
         derive_inputs.today = start;
+        let route_id = match domain {
+            Domain::Route(id) => Some(id),
+            _ => None,
+        };
+        let (mut records, lineage, read_patch) =
+            cairn_engine::trial::setup(route_id, graph, deployment.clone(), call.now);
+        crate::load::fill_reads(&*self.store, &mut records, &read_patch).await?;
         engine(domain, || {
-            match cairn_engine::trial(graph, answers, &deployment, &inputs, &derive_inputs) {
+            match cairn_engine::trial(&records, lineage, answers, &inputs, &derive_inputs) {
                 Ok((built, derived)) => {
                     let page = DerivedJourney::new(&built, &derived)
                         .list(&ListQuery::default(), &BTreeSet::new())

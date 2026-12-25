@@ -473,7 +473,7 @@ impl Network {
                 Payload::Decision(_)
                 | Payload::Deliverable(_)
                 | Payload::Action(_)
-                | Payload::Group,
+                | Payload::Group(_),
             )
             | None => unreachable!("a date source is a milestone or a date decision"),
         }

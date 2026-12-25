@@ -5,11 +5,11 @@
 import { HostFailure } from "@cairn/wasm";
 import type { Graph, Mutation } from "../authoring/graph.ts";
 import type { JourneyAuthored } from "../authoring/target.ts";
-import { Skewed, type Deriver } from "../data/host.ts";
+import { Skewed, type Deriver, type Host } from "../data/host.ts";
 import { beforeWork, previewPolicy, type ReadSource } from "../data/keyed-read.ts";
 import { useKeyedRead, useSession, useCaller } from "../data/react.ts";
 import { newPatchId, reasonOf } from "../data/writes.ts";
-import type { RouteCopy } from "./read.ts";
+import { loadPatchReads, type RouteCopy } from "./read.ts";
 
 /** How long the choices must hold still before they are previewed (ms). */
 const SETTLE_MS = 200;
@@ -27,6 +27,7 @@ function reasonsOf(thrown: unknown): string[] {
 
 /** What a candidate is made from. */
 interface CandidateArgs {
+  host: Host;
   deriver: Deriver;
   user: string;
   authored: JourneyAuthored;
@@ -37,13 +38,15 @@ interface CandidateArgs {
 /** The engine's answer for the insertion: the graph it leaves, or why it refuses (a value, not a failure). */
 const CANDIDATE: ReadSource<CandidateArgs, Candidate> = {
   policy: previewPolicy(SETTLE_MS),
-  read: async ({ deriver, user, authored, mutation, copy }, at) => {
+  read: async ({ host, deriver, user, authored, mutation, copy }, at) => {
     beforeWork(at);
     const patch = { id: newPatchId(), target: authored.target, base_revision: authored.revision, mutations: [mutation] };
+    const loaded = await loadPatchReads(host, deriver, { routes: [copy.route], versions: [copy.version] }, patch);
+    beforeWork(at);
     const actor = { user };
     const now = new Date().toISOString();
     try {
-      const applied = await deriver.apply(authored.target.journey, { patch, at: now, actor, versions: [copy.version], routes: [copy.route] });
+      const applied = await deriver.apply(authored.target.journey, { patch, at: now, actor, versions: loaded.versions, routes: loaded.routes });
       return { status: "placed", before: authored.graph, after: applied.document.journey.graph };
     } catch (thrown) {
       if (thrown instanceof DOMException || thrown instanceof Skewed) {
@@ -56,7 +59,7 @@ const CANDIDATE: ReadSource<CandidateArgs, Candidate> = {
 
 /** The graph `authored` would hold after `mutation` inserts the route `copy`, or why not; pending while it settles. */
 export function useCandidate(authored: JourneyAuthored, mutation: Mutation | undefined, copy: RouteCopy | undefined): Candidate {
-  const { deriver } = useSession();
+  const { host, deriver } = useSession();
   const { caller } = useCaller();
   const user = caller?.user ?? "u_local";
   const { view } = useKeyedRead(
@@ -67,7 +70,7 @@ export function useCandidate(authored: JourneyAuthored, mutation: Mutation | und
           of: [JSON.stringify(authored.target)],
           // The inserted route's revision and version; the deployment and the day are what the engine reads besides the graph.
           freshness: [authored.revision, authored.deploymentRevision, authored.today, JSON.stringify(mutation), copy.version.version, copy.route.revision, user],
-          args: { deriver, user, authored, mutation, copy },
+          args: { host, deriver, user, authored, mutation, copy },
         },
   );
   return view.status === "current" ? view.value : { status: "pending" };

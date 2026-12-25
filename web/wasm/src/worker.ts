@@ -214,6 +214,8 @@ async function answer(request: WorkerRequest): Promise<string> {
       return ready().removalPlanText(request.graph, request.target);
     case "insertion_plan":
       return ready().insertionPlanText(request.host, request.route, request.ask);
+    case "patch_reads":
+      return ready().patchReadsText(request.records, request.patch);
     case "draft_written":
       return ready().draftWrittenText(request.graph, request.stored);
     case "draft_stored":

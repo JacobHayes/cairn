@@ -149,9 +149,11 @@ impl Domains {
             .collect()
     }
 
-    /// A19: the graphs using `route`: the journeys whose lineage is on it.
+    /// A19, A21: the graphs using `route`: the journeys whose lineage is on it, and the route
+    /// versions holding a group that includes it.
     pub fn graphs_using(&self, route: &RouteId) -> BTreeSet<GraphId> {
-        self.journeys
+        let by_lineage = self
+            .journeys
             .iter()
             .filter(|(_, (header, _))| {
                 header
@@ -159,8 +161,19 @@ impl Domains {
                     .as_ref()
                     .is_some_and(|lineage| lineage.route == *route)
             })
-            .map(|(id, _)| GraphId::Journey(id.clone()))
-            .collect()
+            .map(|(id, _)| GraphId::Journey(id.clone()));
+        let by_include = self
+            .graphs
+            .iter()
+            .filter(|(id, graph)| {
+                matches!(id, GraphId::RouteVersion { .. })
+                    && graph
+                        .nodes
+                        .values()
+                        .any(|node| node.payload.includes() == Some(route))
+            })
+            .map(|(id, _)| id.clone());
+        by_lineage.chain(by_include).collect()
     }
 
     /// Applies one write.

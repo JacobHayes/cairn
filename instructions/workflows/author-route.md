@@ -22,7 +22,11 @@ reviews on the canvas, and applying the proposal publishes the next version.
      person directly only when every journey from this route involves that same person;
    - "only if" as a condition on a decision's answer;
    - "after" as an edge (`requires`), and dates as date rules (`due_by`, `not_before`);
-   - work each journey must break down as a `placeholder`;
+   - another route that this process reuses as an empty group with `includes` naming that route
+     (the group keeps its own `relevant_when` condition, `requires` edges, date rules, and
+     participations, and holds no children of its own; each journey started from this route
+     copies the included route's latest published version under that group);
+   - work each journey must break down when no route describes it as a `placeholder`;
    - how long work takes, when each journey settles it, as a `days` decision that
      `feeds_estimate` the work (never a text decision copied by hand);
    - guidance that differs by answer as one labelled paragraph per answer in the node's

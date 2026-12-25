@@ -39,7 +39,7 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
         let mut found = violation(
             ViolationCode::RouteInUse,
             format!(
-                "route {route} is still in use: a journey follows one of its versions{tail}; \
+                "route {route} is still in use: a journey follows or another route includes one of its versions{tail}; \
                  retire it instead"
             ),
         );
@@ -49,9 +49,10 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
     }
 }
 
-/// The journeys whose lineage is on `route`, among the records the patch leaves.
+/// The journeys whose lineage is on `route` and the non-deleted routes holding an include of
+/// `route`, among the records the patch leaves.
 fn users(records: &Records, route: &RouteId) -> Vec<Subject> {
-    records
+    let mut found: Vec<Subject> = records
         .journeys
         .iter()
         .filter(|(_, journey)| {
@@ -62,5 +63,20 @@ fn users(records: &Records, route: &RouteId) -> Vec<Subject> {
                 .is_some_and(|lineage| lineage.route == *route)
         })
         .map(|(id, _)| Subject::Journey(id.clone()))
-        .collect()
+        .collect();
+    let mut routes = std::collections::BTreeSet::new();
+    for (lineage, version) in &records.versions {
+        if lineage.route != *route
+            && records.routes.contains_key(&lineage.route)
+            && version
+                .graph
+                .nodes
+                .values()
+                .any(|node| node.payload.includes() == Some(route))
+        {
+            routes.insert(lineage.route.clone());
+        }
+    }
+    found.extend(routes.into_iter().map(Subject::Route));
+    found
 }

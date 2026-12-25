@@ -57,7 +57,7 @@ impl DerivedJourney<'_> {
                     Payload::Deliverable(_)
                     | Payload::Action(_)
                     | Payload::Milestone(_)
-                    | Payload::Group => (None, None),
+                    | Payload::Group(_) => (None, None),
                 };
                 DecisionEntry {
                     state: self.state(&key),

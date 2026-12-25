@@ -11,7 +11,7 @@
 // the server host.
 import type { Schema } from "@cairn/client";
 
-import type { ApplyRequest, DerivationHandle, DerivationKey, DraftRequest, HostError, NodeFormValues, PreviewRequest, ValueCheck, ProjectionRequest, RouteApplyRequest, RouteDeriveRequest } from "./types.ts";
+import type { ApplyRequest, DerivationHandle, DerivationKey, DraftRequest, HostError, NodeFormValues, PatchReadsInput, PreviewRequest, ValueCheck, ProjectionRequest, RouteApplyRequest, RouteDeriveRequest } from "./types.ts";
 
 /** What the page asks the worker. */
 export type WorkerRequest =
@@ -33,6 +33,7 @@ export type WorkerRequest =
   | { op: "value_problems"; checks: ValueCheck[] }
   | { op: "removal_plan"; graph: Schema<"Graph">; target: Schema<"RemovalTarget"> }
   | { op: "insertion_plan"; host: Schema<"Graph">; route: Schema<"Graph">; ask: Schema<"InsertionAsk"> }
+  | { op: "patch_reads"; records: PatchReadsInput; patch: Schema<"Patch"> }
   | { op: "draft_written"; graph: Schema<"Graph">; stored: string }
   | { op: "draft_stored"; graph: Schema<"Graph">; written: string }
   | { op: "memory" };

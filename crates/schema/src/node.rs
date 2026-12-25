@@ -26,7 +26,7 @@ use crate::collections::{
 };
 use crate::condition::Condition;
 use crate::domain::Lineage;
-use crate::id::{IdentityKey, Slug};
+use crate::id::{IdentityKey, RouteId, Slug};
 use crate::limits::Limit;
 use crate::number::{Days, Weight};
 use crate::refs::{References, key_absent};
@@ -539,6 +539,15 @@ pub struct Milestone {
     pub auto_done: bool,
 }
 
+/// A group's own fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Group {
+    // PRD: A21.
+    /// The route whose latest published version is copied under this group when a journey
+    /// starts; routes only.
+    pub includes: Option<RouteId>,
+}
+
 /// The value of a flag field a node does not write (see [`KindField::default_flag`]).
 fn flag_default(field: KindField) -> bool {
     let Some(flag) = field.default_flag() else {
@@ -559,7 +568,7 @@ pub enum Payload<R: References> {
     /// A milestone.
     Milestone(Milestone),
     /// A group.
-    Group,
+    Group(Group),
 }
 
 impl<R: References> Payload<R> {
@@ -571,7 +580,7 @@ impl<R: References> Payload<R> {
             Payload::Deliverable(_) => NodeKind::Deliverable,
             Payload::Action(_) => NodeKind::Action,
             Payload::Milestone(_) => NodeKind::Milestone,
-            Payload::Group => NodeKind::Group,
+            Payload::Group(_) => NodeKind::Group,
         }
     }
 
@@ -583,7 +592,7 @@ impl<R: References> Payload<R> {
             Payload::Deliverable(_)
             | Payload::Action(_)
             | Payload::Milestone(_)
-            | Payload::Group => None,
+            | Payload::Group(_) => None,
         }
     }
 
@@ -593,7 +602,7 @@ impl<R: References> Payload<R> {
         match self {
             Payload::Deliverable(Deliverable { estimate, .. })
             | Payload::Action(Action { estimate, .. }) => *estimate,
-            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => None,
+            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => None,
         }
     }
 
@@ -603,7 +612,7 @@ impl<R: References> Payload<R> {
         match self {
             Payload::Deliverable(Deliverable { checklist, .. })
             | Payload::Action(Action { checklist, .. }) => Some(checklist),
-            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => None,
+            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => None,
         }
     }
 
@@ -617,7 +626,7 @@ impl<R: References> Payload<R> {
             | Payload::Action(Action {
                 requires_checklist, ..
             }) => *requires_checklist,
-            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => false,
+            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => false,
         }
     }
 
@@ -627,7 +636,20 @@ impl<R: References> Payload<R> {
         match self {
             Payload::Deliverable(Deliverable { placeholder, .. })
             | Payload::Action(Action { placeholder, .. }) => *placeholder,
-            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => false,
+            Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => false,
+        }
+    }
+
+    // PRD: A21.
+    /// The included route, for a route group that includes one.
+    #[must_use]
+    pub fn includes(&self) -> Option<&RouteId> {
+        match self {
+            Payload::Group(Group { includes }) => includes.as_ref(),
+            Payload::Decision(_)
+            | Payload::Deliverable(_)
+            | Payload::Action(_)
+            | Payload::Milestone(_) => None,
         }
     }
 }
@@ -1020,11 +1042,14 @@ pub enum KindField {
     FeedsMilestone,
     /// `feeds_estimate`: days decisions.
     FeedsEstimate,
+    // PRD: A21.
+    /// `includes`: route groups.
+    Includes,
 }
 
 impl KindField {
     /// Every kind-restricted field.
-    pub const ALL: [KindField; 15] = [
+    pub const ALL: [KindField; 16] = [
         KindField::Estimate,
         KindField::RequiresArtifact,
         KindField::RequiresNote,
@@ -1040,6 +1065,7 @@ impl KindField {
         KindField::FillsRole,
         KindField::FeedsMilestone,
         KindField::FeedsEstimate,
+        KindField::Includes,
     ];
 
     /// The field's name as written.
@@ -1061,7 +1087,14 @@ impl KindField {
             KindField::FillsRole => "fills_role",
             KindField::FeedsMilestone => "feeds_milestone",
             KindField::FeedsEstimate => "feeds_estimate",
+            KindField::Includes => "includes",
         }
+    }
+
+    /// A21: whether only a route's nodes may carry the field (never a journey's).
+    #[must_use]
+    pub const fn route_only(self) -> bool {
+        matches!(self, KindField::Includes)
     }
 
     /// The value a flag field has when a node does not write it: off. `None` for a field that
@@ -1083,7 +1116,8 @@ impl KindField {
             | KindField::Choices
             | KindField::FillsRole
             | KindField::FeedsMilestone
-            | KindField::FeedsEstimate => None,
+            | KindField::FeedsEstimate
+            | KindField::Includes => None,
         }
     }
 
@@ -1108,6 +1142,7 @@ impl KindField {
             | KindField::FillsRole
             | KindField::FeedsMilestone
             | KindField::FeedsEstimate => matches!(kind, NodeKind::Decision),
+            KindField::Includes => matches!(kind, NodeKind::Group),
         }
     }
 
@@ -1145,7 +1180,8 @@ impl KindField {
             | KindField::AutoDone
             | KindField::Prompt
             | KindField::Help
-            | KindField::AnswerType => true,
+            | KindField::AnswerType
+            | KindField::Includes => true,
         }
     }
 }
@@ -1350,6 +1386,19 @@ struct NodeWire<R: References> {
     )]
     #[schemars(with = "bool")]
     auto_done: Option<bool>,
+    // PRD: A21.
+    /// The route whose latest published version is copied under this group when a journey starts.
+    /// A group that includes a route holds no nodes of its own; its condition, requirements, dates
+    /// and participations reach the copies. Only a route's groups carry it; a journey holds the
+    /// copies instead.
+    #[schemars(extend("x-sketch" = true))]
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "RouteId")]
+    includes: Option<RouteId>,
     /// A required node the answers rule out drops out and blocks nothing; one still resting on
     /// an open decision keeps blocking.
     #[schemars(extend("x-sketch" = true))]
@@ -1416,6 +1465,7 @@ pub struct KindColumns<R: References> {
     pub feeds_milestone: Option<R::Node>,
     pub feeds_estimate: Option<R::Node>,
     pub help: Option<Markdown>,
+    pub includes: Option<RouteId>,
 }
 
 impl<R: References> Default for KindColumns<R> {
@@ -1436,6 +1486,7 @@ impl<R: References> Default for KindColumns<R> {
             feeds_milestone: None,
             feeds_estimate: None,
             help: None,
+            includes: None,
         }
     }
 }
@@ -1515,7 +1566,10 @@ impl<R: References> KindColumns<R> {
                 auto_done: Some(*auto_done),
                 ..Self::default()
             },
-            Payload::Group => Self::default(),
+            Payload::Group(Group { includes }) => Self {
+                includes: includes.clone(),
+                ..Self::default()
+            },
         }
     }
 
@@ -1553,6 +1607,7 @@ impl<R: References> KindColumns<R> {
             feeds_milestone,
             feeds_estimate,
             help,
+            includes,
         } = self;
         [
             (KindField::Estimate, estimate.is_some()),
@@ -1570,6 +1625,7 @@ impl<R: References> KindColumns<R> {
             (KindField::FillsRole, fills_role.is_some()),
             (KindField::FeedsMilestone, feeds_milestone.is_some()),
             (KindField::FeedsEstimate, feeds_estimate.is_some()),
+            (KindField::Includes, includes.is_some()),
         ]
         .into_iter()
         .filter_map(|(field, present)| present.then_some(field))
@@ -1672,7 +1728,9 @@ impl<R: References> KindColumns<R> {
                 is_final: self.is_final.unwrap_or(flag_default(KindField::Final)),
                 auto_done: self.auto_done.unwrap_or(flag_default(KindField::AutoDone)),
             }),
-            NodeKind::Group => Payload::Group,
+            NodeKind::Group => Payload::Group(Group {
+                includes: self.includes,
+            }),
         })
     }
 }
@@ -1697,6 +1755,7 @@ impl<R: References> TryFrom<NodeWire<R>> for Node<R> {
             feeds_milestone: wire.feeds_milestone,
             feeds_estimate: wire.feeds_estimate,
             help: wire.help,
+            includes: wire.includes,
         }
         .into_payload(wire.kind)?;
         Ok(Self {
@@ -1736,6 +1795,7 @@ impl<R: References> From<Node<R>> for NodeWire<R> {
             feeds_milestone,
             feeds_estimate,
             help,
+            includes,
         } = KindColumns::of(&node.payload).without_defaults();
         NodeWire {
             key: node.key,
@@ -1760,6 +1820,7 @@ impl<R: References> From<Node<R>> for NodeWire<R> {
             requires_checklist,
             is_final,
             auto_done,
+            includes,
             requires: node.requires,
             relevant_when: node.relevant_when,
             due_by: node.due_by,
@@ -1847,7 +1908,7 @@ mod tests {
         let group: Node<FileRefs> =
             serde_json::from_value(json!({"id": "g", "kind": "group", "title": "G"})).unwrap();
         assert_eq!(group.effective_weight(), Weight::GROUP_DEFAULT);
-        assert_eq!(group.payload, Payload::Group);
+        assert_eq!(group.payload, Payload::Group(Group { includes: None }));
     }
 
     #[test]

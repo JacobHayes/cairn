@@ -6,7 +6,9 @@
 //!
 //! Cost: one service write per route and per step, a few dozen in all.
 
-use cairn_schema::{Email, Scenario, ScenarioStep, TimeZoneName, Timestamp, from_yaml};
+use std::collections::BTreeSet;
+
+use cairn_schema::{Email, RouteFile, Scenario, ScenarioStep, TimeZoneName, Timestamp, from_yaml};
 use cairn_service::{DeploymentSettings, PlayError, Service};
 use cairn_store::{LoginRecord, Store, UserRecord};
 
@@ -64,7 +66,8 @@ pub fn settings() -> Result<DeploymentSettings, PlayError> {
     Ok(DeploymentSettings::new(name, zone))
 }
 
-/// Seeds every fixture into `service`, in [`FIXTURES`] order.
+/// Seeds every fixture into `service`: every fixture route first (included routes before routes
+/// that include them), then every fixture's scenario in [`FIXTURES`] order.
 ///
 /// # Errors
 ///
@@ -73,13 +76,49 @@ pub async fn seed(service: &Service) -> Result<(), PlayError> {
     let people: ScenarioStep =
         from_yaml(PEOPLE).map_err(|error| PlayError(format!("people: {error}")))?;
     cairn_service::play(service, &[people], None).await?;
+    let mut published = BTreeSet::new();
     for fixture in &FIXTURES {
-        if let Some(route) = fixture.route {
-            cairn_service::publish_route(service, fixture.name, route).await?;
+        if fixture.route.is_some() {
+            publish_with_includes(service, fixture.name, &mut published).await?;
         }
+    }
+    for fixture in &FIXTURES {
         cairn_service::play(service, fixture.scenario()?.steps.as_slice(), None).await?;
     }
     Ok(())
+}
+
+/// Publishes `name`'s route and every fixture route it transitively includes, included routes
+/// first.
+fn publish_with_includes<'a>(
+    service: &'a Service,
+    name: &'a str,
+    published: &'a mut BTreeSet<String>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), PlayError>> + Send + 'a>> {
+    Box::pin(async move {
+        if published.contains(name) {
+            return Ok(());
+        }
+        let Some(&(_, route)) = ROUTE_FILES
+            .iter()
+            .find(|&&(route_name, _)| route_name == name)
+        else {
+            return Ok(());
+        };
+        published.insert(name.to_owned());
+        let file: RouteFile =
+            from_yaml(route).map_err(|error| PlayError(format!("{name}: {error}")))?;
+        let deps: Vec<String> = file
+            .nodes
+            .as_slice()
+            .iter()
+            .filter_map(|node| node.payload.includes().map(|id| id.as_str().to_owned()))
+            .collect();
+        for dep in deps {
+            publish_with_includes(service, &dep, published).await?;
+        }
+        cairn_service::publish_route(service, name, route).await
+    })
 }
 
 /// The users the fixtures' events name (the routes' publisher and the scenarios' actors),

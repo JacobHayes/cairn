@@ -79,7 +79,7 @@ export function useEdgeDrawing(authored: Authored | undefined): EdgeDrawing {
     input: {
       started: (proposal) => { follow.current(proposal); },
       edits: session.edits,
-      preview: (graph, mutations, user) => previewOf({ deriver: session.deriver, user, authored: graph, mutations }),
+      preview: (graph, mutations, user) => previewOf({ deriver: session.deriver, host: session.host, user, authored: graph, mutations }),
       compatible: () => !session.skewed,
       keys: windowKeys,
     },

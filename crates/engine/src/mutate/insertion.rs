@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use cairn_schema::limits::NODE_COUNT_MAX;
 use cairn_schema::{
     AttachmentKey, Edge, EdgeEnd, Graph, GraphRecord, InsertedEdge, InsertionKey, KindChoice,
-    KindKey, Limit, Lineage, Mutation, Node, NodeKey, NodeState, ParticipationKind, Role,
-    RoleChoice, RoleKey, Slug, Title, ViolationCode, Write,
+    KindKey, Limit, Lineage, Mutation, Node, NodeKey, NodeState, ParticipationKind, Payload, Role,
+    RoleChoice, RoleKey, Route, RouteId, RouteVersion, Slug, Title, ViolationCode, Write,
 };
 
 use super::Session;
@@ -53,8 +53,88 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
         omit,
         edges,
     };
-    match plan(session, &request) {
-        Ok(planned) => writes(session, planned),
+    let Some(host) = session.graph() else {
+        unreachable!("a graph mutation targets an existing graph")
+    };
+    let sources = Sources {
+        routes: &session.candidate.routes,
+        versions: &session.candidate.versions,
+    };
+    let planned = match plan(host, &sources, &request) {
+        Ok(planned) => planned,
+        Err(problems) => {
+            for problem in problems {
+                session.reject(problem.code, problem.node.as_ref(), problem.message);
+                if let Some(found) = session.violations.last_mut() {
+                    found.limit = problem.limit;
+                }
+            }
+            return Vec::new();
+        }
+    };
+    let nested_includes: Vec<NodeKey> = planned
+        .nodes
+        .iter()
+        .filter(|node| node.payload.includes().is_some())
+        .map(|node| node.key.clone())
+        .collect();
+    if nested_includes.is_empty() {
+        return writes(session, planned);
+    }
+    expand_inserted_includes(session, planned, nested_includes, &request.route.route)
+}
+
+/// Expands any include groups brought in by a journey `insert_route` in the same event.
+fn expand_inserted_includes(
+    session: &mut Session<'_>,
+    planned: Plan,
+    nested_includes: Vec<NodeKey>,
+    route_id: &RouteId,
+) -> Vec<Write> {
+    let Some(host) = session.graph() else {
+        unreachable!("a graph mutation targets an existing graph")
+    };
+    let mut working = host.clone();
+    for role in &planned.roles {
+        let _ = working.roles.put(role.clone());
+    }
+    for kind in &planned.kinds {
+        let _ = working.participation_kinds.put(kind.clone());
+    }
+    for node in &planned.nodes {
+        let _ = working.nodes.put(node.clone());
+    }
+    let tree = Tree::build(&working);
+    let mut start: Vec<(NodeKey, Vec<RouteId>)> = nested_includes
+        .into_iter()
+        .map(|key| (key, vec![route_id.clone()]))
+        .collect();
+    start.sort_by(|(left, _), (right, _)| {
+        tree.path(left)
+            .cmp(&tree.path(right))
+            .then_with(|| left.cmp(right))
+    });
+    let sources = Sources {
+        routes: &session.candidate.routes,
+        versions: &session.candidate.versions,
+    };
+    match crate::compose::expand(&mut working, &sources, &start) {
+        Ok(expanded) => {
+            let mut out = writes(session, planned);
+            for record in expanded {
+                let state = match &record {
+                    GraphRecord::Node(node) => {
+                        Some((node.key.clone(), NodeState::initial(node.kind())))
+                    }
+                    _ => None,
+                };
+                out.push(session.put(record));
+                if let Some((node, state)) = state {
+                    out.push(session.put(GraphRecord::NodeState { node, state }));
+                }
+            }
+            out
+        }
         Err(problems) => {
             for problem in problems {
                 session.reject(problem.code, problem.node.as_ref(), problem.message);
@@ -67,26 +147,32 @@ pub(super) fn apply(session: &mut Session<'_>, mutation: &Mutation) -> Vec<Write
     }
 }
 
+/// The route headers and published versions an insertion or include expansion reads.
+pub(crate) struct Sources<'a> {
+    pub routes: &'a BTreeMap<RouteId, Route>,
+    pub versions: &'a BTreeMap<Lineage, RouteVersion>,
+}
+
 /// The mutation's arguments.
-struct Request<'a> {
-    insertion: &'a InsertionKey,
-    route: &'a Lineage,
-    parent: Option<&'a NodeKey>,
-    root_id: Option<&'a Slug>,
-    root_title: Option<&'a Title>,
-    roles: &'a BTreeMap<RoleKey, RoleChoice>,
-    kinds: &'a BTreeMap<KindKey, KindChoice>,
-    omit: &'a BTreeSet<NodeKey>,
-    edges: &'a [InsertedEdge],
+pub(crate) struct Request<'a> {
+    pub insertion: &'a InsertionKey,
+    pub route: &'a Lineage,
+    pub parent: Option<&'a NodeKey>,
+    pub root_id: Option<&'a Slug>,
+    pub root_title: Option<&'a Title>,
+    pub roles: &'a BTreeMap<RoleKey, RoleChoice>,
+    pub kinds: &'a BTreeMap<KindKey, KindChoice>,
+    pub omit: &'a BTreeSet<NodeKey>,
+    pub edges: &'a [InsertedEdge],
 }
 
 /// Something that stops the insertion.
-struct Problem {
-    code: ViolationCode,
+pub(crate) struct Problem {
+    pub code: ViolationCode,
     /// The node of the graph (or the minted key) it is about, which gives it a path.
-    node: Option<NodeKey>,
-    limit: Option<Limit>,
-    message: String,
+    pub node: Option<NodeKey>,
+    pub limit: Option<Limit>,
+    pub message: String,
 }
 
 impl Problem {
@@ -127,20 +213,21 @@ impl Problem {
 }
 
 /// What the insertion writes.
-struct Plan {
-    roles: Vec<Role<cairn_schema::KeyRefs>>,
-    kinds: Vec<ParticipationKind<cairn_schema::KeyRefs>>,
-    nodes: Vec<Node<cairn_schema::KeyRefs>>,
-    host_edges: Vec<Edge>,
+pub(crate) struct Plan {
+    pub roles: Vec<Role<cairn_schema::KeyRefs>>,
+    pub kinds: Vec<ParticipationKind<cairn_schema::KeyRefs>>,
+    pub nodes: Vec<Node<cairn_schema::KeyRefs>>,
+    pub host_edges: Vec<Edge>,
 }
 
 /// B13 steps 1 to 3 and the wiring: checks the request against the route version and the
 /// graph, and builds what to write, or every problem found.
-fn plan(session: &Session<'_>, request: &Request<'_>) -> Result<Plan, Vec<Problem>> {
-    let Some(host) = session.graph() else {
-        unreachable!("a graph mutation targets an existing graph")
-    };
-    let version = admit_route(session, request)?;
+pub(crate) fn plan(
+    host: &Graph,
+    sources: &Sources<'_>,
+    request: &Request<'_>,
+) -> Result<Plan, Vec<Problem>> {
+    let version = admit_route(sources, request)?;
     let tree = Tree::build(&version.graph);
     let mut problems = Vec::new();
     let excluded = excluded_nodes(&tree, request.omit);
@@ -267,14 +354,10 @@ fn copy_nodes(
                 continue;
             }
         };
-        if host.nodes.get(&copy.key).is_some() || host.retired_keys.nodes.contains(&copy.key) {
-            problems.push(Problem::taken(copy.key.as_str(), "node"));
+        if let Payload::Milestone(milestone) = &mut copy.payload {
+            milestone.is_final = false;
         }
-        for resource in &copy.resources {
-            if held_resources.contains(&resource.key) {
-                problems.push(Problem::taken(resource.key.as_str(), "resource"));
-            }
-        }
+        check_copied_keys(host, &held_resources, &copy, problems);
         if copying.roots.contains(&original.key) {
             place_root(request, &mut siblings, original, &mut copy, problems);
             copy.from_route = Some(request.route.clone());
@@ -282,6 +365,22 @@ fn copy_nodes(
         nodes.insert(copy.key.clone(), copy);
     }
     nodes
+}
+
+fn check_copied_keys(
+    host: &Graph,
+    held_resources: &BTreeSet<AttachmentKey>,
+    copy: &Node<cairn_schema::KeyRefs>,
+    problems: &mut Vec<Problem>,
+) {
+    if host.nodes.get(&copy.key).is_some() || host.retired_keys.nodes.contains(&copy.key) {
+        problems.push(Problem::taken(copy.key.as_str(), "node"));
+    }
+    for resource in &copy.resources {
+        if held_resources.contains(&resource.key) {
+            problems.push(Problem::taken(resource.key.as_str(), "resource"));
+        }
+    }
 }
 
 /// A root's place in the graph: under the parent, with the id and title asked for or the
@@ -312,12 +411,12 @@ fn place_root(
 /// The version the insertion is on, with its route's header checked: not retired, and
 /// published.
 fn admit_route<'a>(
-    session: &'a Session<'_>,
+    sources: &Sources<'a>,
     request: &Request<'_>,
-) -> Result<&'a cairn_schema::RouteVersion, Vec<Problem>> {
+) -> Result<&'a RouteVersion, Vec<Problem>> {
     let route = &request.route.route;
     let mut problems = Vec::new();
-    match session.candidate.routes.get(route) {
+    match sources.routes.get(route) {
         None => problems.push(Problem::invalid(format!("route {route} does not exist"))),
         Some(held) if held.header.retired => {
             problems.push(Problem::invalid(format!(
@@ -326,7 +425,7 @@ fn admit_route<'a>(
         }
         Some(_) => {}
     }
-    let version = session.candidate.versions.get(request.route);
+    let version = sources.versions.get(request.route);
     if version.is_none() {
         problems.push(Problem::invalid(format!(
             "version {} of route {route} is not published",

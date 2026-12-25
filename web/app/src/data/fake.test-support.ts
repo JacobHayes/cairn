@@ -330,6 +330,10 @@ export class FakeDeriver implements Deriver {
     return Promise.reject(new Error("no local applies in the fake"));
   }
 
+  patchReads(): Promise<{ routes: string[]; versions: [] }> {
+    return Promise.resolve({ routes: [], versions: [] });
+  }
+
   preview(): Promise<never> {
     return Promise.reject(new Error("no previews in the fake"));
   }

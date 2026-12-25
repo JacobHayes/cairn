@@ -1,19 +1,18 @@
 // The review state of a proposal under the layer (C14, I6): immediate writes that edit, refresh,
 // apply and discard, and the model the views and the rail read, worked out from the proposal as
 // saved and the destination before and after.
-import type { Schema } from "@cairn/client";
 import { useMemo } from "react";
 
 import type { Graph } from "../authoring/graph.ts";
 import { PREVIEW_SETTLE_MS } from "../authoring/write.ts";
-import type { Deployment, Deriver, Host, RouteVersion } from "../data/host.ts";
+import type { Deployment, Deriver, Host } from "../data/host.ts";
 import { beforeWork, previewPolicy, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import type { ProposalReview } from "../data/proposals.ts";
 import { useKeyedRead, useSession, useToday } from "../data/react.ts";
 import { isPatchAnswer } from "../data/writes.ts";
 import type { Ready } from "../detail/model.ts";
 import { addedRoles, insertionMembers } from "../insert/model.ts";
-import { useRouteNames } from "../insert/read.ts";
+import { loadPatchReads, useRouteNames } from "../insert/read.ts";
 import type { Outcome } from "./landing.ts";
 import { applyRevision, layerMarks, type LayerModel, type ProposalOutline, type Reviewing } from "./layer.ts";
 import { useUnsavedForms } from "../authoring/unsaved.ts";
@@ -93,11 +92,6 @@ export function reviewing(edits: Edits, review: ProposalReview, preview: Proposa
   };
 }
 
-/** The route versions a journey proposal's mutations read: an insertion's route. */
-function versionsRead(draft: ProposalDraft): Schema<"Lineage">[] {
-  return (draft.mutations ?? []).flatMap((mutation) => (mutation.op === "insert_route" ? [mutation.route] : []));
-}
-
 /** What a journey proposal's local preview holds: the engine's answer for the edited proposal, and the journey it would leave, derived and held under the proposal's slot. */
 export interface JourneyAfter {
   preview: ProposalPreview;
@@ -135,13 +129,20 @@ export const slotOf = (journey: string, proposal: string): string => {
 const JOURNEY_AFTER: ReadSource<AfterArgs, JourneyAfter> = {
   policy: previewPolicy(PREVIEW_SETTLE_MS),
   read: async ({ host, deriver, before, proposal, draft }, at) => {
-    const lineages = versionsRead(draft);
-    const versions: RouteVersion[] = await Promise.all(lineages.map((lineage) => host.routeVersion(lineage.route, lineage.version)));
-    // B13: the engine reads an inserted route's header for its retirement.
-    const routes = await Promise.all([...new Set((draft.mutations ?? []).flatMap((mutation) => (mutation.op === "insert_route" ? [mutation.route.route] : [])))].map((route) => host.route(route)));
+    const journey = before.journey.header.id;
+    const mutations = draft.mutations ?? [];
+    // B13, A21: load the inserted route and every route it transitively includes.
+    const { routes, versions } =
+      mutations.length === 0
+        ? { routes: [], versions: [] }
+        : await loadPatchReads(
+            host,
+            deriver,
+            {},
+            { id: "p_preview", target: { journey }, base_revision: before.journey.revision, mutations },
+          );
     // The edits may have moved on while the versions were out: obsolete work posts nothing.
     beforeWork(at);
-    const journey = before.journey.header.id;
     const slot = slotOf(journey, proposal.id);
     const answer = await deriver.preview(before.key, { proposal: { ...proposal, draft }, versions, routes, at: new Date().toISOString() }, slot);
     const handle = answer.loaded?.handle;

@@ -15,7 +15,8 @@ import { proposalAddress, routePageAt } from "../address.ts";
 import type { PatchCommand } from "../data/edit-command.ts";
 import { moveDrafts } from "../data/drafts.ts";
 import { startingProposalOf, unansweredOf } from "../data/edit-manager.ts";
-import type { Deriver } from "../data/host.ts";
+import type { Deriver, Host } from "../data/host.ts";
+import { loadPatchReads } from "../insert/read.ts";
 import { beforeWork, DERIVE, previewPolicy, type ReadKey, type ReadPolicy, type ReadSource } from "../data/keyed-read.ts";
 import { currentAddress } from "../data/session.ts";
 import { useKeyedRead, useSession, useCaller, useWrite } from "../data/react.ts";
@@ -129,16 +130,17 @@ function failedPreview(thrown: unknown): Preview {
   return { outcome: "unavailable", message: thrown instanceof Error ? thrown.message : String(thrown) };
 }
 
-/** What a preview is made from: the derive worker, the author, and what is previewed. */
+/** What a preview is made from: the derive worker, optional host for transitive reads, the author, and what is previewed. */
 interface PreviewArgs {
   deriver: Deriver;
+  host?: Host | undefined;
   user: string;
   authored: Authored;
   mutations: Mutation[];
 }
 
 /** The preview of `mutations` against `authored`, applied locally by the derive worker. */
-export async function previewOf({ deriver, user, authored, mutations }: PreviewArgs): Promise<Preview> {
+export async function previewOf({ deriver, host, user, authored, mutations }: PreviewArgs): Promise<Preview> {
   // A route's patch is applied to the route as read, at its revision: a proposal that creates the route is drafted against 0, and the route it leaves has the revision of its creation.
   // A journey proposal's patch is applied to the derived journey held under its slot, at its revision.
   const patch = authoredPatchOf(authored, mutations, authored.route?.revision ?? authored.previewRevision ?? authored.revision);
@@ -149,7 +151,12 @@ export async function previewOf({ deriver, user, authored, mutations }: PreviewA
       const applied = await deriver.apply(authored.slot ?? authored.target.journey, { patch, at, actor });
       return { outcome: "accepted", consequences: applied.consequences };
     }
-    const request = { patch, at, actor, today: authored.today, deployment: authored.deployment, versions: authored.versions };
+    const initialRoutes = authored.route === undefined ? [] : [authored.route];
+    const loaded =
+      host === undefined
+        ? { routes: initialRoutes, versions: authored.versions }
+        : await loadPatchReads(host, deriver, { routes: initialRoutes, versions: authored.versions }, patch);
+    const request = { patch, at, actor, today: authored.today, deployment: authored.deployment, routes: loaded.routes, versions: loaded.versions };
     await deriver.applyRoute(authored.route === undefined ? request : { ...request, route: authored.route });
     return { outcome: "accepted", consequences: undefined };
   } catch (thrown) {
@@ -191,7 +198,7 @@ async function checkOf(args: PreviewArgs): Promise<Rejection | undefined> {
  * and its status from the manager, so one view answers for both.
  */
 export function useAuthorWrite(authored: Authored, scope: string, label?: string): AuthorWrite {
-  const { deriver } = useSession();
+  const { deriver, host } = useSession();
   const { caller } = useCaller();
   const write = useWrite(authorEdit(authored, scope), label);
   const navigate = useNavigate();
@@ -204,7 +211,7 @@ export function useAuthorWrite(authored: Authored, scope: string, label?: string
       if (startedElsewhere(edits.getSnapshot().context.writes, authored)) {
         return false;
       }
-      const check = () => checkOf({ deriver, user: caller?.user ?? LOCAL_USER, authored, mutations });
+      const check = () => checkOf({ deriver, host, user: caller?.user ?? LOCAL_USER, authored, mutations });
       // A route's first edit starts its proposal: the title is the route's name, and the page follows it.
       const starting = startingProposal(authored);
       const proposal = propose === undefined ? starting : { id: newProposalId(), title: propose };
@@ -250,16 +257,16 @@ export const LIVE_PREVIEW = previewSource(previewPolicy(PREVIEW_SETTLE_MS));
 const AT_ONCE_PREVIEW = previewSource(DERIVE);
 
 /** The key of a preview: the target is what it is of; the revisions it is read against, the day, the viewer and the mutations are what it is read from. */
-export function previewKey(deriver: Deriver, user: string, authored: Authored, mutations: Mutation[]): ReadKey<PreviewArgs> {
+export function previewKey(deriver: Deriver, user: string, authored: Authored, mutations: Mutation[], host?: Host): ReadKey<PreviewArgs> {
   const { target, revision, previewRevision, slot, deploymentRevision, today, route } = authored;
-  return { of: [JSON.stringify(target), slot ?? ""], freshness: [revision, previewRevision, deploymentRevision, today, route?.revision, authored.graph, user, JSON.stringify(mutations)], args: { deriver, user, authored, mutations } };
+  return { of: [JSON.stringify(target), slot ?? ""], freshness: [revision, previewRevision, deploymentRevision, today, route?.revision, authored.graph, user, JSON.stringify(mutations)], args: { deriver, host, user, authored, mutations } };
 }
 
 function usePreviewRead(source: ReadSource<PreviewArgs, Preview>, authored: Authored, mutations: Mutation[] | undefined): Preview | undefined {
-  const { deriver } = useSession();
+  const { deriver, host } = useSession();
   const { caller } = useCaller();
   const asked = mutations === undefined || mutations.length === 0 ? undefined : mutations;
-  const { view } = useKeyedRead(source, asked === undefined ? undefined : previewKey(deriver, caller?.user ?? LOCAL_USER, authored, asked));
+  const { view } = useKeyedRead(source, asked === undefined ? undefined : previewKey(deriver, caller?.user ?? LOCAL_USER, authored, asked, host));
   return view.status === "current" ? view.value : undefined;
 }
 

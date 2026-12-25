@@ -298,7 +298,7 @@ describe("D8, C18: what waits for a date", () => {
   const earliestOf = (journey: DerivedJourney, milestone: string) => dateWords(journey.ready.derived.nodes[milestone]?.dates.earliest_start?.date ?? "", journey.ready.derived.today);
 
   it("lists work waiting for its own date with that date, and leaves milestones to the dates panel", () => {
-    const journey = open("j_launch");
+    const journey = open("j_launch", [{ op: "answer", decision: "n_handles_personal_data", value: { boolean: false } }]);
     const { actions } = pageOf(journey);
     const rows = scheduledRows(journey.ready, claimedKeys(actions));
     expect(keys(rows)).toEqual(["n_announcement"]);
@@ -309,6 +309,7 @@ describe("D8, C18: what waits for a date", () => {
 
   it("names the date of the scheduled node a waiting decision waits for", () => {
     const journey = open("j_launch", [
+      { op: "answer", decision: "n_handles_personal_data", value: { boolean: false } },
       { op: "add_node", node: { key: "n_debrief", id: "debrief", kind: "decision", title: "Debrief format", prompt: "Which?", answer_type: "text" } },
       { op: "add_edge", edge: { node: "n_debrief", requires: "n_launch" } },
     ]);

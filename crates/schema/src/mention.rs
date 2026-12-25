@@ -126,7 +126,7 @@ impl Graph {
                 Payload::Deliverable(_)
                 | Payload::Action(_)
                 | Payload::Milestone(_)
-                | Payload::Group => false,
+                | Payload::Group(_) => false,
             })
     }
 

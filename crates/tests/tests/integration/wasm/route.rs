@@ -201,6 +201,7 @@ fn route_apply(
 ) -> Result<(), HostError> {
     apply_route_locally(&RouteApplyRequest {
         route,
+        routes: Vec::new(),
         versions,
         deployment: Deployment::default(),
         patch: serde_json::from_str(patch).unwrap(),
@@ -320,4 +321,77 @@ fn a_node_behind_a_condition_traces_to_its_gate_and_its_stages() {
     let contributors = keys(&trace.gravity_contributors);
     assert!(contributors.contains("n_final_report"));
     assert!(contributors.is_disjoint(&set(&["n_partner_led", "n_testing", "n_reporting"])));
+}
+
+/// A21: `patch_reads_locally` requests missing included routes and versions, and
+/// `apply_route_locally` validates includes using the supplied `routes` and `versions`.
+#[test]
+fn patch_reads_and_local_route_apply_handle_route_includes() {
+    use cairn_wasm::{PatchReadsInput, patch_reads_locally};
+
+    let (inner_route, inner_version) = route_with_one_node();
+    let patch: cairn_schema::Patch = serde_json::from_str(
+        r#"{"id": "p_outer", "target": {"route": "outer"}, "base_revision": 0, "mutations": [
+            {"op": "create_route", "name": "Outer"},
+            {"op": "add_node", "node": {
+                "key": "n_inc", "id": "inc", "kind": "group", "title": "Included",
+                "includes": "drafted"}}]}"#,
+    )
+    .unwrap();
+
+    // Round 1: nothing loaded -> requests the included route header.
+    let round1 = patch_reads_locally(
+        &PatchReadsInput {
+            routes: Vec::new(),
+            versions: Vec::new(),
+            proposals: Vec::new(),
+        },
+        &patch,
+    );
+    assert_eq!(
+        round1
+            .routes
+            .iter()
+            .map(cairn_schema::RouteId::as_str)
+            .collect::<Vec<_>>(),
+        vec!["drafted"]
+    );
+    assert!(round1.versions.is_empty());
+
+    // Round 2: route header loaded -> requests its latest published version.
+    let round2 = patch_reads_locally(
+        &PatchReadsInput {
+            routes: vec![inner_route.clone()],
+            versions: Vec::new(),
+            proposals: Vec::new(),
+        },
+        &patch,
+    );
+    assert!(round2.routes.is_empty());
+    assert_eq!(round2.versions.len(), 1);
+    assert_eq!(round2.versions.first().unwrap().route.as_str(), "drafted");
+
+    // Round 3: route + version loaded -> nothing left to read.
+    let round3 = patch_reads_locally(
+        &PatchReadsInput {
+            routes: vec![inner_route.clone()],
+            versions: vec![inner_version.clone()],
+            proposals: Vec::new(),
+        },
+        &patch,
+    );
+    assert!(round3.is_empty());
+
+    // Local route apply succeeds with `routes` and `versions` supplied.
+    apply_route_locally(&RouteApplyRequest {
+        route: None,
+        routes: vec![inner_route],
+        versions: vec![inner_version],
+        deployment: Deployment::default(),
+        patch,
+        today: "2026-10-06".parse().unwrap(),
+        at: "2026-10-06T12:00:00Z".parse().unwrap(),
+        actor: serde_json::from_str(r#"{"user": "u_local"}"#).unwrap(),
+    })
+    .unwrap();
 }

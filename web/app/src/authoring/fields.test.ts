@@ -34,6 +34,7 @@ const SAMPLE: Record<NodeField, unknown> = {
   fills_role: null,
   feeds_milestone: null,
   feeds_estimate: null,
+  includes: null,
 };
 
 const node = (kind: NodeKind, answer?: AnswerType): GraphNode => ({

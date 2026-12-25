@@ -1259,3 +1259,37 @@ pub async fn proposal_listings_hold_each_scope_newest_first_with_counts<B: Backe
         (2, vec!["pr_1".to_owned()])
     );
 }
+
+/// A19, A21: `graphs_using` returns every route version that includes the named route as well as
+/// every journey whose lineage names it.
+pub async fn graphs_using_finds_route_versions_that_include_a_route<B: Backend>(backend: &B) {
+    let store = open(backend).await;
+    let inner = build::publish(create_route("p_inner", "inner"), "inner", 1, 0);
+    applied(&store, inner.commit()).await;
+    let outer_v1 = GraphId::RouteVersion {
+        route: id("outer"),
+        version: version(1),
+    };
+    let include_group = node(json!({
+        "key": "n_inc",
+        "id": "inc",
+        "kind": "group",
+        "title": "Included",
+        "includes": "inner",
+    }));
+    let outer = build::publish(create_route("p_outer", "outer"), "outer", 1, 1).event(
+        EventType::NodeAdded,
+        Subject::Node(node_key("n_inc")),
+        vec![put_in(&outer_v1, GraphRecord::Node(include_group))],
+    );
+    applied(&store, outer.commit()).await;
+
+    assert_eq!(
+        store.graphs_using(&id("inner")).await.unwrap(),
+        BTreeSet::from([outer_v1])
+    );
+    assert_eq!(
+        store.graphs_using(&id("outer")).await.unwrap(),
+        BTreeSet::new()
+    );
+}

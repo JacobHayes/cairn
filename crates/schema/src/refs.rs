@@ -361,7 +361,8 @@ impl Named {
             | NodeFieldValue::AutoDone(_)
             | NodeFieldValue::Prompt(_)
             | NodeFieldValue::Help(_)
-            | NodeFieldValue::Choices(_) => return None,
+            | NodeFieldValue::Choices(_)
+            | NodeFieldValue::Includes(_) => return None,
         }
         Some(named)
     }
@@ -544,6 +545,6 @@ fn map_payload<A: References, B: References>(
         Payload::Deliverable(deliverable) => Payload::Deliverable(deliverable.clone()),
         Payload::Action(action) => Payload::Action(action.clone()),
         Payload::Milestone(milestone) => Payload::Milestone(milestone.clone()),
-        Payload::Group => Payload::Group,
+        Payload::Group(group) => Payload::Group(group.clone()),
     }
 }

@@ -477,7 +477,7 @@ impl Sweep<'_> {
             Payload::Deliverable(_) | Payload::Action(_) | Payload::Decision(_) => {
                 (When::Day(self.dates.not_before(key)?), false)
             }
-            Payload::Group => return None,
+            Payload::Group(_) => return None,
         };
         (!date.arrived(self.today, self.now)).then_some(Scheduled {
             date,

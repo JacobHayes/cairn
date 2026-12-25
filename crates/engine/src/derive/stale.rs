@@ -420,7 +420,7 @@ pub(crate) fn static_failures(
             (deliverable.requires_artifact, deliverable.requires_note)
         }
         Payload::Action(action) => (false, action.requires_note),
-        Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => (false, false),
+        Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => (false, false),
     };
     if requires_artifact && !annotated.artifacts.contains(&node.key) {
         found.insert(GuardFailure::MissingArtifact);

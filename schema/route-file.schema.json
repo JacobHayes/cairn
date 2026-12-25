@@ -553,6 +553,7 @@
               "checklist": false,
               "estimate": false,
               "final": false,
+              "includes": false,
               "placeholder": false,
               "requires_artifact": false,
               "requires_checklist": false,
@@ -578,6 +579,7 @@
               "fills_role": false,
               "final": false,
               "help": false,
+              "includes": false,
               "prompt": false
             }
           }
@@ -600,6 +602,7 @@
               "fills_role": false,
               "final": false,
               "help": false,
+              "includes": false,
               "prompt": false,
               "requires_artifact": false
             }
@@ -623,6 +626,7 @@
               "feeds_milestone": false,
               "fills_role": false,
               "help": false,
+              "includes": false,
               "placeholder": false,
               "prompt": false,
               "requires_artifact": false,
@@ -904,6 +908,10 @@
         },
         "id": {
           "$ref": "#/$defs/Slug"
+        },
+        "includes": {
+          "$ref": "#/$defs/RouteId",
+          "description": "The route whose latest published version is copied under this group when a journey starts.\nA group that includes a route holds no nodes of its own; its condition, requirements, dates\nand participations reach the copies. Only a route's groups carry it; a journey holds the\ncopies instead."
         },
         "key": {
           "anyOf": [

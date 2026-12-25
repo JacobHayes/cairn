@@ -368,6 +368,11 @@ fn node_fields(out: &mut String) {
             .iter()
             .map(|kind| (*kind, kind.default_weight().get().to_string())),
     );
+    let _ = writeln!(
+        out,
+        "\n/** A21: the kind-restricted fields that only a route's nodes may carry (never a journey's). */\nexport const ROUTE_ONLY_FIELDS: readonly KindFieldName[] = {};",
+        fields_of(&|field| field.route_only())
+    );
     flag_defaults(out);
 }
 

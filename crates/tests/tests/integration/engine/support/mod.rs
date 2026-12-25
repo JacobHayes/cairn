@@ -35,16 +35,33 @@ use cairn_schema::{
     Lineage, Rejection, Route, RouteHeader, RouteVersion, ScenarioStep, VersionNumber,
 };
 
-/// Records holding a fixture's route with its route file published as version 1, as each
-/// scenario expects (fixtures/README.md), in a deployment holding the shared people.
+/// Records holding a fixture's route (and any fixture routes it transitively includes) with its
+/// route file published as version 1, as each scenario expects (fixtures/README.md), in a
+/// deployment holding the shared people.
 pub fn seeded(name: &str) -> Records {
     let records = step(&Records::default(), &crate::people::people_step())
         .records()
         .clone();
-    match route_file(name) {
-        Some(file) => published(records, &file, route_graph(name).into_document()),
-        None => records,
+    seed_route_with_includes(records, name, &mut std::collections::BTreeSet::new())
+}
+
+fn seed_route_with_includes(
+    mut records: Records,
+    name: &str,
+    seen: &mut std::collections::BTreeSet<String>,
+) -> Records {
+    if !seen.insert(name.to_owned()) {
+        return records;
     }
+    let Some(file) = route_file(name) else {
+        return records;
+    };
+    for node in file.nodes.as_slice() {
+        if let Some(dep) = node.payload.includes() {
+            records = seed_route_with_includes(records, dep.as_str(), seen);
+        }
+    }
+    published(records, &file, route_graph(name).into_document())
 }
 
 /// The records with a fixture's route file published as version 1 of its route.

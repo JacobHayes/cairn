@@ -128,7 +128,8 @@ pub(crate) fn route_detail(
     }))
 }
 
-/// A19: the graphs using `route`: the journeys whose lineage is on it.
+/// A19, A21: the graphs using `route`: the journeys whose lineage is on it, and the route
+/// versions holding a group that includes it.
 pub(crate) fn using(
     connection: &Connection,
     route: &RouteId,
@@ -140,6 +141,13 @@ pub(crate) fn using(
         vec![text(route)],
     )? {
         found.insert(GraphId::Journey(row.parse(0)?));
+    }
+    for row in rows(
+        connection,
+        "SELECT DISTINCT graph_id FROM nodes WHERE includes = ?1",
+        vec![text(route)],
+    )? {
+        found.insert(graph_from(&row.text(0)?)?);
     }
     Ok(found)
 }

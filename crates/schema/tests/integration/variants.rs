@@ -81,6 +81,7 @@ fn the_kind_fields_are_the_kind_columns() {
         feeds_milestone: Some(node()),
         feeds_estimate: Some(node()),
         help: Some("Help.".parse().unwrap()),
+        includes: Some("included-route".parse().unwrap()),
     };
     assert_eq!(columns.present(), KindField::ALL);
 }

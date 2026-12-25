@@ -16,12 +16,43 @@ use crate::graph::{Tree, TreeIssue};
 /// Runs the structural checks.
 pub(super) fn check(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
     tree_issues(check, out);
+    include_groups(check, out);
     retired_keys(check, out);
     role_and_kind_ids(check, out);
     edge_counts(check, out);
     resource_keys(check, out);
     resource_counts(check, out);
     graph_size(check, out);
+}
+
+/// A21: only a route's groups may carry `includes`, and a group that includes a route holds no
+/// nodes of its own.
+fn include_groups(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
+    for node in check.document.nodes.values() {
+        if node.payload.includes().is_none() {
+            continue;
+        }
+        if check.journey {
+            let mut found = at_node(
+                check.tree,
+                &node.key,
+                ViolationCode::IncludeInvalid,
+                "a journey holds no include: insert the route instead",
+            );
+            found.at.field = Some(NodeField::Includes);
+            out.push(found);
+        }
+        if !check.tree.children(&node.key).is_empty() {
+            let mut found = at_node(
+                check.tree,
+                &node.key,
+                ViolationCode::IncludeInvalid,
+                "a group that includes a route cannot hold nodes of its own",
+            );
+            found.at.field = Some(NodeField::Includes);
+            out.push(found);
+        }
+    }
 }
 
 fn tree_issues(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {

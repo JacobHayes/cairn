@@ -97,10 +97,14 @@ pub struct RouteApplyRequest {
     /// (base revision 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<Route>,
-    /// The published versions the patch reads: the route's latest, for a patch that edits its
-    /// structure.
+    /// The published versions the patch reads: the route's latest, and any versions of routes
+    /// it includes (A21).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<RouteVersion>,
+    /// Other routes the patch reads (A21: routes included by its groups), as
+    /// `GET /api/routes/{id}` answers them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<Route>,
     /// The deployment context (E6): identities a participation names.
     pub deployment: Deployment,
     /// The patch; it targets the route.
@@ -111,6 +115,34 @@ pub struct RouteApplyRequest {
     pub at: Timestamp,
     /// Who would submit it (H2).
     pub actor: Actor,
+}
+
+/// What a browser preview already holds when asking [`patch_reads`] what else a patch reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchReadsInput {
+    /// Route headers already loaded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<Route>,
+    /// Published route versions already loaded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<RouteVersion>,
+    /// Proposals already loaded (when the patch applies one).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proposals: Vec<Proposal>,
+}
+
+/// A21: the route headers and published versions `patch` still needs loaded beyond `held`.
+#[must_use]
+pub fn patch_reads_locally(held: &PatchReadsInput, patch: &Patch) -> cairn_engine::Reads {
+    let mut records = Records::default();
+    hold_versions(&mut records, &held.versions, &held.routes);
+    for proposal in &held.proposals {
+        records
+            .proposals
+            .insert(proposal.id.clone(), proposal.clone());
+    }
+    cairn_engine::reads(&records, patch)
 }
 
 /// A17 locally on a route: whether `request`'s patch applies to the route it holds (or to
@@ -143,7 +175,7 @@ pub fn apply_route_locally(request: &RouteApplyRequest) -> Result<(), HostError>
     if let Some(route) = &request.route {
         records.routes.insert(id.clone(), route.clone());
     }
-    hold_versions(&mut records, &request.versions, &[]);
+    hold_versions(&mut records, &request.versions, &request.routes);
     let inputs = ApplyInputs {
         today: request.today,
         at: request.at,
@@ -341,6 +373,19 @@ pub fn preview(document: &str, request: &str) -> Result<String, String> {
     let document = read_document(document)?;
     let request: PreviewRequest = read("preview request", request)?;
     Ok(json(&preview_locally(&document, &request)?))
+}
+
+/// A21: the route headers and published versions `patch` still needs loaded beyond what
+/// `records` (a [`PatchReadsInput`]) already holds, as the JSON of a [`cairn_engine::Reads`].
+///
+/// # Errors
+///
+/// The JSON of a [`HostError`] when either input does not read.
+#[wasm_bindgen(js_name = patchReads)]
+pub fn patch_reads(records: &str, patch: &str) -> Result<String, String> {
+    let held: PatchReadsInput = read("patch reads input", records)?;
+    let patch: Patch = read("patch", patch)?;
+    Ok(json(&patch_reads_locally(&held, &patch)))
 }
 
 /// What is wrong with a condition's size or shape.

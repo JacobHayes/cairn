@@ -7244,6 +7244,7 @@
                 "checklist": false,
                 "estimate": false,
                 "final": false,
+                "includes": false,
                 "placeholder": false,
                 "requires_artifact": false,
                 "requires_checklist": false,
@@ -7269,6 +7270,7 @@
                 "fills_role": false,
                 "final": false,
                 "help": false,
+                "includes": false,
                 "prompt": false
               }
             }
@@ -7291,6 +7293,7 @@
                 "fills_role": false,
                 "final": false,
                 "help": false,
+                "includes": false,
                 "prompt": false,
                 "requires_artifact": false
               }
@@ -7314,6 +7317,7 @@
                 "feeds_milestone": false,
                 "fills_role": false,
                 "help": false,
+                "includes": false,
                 "placeholder": false,
                 "prompt": false,
                 "requires_artifact": false,
@@ -7596,6 +7600,10 @@
           "id": {
             "$ref": "#/components/schemas/Slug"
           },
+          "includes": {
+            "$ref": "#/components/schemas/RouteId",
+            "description": "The route whose latest published version is copied under this group when a journey starts.\nA group that includes a route holds no nodes of its own; its condition, requirements, dates\nand participations reach the copies. Only a route's groups carry it; a journey holds the\ncopies instead."
+          },
           "key": {
             "$ref": "#/components/schemas/NodeKey"
           },
@@ -7709,6 +7717,7 @@
                 "checklist": false,
                 "estimate": false,
                 "final": false,
+                "includes": false,
                 "placeholder": false,
                 "requires_artifact": false,
                 "requires_checklist": false,
@@ -7734,6 +7743,7 @@
                 "fills_role": false,
                 "final": false,
                 "help": false,
+                "includes": false,
                 "prompt": false
               }
             }
@@ -7756,6 +7766,7 @@
                 "fills_role": false,
                 "final": false,
                 "help": false,
+                "includes": false,
                 "prompt": false,
                 "requires_artifact": false
               }
@@ -7779,6 +7790,7 @@
                 "feeds_milestone": false,
                 "fills_role": false,
                 "help": false,
+                "includes": false,
                 "placeholder": false,
                 "prompt": false,
                 "requires_artifact": false,
@@ -8060,6 +8072,10 @@
           },
           "id": {
             "$ref": "#/components/schemas/Slug"
+          },
+          "includes": {
+            "$ref": "#/components/schemas/RouteId",
+            "description": "The route whose latest published version is copied under this group when a journey starts.\nA group that includes a route holds no nodes of its own; its condition, requirements, dates\nand participations reach the copies. Only a route's groups carry it; a journey holds the\ncopies instead."
           },
           "key": {
             "anyOf": [
@@ -8751,6 +8767,11 @@
             "const": "feeds_estimate",
             "description": "A days decision's `feeds_estimate`.",
             "type": "string"
+          },
+          {
+            "const": "includes",
+            "description": "A route group's `includes`.",
+            "type": "string"
           }
         ]
       },
@@ -9117,6 +9138,26 @@
             },
             "required": [
               "feeds_estimate"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A new `includes` route, or none.",
+            "properties": {
+              "includes": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RouteId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "includes"
             ],
             "type": "object"
           }
@@ -14834,6 +14875,8 @@
           "route_in_use",
           "insertion_invalid",
           "insertion_key_taken",
+          "include_invalid",
+          "include_cycle",
           "identity_key_taken",
           "identity_empty",
           "email_taken",

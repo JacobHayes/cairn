@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod cascade;
+mod compose;
 pub mod derive;
 mod edit;
 pub mod format;
@@ -16,6 +17,7 @@ mod mutate;
 pub mod pipeline;
 pub mod project;
 pub mod proposal;
+pub mod reads;
 pub mod records;
 pub mod replay;
 pub mod rules;
@@ -38,6 +40,7 @@ pub use proposal::{
     Candidate, Taken, candidate, destination_after, fold, preview, preview_of, resolve,
     resolve_partial,
 };
+pub use reads::{Reads, reads};
 pub use records::Records;
 pub use replay::replay;
 pub use save::{DraftError, save_as_route};

@@ -21,7 +21,7 @@ use cairn_engine::Records;
 use cairn_schema::{
     DeletedId, Deployment, Domain, GraphId, IdentityKey, JourneyId, Lineage, Mutation, Patch,
     PatchTarget, ProposalId, Revision, RevisionOf, RouteId, Subject,
-    limits::CHAIN_COUNT_PER_REJECTION_MAX,
+    limits::{CHAIN_COUNT_PER_REJECTION_MAX, CONTAINMENT_DEPTH_MAX},
 };
 use cairn_store::{Document, LoadTarget, Precondition, Store, StoreError};
 
@@ -101,6 +101,23 @@ impl Loaded {
                 of: RevisionOf::Proposal(proposal.clone()),
                 expected: reviewed,
             });
+        }
+        // A21: any non-target route loaded for a route or journey patch (an included route or a
+        // route copied into a journey) must stay at the revision it was validated against, so
+        // concurrent mutually-including route publishes cannot both commit a cycle and a concurrent
+        // retirement or new version cannot slip past validation.
+        if matches!(
+            patch.target,
+            PatchTarget::Route(_) | PatchTarget::Journey(_)
+        ) {
+            for (route_id, route) in &self.records.routes {
+                if patch.target != PatchTarget::Route(route_id.clone()) {
+                    found.push(Precondition::Revision {
+                        of: RevisionOf::Domain(Domain::Route(route_id.clone())),
+                        expected: route.revision,
+                    });
+                }
+            }
         }
         self.kept_preconditions(patch, after, &mut found);
         self.deployment_preconditions(after, &mut found);
@@ -252,27 +269,11 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
     }
     load_proposals(store, &mut records, proposals).await?;
     let mutations = effective_mutations(&records, patch);
-    let read = versions_read(&records, patch, &mutations);
     let merges = merges(&mutations);
     let deletes = deletes(&records.deployment, &mutations);
     let kept_journeys = kept_journeys(&records.deployment, &mutations);
     let hard_deletes = hard_deletes(&mutations);
-    for id in headers_read(&mutations) {
-        if !records.routes.contains_key(&id)
-            && let Some(Document::Route(route)) = store.load(&LoadTarget::Route(id.clone())).await?
-        {
-            records.routes.insert(id, route);
-        }
-    }
-    for lineage in read {
-        let target = LoadTarget::RouteVersion {
-            route: lineage.route.clone(),
-            version: lineage.version,
-        };
-        if let Some(Document::RouteVersion(version)) = store.load(&target).await? {
-            records.versions.insert(lineage, version);
-        }
-    }
+    fill_reads(store, &mut records, patch).await?;
     for id in &kept_journeys {
         if !records.journeys.contains_key(id)
             && let Some(found) = journey(store, id).await?
@@ -585,72 +586,52 @@ async fn journey(
     })
 }
 
-/// The published versions `mutations` read, in order: a journey created from one (B1), a route
-/// inserted (B13), and for a change to a route's graph (A11) the route's latest version, which
-/// the next one starts as a copy of. A proposal applied to a route reads that version too,
-/// whatever it was drafted with: its items' choices resolve against it (B8: an excluded node
-/// the route holds is removed). A version that does not exist is simply not loaded, and the
-/// engine rejects the mutation naming it.
-fn versions_read(records: &Records, patch: &Patch, mutations: &[&Mutation]) -> BTreeSet<Lineage> {
-    let mut read = BTreeSet::new();
-    if let PatchTarget::Route(id) = &patch.target
-        && !applied_proposals(patch).is_empty()
-        && let Some(latest) = records
-            .routes
-            .get(id)
-            .and_then(|route| route.versions.iter().next_back())
-    {
-        read.insert(Lineage {
-            route: id.clone(),
-            version: *latest,
-        });
-    }
-    for mutation in mutations {
-        match (mutation, &patch.target) {
-            (
-                Mutation::CreateJourney {
-                    from: Some(from), ..
-                },
-                _,
-            ) => {
-                read.insert(from.clone());
+/// Loads every route header and published version `patch` reads, following transitive `includes`
+/// references via [`cairn_engine::reads`] until nothing new is needed or found (bounded by
+/// containment depth).
+pub(crate) async fn fill_reads(
+    store: &dyn Store,
+    records: &mut Records,
+    patch: &Patch,
+) -> Result<(), StoreError> {
+    let mut tried_routes: BTreeSet<RouteId> = BTreeSet::new();
+    let mut tried_versions: BTreeSet<Lineage> = BTreeSet::new();
+    // Each include level takes at most 2 rounds (route header, then latest published version).
+    let max_rounds = (CONTAINMENT_DEPTH_MAX as usize + 2) * 2;
+    for _ in 0..max_rounds {
+        let needed = cairn_engine::reads(records, patch);
+        if needed.is_empty() {
+            return Ok(());
+        }
+        let mut progressed = false;
+        for id in needed.routes {
+            if !tried_routes.insert(id.clone()) {
+                continue;
             }
-            (Mutation::InsertRoute { route, .. }, _) => {
-                read.insert(route.clone());
+            progressed = true;
+            if let Some(Document::Route(route)) = store.load(&LoadTarget::Route(id.clone())).await?
+            {
+                records.routes.insert(id, route);
             }
-            (change, PatchTarget::Route(id)) if change.edits_graph() => {
-                // A11: a change to a route's graph publishes the next version, which starts
-                // as a copy of the latest.
-                if let Some(latest) = records
-                    .routes
-                    .get(id)
-                    .and_then(|route| route.versions.iter().next_back())
-                {
-                    read.insert(Lineage {
-                        route: id.clone(),
-                        version: *latest,
-                    });
-                }
+        }
+        for lineage in needed.versions {
+            if !tried_versions.insert(lineage.clone()) {
+                continue;
             }
-            _ => {}
+            progressed = true;
+            let target = LoadTarget::RouteVersion {
+                route: lineage.route.clone(),
+                version: lineage.version,
+            };
+            if let Some(Document::RouteVersion(version)) = store.load(&target).await? {
+                records.versions.insert(lineage, version);
+            }
+        }
+        if !progressed {
+            return Ok(());
         }
     }
-    read
-}
-
-/// The routes whose header the mutations check (A19: a retired route is closed): the one a
-/// journey is created from, or a route is inserted from.
-fn headers_read(mutations: &[&Mutation]) -> BTreeSet<RouteId> {
-    mutations
-        .iter()
-        .filter_map(|mutation| match mutation {
-            Mutation::CreateJourney {
-                from: Some(from), ..
-            }
-            | Mutation::InsertRoute { route: from, .. } => Some(from.route.clone()),
-            _ => None,
-        })
-        .collect()
+    Ok(())
 }
 
 /// E6: each identity merge's identities (the survivor and every merged one) and the journeys it

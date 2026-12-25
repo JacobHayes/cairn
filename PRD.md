@@ -30,7 +30,8 @@ The glossary: one meaning per term, used in code and docs.
 | Term | Meaning |
 |---|---|
 | **Deployment** | One installation and one trust boundary: users, identities, routes, journeys. |
-| **Route** | A named template: a header and immutable numbered **versions**; no state. It starts a journey or is inserted into a journey. |
+| **Route** | A named template: a header and immutable numbered **versions**; no state. It starts a journey, is inserted into a journey, or is included by a group in another route. |
+| **Include** | A live reference from an empty group in a route to another route. Expanded at journey creation or insertion using the included route's latest published version; nothing follows the route afterwards. |
 | **Insertion** | Copying a route version into a journey with fresh keys. Avoid: template, snippet, module, sub-route. |
 | **Journey** | A live graph with state: answers, node states, participations, pins, snoozes, notes, links, owners, history. Status `active`, `completed`, or `archived`. |
 | **Journey owner** | An identity responsible for a journey. Not a participation; never saved into a route. |
@@ -96,7 +97,7 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 ### A. Graph definition (routes and journeys share this)
 
 - **A1** A graph is entirely data in a schema-validated document.
-- **A1a** A node's fields are fixed per kind; journey-only state (such as `atomic`) never appears on a route.
+- **A1a** A node's fields are fixed per kind; journey-only state (such as `atomic`) never appears on a route, and route-only fields (such as `includes`) never appear on a journey.
 - **A2** Containment is a tree of any depth. Decisions and milestones are leaves.
 - **A3** `requires` joins any two nodes regardless of kind or depth, except a node and its ancestor or descendant.
 - **A4** A decision has a prompt, an answer type (boolean, single choice, multi choice, text, date, days, identity, identity list), and optional choices and help. It may fill a role, feed a milestone's date, or feed a deliverable's or action's estimate.
@@ -114,11 +115,12 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **A16** Completion is gated only by evidence a node asks for (an artifact, a note, a ticked checklist, a breakdown) and by its own children.
 - **A17** A patch targets one domain (a journey, a route, or the deployment), or a proposal in it, names its base revision, and commits all its mutations and events or none. Transitions are checked at each mutation's position; invariants and guards once, on the result, so a bulk change is accepted in any order. Creating a journey or route is its first patch. Creating an identity may ride in a patch to any domain, so one write can create a person and reference them; otherwise only hard deletion spans domains.
 - **A18** Removing a node removes its subtree and incident edges; any other reference to it must be rewritten or removed in the same patch. A removal names everything it removes and is refused if that set has grown, so a stale removal never widens.
-- **A19** A route can be retired (closed to new journeys and insertions), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage names it. Deleted ids are never reused. Deleting a journey deletes the identities kept to it.
+- **A19** A route can be retired (closed to new journeys, insertions, and includes), and a journey archived. Hard deletion is a deployment patch naming each journey and route at the revision read, all or none; a route can be deleted only while no journey's lineage and no other route's version names it. Deleted ids are never reused. Deleting a journey deletes the identities kept to it.
+- **A21** An empty group in a route may include another route (`includes`). The group keeps its own condition, edges, date rules, and participations, and holds no children of its own. Publishing a route version validates the expanded graph against the latest published version of each included route, rejecting cycles, missing or retired targets, and invariant violations at the include group. When a journey starts from the route (or the route is inserted into a journey), every include expands transitively in tree order using the latest published version of each included route at that moment, with the same role and kind mapping as insertion, stripping `final` from copied milestones and clearing `includes` on the host group. Once expanded, the copied nodes belong to the journey and record lineage on each copied root.
 
 ### B. Starting and shaping a journey
 
-- **B1** A journey starts from a route version or empty, with a name, optional description, and owners (none by default). Nodes start in their kind's initial state.
+- **B1** A journey starts from a route version or empty, with a name, optional description, and owners (none by default). Any route includes expand from their latest published versions at creation time. Nodes start in their kind's initial state.
 - **B2** A decision can be answered whenever it is in scope or undecided, ahead of its dependencies or date. Answers are revisable and logged; a rationale belongs to its answer, and reopening clears both. State on nodes an answer rules out is kept.
 - **B3** Filling a role picks identities or creates them by name.
 - **B4** A journey edits its own structure freely. Its nodes are its own once copied: nothing is merged back or forward.
@@ -128,7 +130,7 @@ Work is ranked by how soon it's due, how much depends on it, and how much it fre
 - **B8** Save as route: a journey's structure (no state, answers, notes, or owners) becomes a proposal that creates a route or publishes a new version of an existing one, keys kept. Review maps each named identity to a role or drops it, and can exclude nodes.
 - **B10** Breakdown: deliverables and actions gain children by hand or by proposal, including one child per role member. A placeholder needs breakdown until it has children or is marked `atomic`.
 - **B11** Completing a journey is the user's call; Cairn suggests it when a journey with nodes has nothing in scope left, or its `final` milestone is done. A completed journey stays editable and can reopen. An archived one accepts only a status move.
-- **B13** Insert a route version into a journey, under a container or at the top. Its roles and kinds map onto the graph's or are added; nodes can be left out. Each inserted root keeps a lineage. The copies start in initial states.
+- **B13** Insert a route version into a journey, under a container or at the top. Its roles and kinds map onto the graph's or are added; nodes can be left out; any route includes it carries expand from their latest published versions. Each inserted root keeps a lineage. The copies start in initial states.
 - **B15** Save a selection as a route: the selected subtrees become a proposal for a new route with the review of save as route. Nothing outside is carried, and every reference cut at the boundary is listed.
 
 ### C. Graph, navigation, and views
@@ -237,7 +239,7 @@ What a person can see and do; how it looks is DESIGN's.
 Enforced on every patch; a violating patch is rejected with every violation and nothing is stored. Derived flags (overdue, blocked, stale, unassigned, shortfall) are never violations.
 
 - Ids are sibling-unique slugs, and every reference exists and is of the right kind. No route id is `new`.
-- Containment is a tree. Dependencies, implicit ones included, are acyclic.
+- Containment is a tree. Dependencies, implicit ones included, are acyclic. Route includes are acyclic, live only on empty groups of a route, and name existing, non-retired published routes.
 - Dates contain no contradictory chain.
 - Conditions never read a decision in the node's own subtree.
 - Estimates, offsets, and weights are non-negative.

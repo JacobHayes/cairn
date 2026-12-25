@@ -281,7 +281,9 @@ fn payloads(fill: Fill) -> Vec<Payload<KeyRefs>> {
                 is_final: fill.on(),
                 auto_done: fill.on(),
             })),
-            NodeKind::Group => payloads.push(Payload::Group),
+            NodeKind::Group => payloads.push(Payload::Group(cairn_schema::Group {
+                includes: fill.some(id("included-route")),
+            })),
         }
     }
     fill.rotate(payloads)

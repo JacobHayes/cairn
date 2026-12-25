@@ -211,7 +211,7 @@ mod property {
         }
         let deps_done = deps_done_plain(graph, derived, key, satisfied);
         match &node.payload {
-            Payload::Group => deps_done,
+            Payload::Group(_) => deps_done,
             Payload::Milestone(milestone) => {
                 let relevant = derived.relevance().value(key) == cairn_schema::Relevance::Relevant;
                 let today = derive_inputs(Deployment::default()).today;

@@ -66,6 +66,7 @@ fn field_line(field: KindField) -> String {
         KindField::Choices => "[one]",
         KindField::Checklist => "[{id: one, title: One}]",
         KindField::FillsRole => "owner_role",
+        KindField::Includes => "other-route",
     };
     format!("  {}: {value}\n", field.name())
 }

@@ -12,4 +12,5 @@ version of the other route, or adds its own nodes); keeping it and recording the
 version on each copy (the pointer says where it came from, not whether it still matches).
 
 What would change it: real routes that need a structural variant of another route that
-cannot be published as that route's own version.
+cannot be published as that route's own version. A route that wants to reuse another route as a
+live template does so by setting `includes` on an empty group instead.

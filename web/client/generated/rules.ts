@@ -138,10 +138,10 @@ export const STATUS_HOLDS_CURRENT_WORK: Record<JourneyStatus, boolean> = {
 };
 
 /** A1a: the name of a field only some kinds have, which a node's form shows beyond the shared ones. */
-export type KindFieldName = "estimate" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "placeholder" | "final" | "auto_done" | "prompt" | "help" | "answer_type" | "choices" | "fills_role" | "feeds_milestone" | "feeds_estimate";
+export type KindFieldName = "estimate" | "requires_artifact" | "requires_note" | "checklist" | "requires_checklist" | "placeholder" | "final" | "auto_done" | "prompt" | "help" | "answer_type" | "choices" | "fills_role" | "feeds_milestone" | "feeds_estimate" | "includes";
 
 /** Every node field, in the order a node form shows the shared ones. */
-export const NODE_FIELDS: readonly NodeField[] = ["id", "parent", "title", "description", "weight", "relevant_when", "due_by", "not_before", "estimate", "placeholder", "requires_artifact", "requires_note", "checklist", "requires_checklist", "final", "auto_done", "prompt", "help", "choices", "fills_role", "feeds_milestone", "feeds_estimate"];
+export const NODE_FIELDS: readonly NodeField[] = ["id", "parent", "title", "description", "weight", "relevant_when", "due_by", "not_before", "estimate", "placeholder", "requires_artifact", "requires_note", "checklist", "requires_checklist", "final", "auto_done", "prompt", "help", "choices", "fills_role", "feeds_milestone", "feeds_estimate", "includes"];
 
 /** A4: every answer type. */
 export const ANSWER_TYPES: readonly AnswerType[] = ["boolean", "single_choice", "multi_choice", "text", "date", "days", "identity", "identity_list"];
@@ -152,7 +152,7 @@ export const KIND_FIELDS: Record<NodeKind, readonly KindFieldName[]> = {
   deliverable: ["estimate", "requires_artifact", "requires_note", "checklist", "requires_checklist", "placeholder"],
   action: ["estimate", "requires_note", "checklist", "requires_checklist", "placeholder"],
   milestone: ["final", "auto_done"],
-  group: [],
+  group: ["includes"],
 };
 
 /** A1a: the fields a decision of each answer type has beyond the shared ones. */
@@ -175,6 +175,9 @@ export const DEFAULT_WEIGHT: Record<NodeKind, number> = {
   milestone: 1,
   group: 0,
 };
+
+/** A21: the kind-restricted fields that only a route's nodes may carry (never a journey's). */
+export const ROUTE_ONLY_FIELDS: readonly KindFieldName[] = ["includes"];
 
 /** A1a: the value of each flag a node does not write. */
 export const FLAG_DEFAULTS: Record<"requires_artifact" | "requires_note" | "requires_checklist" | "placeholder" | "final" | "auto_done", boolean> = { requires_artifact: false, requires_note: false, requires_checklist: false, placeholder: false, final: false, auto_done: false };

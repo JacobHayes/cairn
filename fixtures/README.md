@@ -208,7 +208,7 @@ hidden, what rolls up, and the next list, which holds only the offer letter's de
 
 ## `product-launch/`
 
-Many milestones and date rules and no conditions. The launch is the final milestone; code
+Many milestones and date rules, plus one live route include. The launch is the final milestone; code
 freeze is due 21 days before it, the beta starts no sooner than two days after the freeze (and
 marks itself done on its date) and ends ten days after it starts, the documentation is due a week
 before launch, the announcement three days before and no sooner than the beta's end, the
@@ -217,10 +217,13 @@ stages that require one milestone and are due before another. The launch materia
 role through a multi-valued `contributor` kind (owner, being single-valued, cannot take a
 multi-valued role, A7). *Beta feedback days* is a days decision that feeds the estimate of the
 beta's triage action, which waits for it; the action keeps its own estimate of five days until
-the decision is answered. The scenario pins the launch date, completes kickoff,
-shifts the launch pin a week when feature work slips, records a code-freeze actual
-date later than the plan's chain allows (a fact, accepted and never a warning), and then answers
-*Beta feedback days* with ten, the longest the beta's ten-day window holds.
+the decision is answered. *Handles personal data* is a boolean decision gating *Data protection*,
+an empty group that includes `security-review` and is required by the launch. The scenario pins
+the launch date, answers *Handles personal data* with no (so the included security review starts
+not relevant), completes kickoff, shifts the launch pin a week when feature work slips, records a
+code-freeze actual date later than the plan's chain allows (a fact, accepted and never a warning),
+answers *Beta feedback days* with ten (the longest the beta's ten-day window holds), and finally
+revises *Handles personal data* to yes so the included security review enters scope.
 Derived: with the launch pinned to 2026-11-23, the freeze is due 21 days before it,
 on 2026-11-02; done on 2026-11-04, two days late, it is not short, and nor is the launch: the
 work still ahead can meet it. The ten-day answer is the triage's estimate, and as it is decided
@@ -234,7 +237,7 @@ its rule: an unpinned milestone is confirmed on the day.
 Projected at the end of the scenario, read at 2026-10-06: the level with actions
 hidden, what rolls up, and the first three items of the next list.
 
-- `product-launch`, after step 4, visible with actions hidden: `n_beta`, `n_beta_days`, `n_beta_end`, `n_beta_start`, `n_build`, `n_features` (in `n_build`), `n_code_freeze`, `n_kickoff`, `n_launch`, `n_materials`, `n_announcement` (in `n_materials`), `n_docs` (in `n_materials`), `n_retro`.
+- `product-launch`, after step 4, visible with actions hidden: `n_beta`, `n_beta_days`, `n_beta_end`, `n_beta_start`, `n_build`, `n_features` (in `n_build`), `n_code_freeze`, `n_data_protection`, `n_1cb071b0d1120e2e` (in `n_data_protection`), `n_6d5067c7634f61b4` (in `n_1cb071b0d1120e2e`), `n_bda8c42ba4e0dfdd` (in `n_1cb071b0d1120e2e`), `n_dad5c6dfc7a11f7c` (in `n_1cb071b0d1120e2e`), `n_handles_personal_data`, `n_kickoff`, `n_launch`, `n_materials`, `n_announcement` (in `n_materials`), `n_docs` (in `n_materials`), `n_retro`.
 - `product-launch`, after step 4, actions rolled up: `n_beta` holds `n_beta_feedback`; `n_build` holds `n_hardening`.
 - `product-launch`, after step 4, next: `n_beta_days`, `n_docs`, `n_beta_end`.
 
@@ -289,5 +292,5 @@ overdue on that day; the product launch's late code freeze leaves it and the lau
 
 - `vendor-evaluation`, status summary: active 1, ready 1, blocked 2, snoozed 1, done 19; remaining 5; overdue none; short none; stale none; upcoming `n_review_opens` 2026-10-30, `n_decision_meeting` 2026-11-20T09:45-05:00; open decisions none.
 - `hiring-loop`, status summary: ready 1, done 11, skipped 1; remaining 1; overdue none; short none; stale none; upcoming none; open decisions none.
-- `product-launch`, status summary: ready 4, blocked 3, scheduled 3, done 6; remaining 10; overdue none; short `n_announcement`, `n_beta`, `n_beta_end`, `n_beta_feedback`, `n_beta_start`, `n_launch`; stale none; upcoming `n_beta_start` 2026-11-08, `n_beta_end` 2026-11-18, `n_launch` 2026-11-23; open decisions none.
+- `product-launch`, status summary: ready 8, blocked 4, conditional 1, scheduled 2, done 7; remaining 15; overdue none; short `n_announcement`, `n_beta`, `n_beta_end`, `n_beta_feedback`, `n_beta_start`, `n_launch`; stale none; upcoming `n_beta_start` 2026-11-08, `n_beta_end` 2026-11-18, `n_launch` 2026-11-23; open decisions `n_bda8c42ba4e0dfdd`, `n_dad5c6dfc7a11f7c`.
 - `bake-off`, status summary: active 2, ready 1, blocked 3, done 2; remaining 6; overdue none; short none; stale none; upcoming `n_wrap_up` 2026-10-19; open decisions `n_winner`.

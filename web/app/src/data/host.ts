@@ -23,6 +23,8 @@ import type {
   DerivationKey,
   Loaded,
   LocalPreview,
+  PatchReads,
+  PatchReadsInput,
   PreviewRequest,
 } from "@cairn/wasm";
 
@@ -190,6 +192,8 @@ export interface Deriver {
   removalPlan(graph: Schema<"Graph">, target: Schema<"RemovalTarget">): Promise<Schema<"RemovalPlan"> | undefined>;
   /** B13, C19: where the roles and kinds of a route version land when inserted into a graph, which nodes are left out and which roots are placed. */
   insertionPlan(host: Schema<"Graph">, route: Schema<"Graph">, ask: Schema<"InsertionAsk">): Promise<Schema<"InsertionPlan">>;
+  /** A21: the route headers and published versions a patch still needs loaded. */
+  patchReads(records: PatchReadsInput, patch: Schema<"Patch">): Promise<PatchReads>;
   /** A10: a stored message draft as an author reads it. */
   draftWritten(graph: Schema<"Graph">, stored: string): Promise<string>;
   /** A10: a written message draft stored with keys, or why it cannot be. */

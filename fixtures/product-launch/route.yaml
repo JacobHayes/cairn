@@ -51,6 +51,8 @@ nodes:
   title: Launch
   weight: 10
   final: true
+  requires:
+  - data-protection
 - key: n_retro
   id: retro
   kind: milestone
@@ -145,3 +147,18 @@ nodes:
   due_by:
     before: launch
     offset: 1
+- key: n_handles_personal_data
+  id: handles-personal-data
+  kind: decision
+  title: Handles personal data
+  prompt: Does this release handle personal data?
+  answer_type: boolean
+- key: n_data_protection
+  id: data-protection
+  kind: group
+  title: Data protection
+  includes: security-review
+  relevant_when:
+    equals:
+      decision: handles-personal-data
+      value: true

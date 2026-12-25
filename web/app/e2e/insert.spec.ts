@@ -9,13 +9,12 @@ import { expect, test } from "./test.ts";
 
 import { goTo, openJourney, readable } from "./shell.ts";
 import { apply } from "./proposals.ts";
-import { publishRoute, startInsert, stepper } from "./insert.ts";
+import { startInsert, stepper } from "./insert.ts";
 
 const JOURNEY = "j_vendor_eval";
 
 test("C19, C14: a route inserted from a container, reviewed, applied, and shown in Origin", async ({ page }) => {
   await readable(page);
-  await publishRoute(page);
 
   // After the access deliverable, with the reviewer mapped onto the journey's findings reviewer.
   await startInsert(page, JOURNEY, "n_testing", "Security review");

@@ -52,6 +52,7 @@ export interface NodeDraft {
   fills_role: string;
   feeds_milestone: string;
   feeds_estimate: string;
+  includes: string;
   relevant_when: Condition | null;
   due_by: RuleParts | null;
   not_before: RuleParts | null;
@@ -79,6 +80,7 @@ export function draftOf(node: GraphNode): NodeDraft {
     fills_role: node.fills_role ?? "",
     feeds_milestone: node.feeds_milestone ?? "",
     feeds_estimate: node.feeds_estimate ?? "",
+    includes: node.includes ?? "",
     relevant_when: node.relevant_when ?? null,
     due_by: node.due_by == null ? null : partsOf(node.due_by),
     not_before: node.not_before == null ? null : partsOf(node.not_before),
@@ -114,6 +116,7 @@ export function valueOf(field: NodeField, draft: NodeDraft): Schema<"NodeFieldVa
     fills_role: key(draft.fills_role),
     feeds_milestone: key(draft.feeds_milestone),
     feeds_estimate: key(draft.feeds_estimate),
+    includes: key(draft.includes),
   };
   return { [field]: values[field] } as Schema<"NodeFieldValueResolved">;
 }

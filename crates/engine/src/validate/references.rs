@@ -167,9 +167,10 @@ fn condition(check: &GraphCheck<'_>, node: &GraphNode, out: &mut Vec<Violation>)
 fn answer_spec_of(node: &GraphNode) -> Option<&AnswerSpec<KeyRefs>> {
     match &node.payload {
         Payload::Decision(decision) => Some(&decision.answer),
-        Payload::Deliverable(_) | Payload::Action(_) | Payload::Milestone(_) | Payload::Group => {
-            None
-        }
+        Payload::Deliverable(_)
+        | Payload::Action(_)
+        | Payload::Milestone(_)
+        | Payload::Group(_) => None,
     }
 }
 
@@ -492,7 +493,7 @@ fn one_per_graph(check: &GraphCheck<'_>, out: &mut Vec<Violation>) {
             Payload::Milestone(_)
             | Payload::Deliverable(_)
             | Payload::Action(_)
-            | Payload::Group => {}
+            | Payload::Group(_) => {}
         }
     }
     report_several(check, finals, fillers, feeders, estimators, out);

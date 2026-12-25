@@ -5,8 +5,10 @@ description: Reuse a route, a saved piece of a process, by proposing its inserti
 # Insert a route
 
 Any route can be inserted under a node of a journey. Inserting copies a
-published version in one step; afterwards the nodes are ordinary and can be edited like any
-other. The copied root keeps a pointer to the route and version it came from, nothing more.
+published version in one step (and expands any routes that version includes, each at its latest
+published version); afterwards the nodes are ordinary and can be edited like any other. The copied
+root keeps a pointer to the route and version it came from, nothing more. To reuse one route
+inside another route, add an empty group with `includes` instead (see `author-route`).
 
 1. **Find it.** `list_routes` lists the routes. `get_route` with a `version` reads its nodes,
    roles, and participation kinds, so you know what it asks (decisions, work, and the roles

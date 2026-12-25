@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 
 import type { Schema } from "@cairn/client";
+import type { PatchReadsInput } from "@cairn/wasm";
 
 import type { Graph } from "../authoring/graph.ts";
 import type { Deriver, Host, Route, RouteVersion } from "../data/host.ts";
@@ -95,4 +96,58 @@ export function useRouteLookup(): (route: string) => { name: string } | "gone" |
     const names = new Map((indexed ?? []).map((route) => [route.header.id, route.header.name] as const));
     return (route) => (indexed === undefined ? undefined : names.has(route) ? { name: names.get(route) ?? route } : "gone");
   }, [indexed]);
+}
+
+/** Upper bound on transitive include loading rounds (containment depth max 16, two rounds per hop). */
+const MAX_READ_ROUNDS = 36;
+
+/**
+ * A21: loads every route header and published version `patch` transitively reads, starting from
+ * `initial`, looping over `deriver.patchReads` until nothing new is requested or fetched. Missing
+ * routes or versions are skipped so the engine rejects the patch with its own structured violation.
+ */
+export async function loadPatchReads(
+  host: Host,
+  deriver: Deriver,
+  initial: PatchReadsInput,
+  patch: Schema<"Patch">,
+): Promise<{ routes: Route[]; versions: RouteVersion[] }> {
+  const routes = new Map<string, Route>((initial.routes ?? []).map((route) => [route.header.id, route]));
+  const versions = new Map<string, RouteVersion>((initial.versions ?? []).map((version) => [`${version.route}@${String(version.version)}`, version]));
+  const triedRoutes = new Set<string>(routes.keys());
+  const triedVersions = new Set<string>(versions.keys());
+
+  for (let round = 0; round < MAX_READ_ROUNDS; round += 1) {
+    const needed = await deriver.patchReads(
+      { routes: [...routes.values()], versions: [...versions.values()], ...(initial.proposals === undefined ? {} : { proposals: initial.proposals }) },
+      patch,
+    );
+    const fetchRoutes = needed.routes.filter((id) => !triedRoutes.has(id));
+    const fetchVersions = needed.versions.filter((lineage) => !triedVersions.has(`${lineage.route}@${String(lineage.version)}`));
+    if (fetchRoutes.length === 0 && fetchVersions.length === 0) {
+      break;
+    }
+    for (const id of fetchRoutes) {
+      triedRoutes.add(id);
+    }
+    for (const lineage of fetchVersions) {
+      triedVersions.add(`${lineage.route}@${String(lineage.version)}`);
+    }
+    const [loadedRoutes, loadedVersions] = await Promise.all([
+      Promise.all(fetchRoutes.map((id) => host.route(id).catch(() => undefined))),
+      Promise.all(fetchVersions.map((lineage) => host.routeVersion(lineage.route, lineage.version).catch(() => undefined))),
+    ]);
+    for (const route of loadedRoutes) {
+      if (route !== undefined) {
+        routes.set(route.header.id, route);
+      }
+    }
+    for (const version of loadedVersions) {
+      if (version !== undefined) {
+        versions.set(`${version.route}@${String(version.version)}`, version);
+      }
+    }
+  }
+
+  return { routes: [...routes.values()], versions: [...versions.values()] };
 }

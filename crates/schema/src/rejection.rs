@@ -85,6 +85,9 @@ pub enum ViolationCode {
     // Inserting a route (B13).
     InsertionInvalid,
     InsertionKeyTaken,
+    // Including a route (A21).
+    IncludeInvalid,
+    IncludeCycle,
     // Identities (E6, H3).
     IdentityKeyTaken,
     IdentityEmpty,

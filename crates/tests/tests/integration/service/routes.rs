@@ -58,6 +58,7 @@ on_both_stores!(
     a_save_that_only_excludes_a_node_publishes_the_route_without_it,
     a_route_trial_drops_ruled_out_branches_and_surfaces_unanswered_conditionals,
     a_route_trial_date_answer_matches_a_real_journey_and_invalid_answers_report_violations,
+    a_route_trial_expands_included_routes_when_enabled_by_answers,
 );
 
 const AT: &str = "2026-10-30T12:00:00Z";
@@ -1043,5 +1044,81 @@ async fn a_route_trial_date_answer_matches_a_real_journey_and_invalid_answers_re
             .iter()
             .any(|v| v.at.subject == Some(cairn_schema::Subject::Node(id("n_who_owns")))),
         "violations must name n_who_owns: {violations:#?}"
+    );
+}
+
+/// C14, A21: trialing `product-launch` with `handles-personal-data: true` loads and expands the
+/// included `security-review` route so its copied nodes derive as ready/conditional, while
+/// `handles-personal-data: false` marks them `not_relevant` and stores no journey.
+async fn a_route_trial_expands_included_routes_when_enabled_by_answers(store: Arc<dyn Store>) {
+    let (service, _) = service_over(store);
+    let actor = call("u_author", AT);
+    applied(
+        service
+            .patch(&actor, &domain(publish_fixture_route("security-review")))
+            .await,
+    );
+    applied(
+        service
+            .patch(&actor, &domain(publish_fixture_route("product-launch")))
+            .await,
+    );
+    let route: RouteId = id("product-launch");
+    let start: Date = "2026-10-30".parse().unwrap();
+
+    let enabled = BTreeMap::from([(id("n_handles_personal_data"), AnswerValue::Boolean(true))]);
+    let RouteTrial::Derived { nodes, .. } = service
+        .route_trial(
+            &actor,
+            &route,
+            Some(VersionNumber::FIRST),
+            &enabled,
+            Some(start),
+        )
+        .await
+        .unwrap()
+        .expect("product-launch v1 exists")
+    else {
+        panic!("trial with handles-personal-data = true must derive cleanly");
+    };
+    let sensitivity = nodes
+        .iter()
+        .find(|row| row.title.as_str() == "Data sensitivity")
+        .expect("included security-review/sensitivity must expand in trial");
+    assert_eq!(sensitivity.display_state, DisplayState::Ready);
+    let threat_model = nodes
+        .iter()
+        .find(|row| row.title.as_str() == "Threat model")
+        .expect("included security-review/threat-model must expand in trial");
+    assert_eq!(threat_model.display_state, DisplayState::Conditional);
+
+    let disabled = BTreeMap::from([(id("n_handles_personal_data"), AnswerValue::Boolean(false))]);
+    let RouteTrial::Derived { nodes, .. } = service
+        .route_trial(
+            &actor,
+            &route,
+            Some(VersionNumber::FIRST),
+            &disabled,
+            Some(start),
+        )
+        .await
+        .unwrap()
+        .expect("product-launch v1 exists")
+    else {
+        panic!("trial with handles-personal-data = false must derive cleanly");
+    };
+    let sensitivity = nodes
+        .iter()
+        .find(|row| row.title.as_str() == "Data sensitivity")
+        .expect("included security-review/sensitivity must still be present");
+    assert_eq!(sensitivity.display_state, DisplayState::NotRelevant);
+    assert!(
+        service
+            .journeys(&JourneyQuery::default())
+            .await
+            .unwrap()
+            .items
+            .is_empty(),
+        "trying a route with includes must never store a journey"
     );
 }

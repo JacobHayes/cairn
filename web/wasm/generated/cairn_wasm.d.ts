@@ -151,6 +151,16 @@ export function insertionPlan(host: string, route: string, ask: string): string;
 export function nodeFormProblems(values: string): string;
 
 /**
+ * A21: the route headers and published versions `patch` still needs loaded beyond what
+ * `records` (a [`PatchReadsInput`]) already holds, as the JSON of a [`cairn_engine::Reads`].
+ *
+ * # Errors
+ *
+ * The JSON of a [`HostError`] when either input does not read.
+ */
+export function patchReads(records: string, patch: string): string;
+
+/**
  * Previews a proposal against `document`'s journey: `request` is the JSON of a
  * [`PreviewRequest`]; the answer is the JSON of a `ProposalPreview`.
  *
@@ -228,6 +238,7 @@ export interface InitOutput {
     readonly draftWritten: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly insertionPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly nodeFormProblems: (a: number, b: number, c: number) => void;
+    readonly patchReads: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly preview: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly readRouteFile: (a: number, b: number, c: number) => void;
     readonly removalPlan: (a: number, b: number, c: number, d: number, e: number) => void;

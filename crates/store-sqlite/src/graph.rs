@@ -26,7 +26,7 @@ use crate::sql::{
 /// The nodes table's columns after `graph_id`, in the order [`node_values`] writes them and
 /// [`node_from_row`] reads them (A1a): the fields every kind shares, then [`KindColumns`].
 /// A node's `requires`, `participations`, and `resources` are rows of their own tables.
-pub(crate) const NODE_COLUMNS: [&str; 27] = [
+pub(crate) const NODE_COLUMNS: [&str; 28] = [
     "key",
     "parent_key",
     "id",
@@ -52,6 +52,7 @@ pub(crate) const NODE_COLUMNS: [&str; 27] = [
     "feeds_milestone",
     "feeds_estimate",
     "help",
+    "includes",
     "from_route",
     "from_version",
 ];
@@ -120,6 +121,7 @@ fn kind_values(payload: &Payload<KeyRefs>) -> Result<Vec<Value>, StoreError> {
         feeds_milestone,
         feeds_estimate,
         help,
+        includes,
     } = KindColumns::of(payload);
     let opt_flag = |value: Option<bool>| value.map_or(Value::Null, flag);
     Ok(vec![
@@ -138,6 +140,7 @@ fn kind_values(payload: &Payload<KeyRefs>) -> Result<Vec<Value>, StoreError> {
         opt_text(feeds_milestone),
         opt_text(feeds_estimate),
         opt_text(help),
+        opt_text(includes),
     ])
 }
 
@@ -168,6 +171,7 @@ fn payload_from_row(row: &Row, kind: NodeKind) -> Result<Payload<KeyRefs>, Store
         feeds_milestone: row.opt_parse(at(12))?,
         feeds_estimate: row.opt_parse(at(13))?,
         help: row.opt_parse(at(14))?,
+        includes: row.opt_parse(at(15))?,
     };
     columns
         .into_payload(kind)

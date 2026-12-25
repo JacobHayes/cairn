@@ -21,6 +21,8 @@ import {
   type DraftRequest,
   type Loaded,
   type LocalPreview,
+  type PatchReads,
+  type PatchReadsInput,
   type PreviewRequest,
   type ProjectionAnswer,
   type ProjectionRequest,
@@ -210,6 +212,11 @@ export class DeriveWorker {
   /** B13, C19: where the roles and kinds of `route` land when inserted into `host`, which nodes are left out and which roots are placed. */
   async insertionPlan(host: Schema<"Graph">, route: Schema<"Graph">, ask: Schema<"InsertionAsk">): Promise<Schema<"InsertionPlan">> {
     return parsed<Schema<"InsertionPlan">>(await this.#ask({ op: "insertion_plan", host, route, ask }));
+  }
+
+  /** A21: the route headers and published versions a patch still needs loaded. */
+  async patchReads(records: PatchReadsInput, patch: Schema<"Patch">): Promise<PatchReads> {
+    return parsed<PatchReads>(await this.#ask({ op: "patch_reads", records, patch }));
   }
 
   /** A10: a stored message draft as an author reads it: roles by id, decisions by path. */

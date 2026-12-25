@@ -147,6 +147,17 @@ fn set_field(
         }
         return Vec::new();
     }
+    if matches!(value, NodeFieldValue::Includes(Some(_))) && session.journey().is_some() {
+        session.reject(
+            ViolationCode::IncludeInvalid,
+            Some(key),
+            "a journey holds no include: insert the route instead",
+        );
+        if let Some(found) = session.violations.last_mut() {
+            found.at.field = Some(field);
+        }
+        return Vec::new();
+    }
     assert_eq!(value.field(), field);
     let record = GraphRecord::NodeField {
         node: key.clone(),

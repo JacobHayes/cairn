@@ -420,7 +420,13 @@ fn the_launch_ranks_by_gravity_at_the_scenario_day_and_re_sorts_by_slack() {
     );
     assert_eq!(
         launch.next(&NextQuery::default(), &[]),
-        ["n_docs", "n_beta_end", "n_retro"]
+        [
+            "n_bda8c42ba4e0dfdd",
+            "n_dad5c6dfc7a11f7c",
+            "n_docs",
+            "n_beta_end",
+            "n_retro",
+        ]
     );
     let by_slack = NextQuery {
         sort: SortBy::Slack,
@@ -428,7 +434,13 @@ fn the_launch_ranks_by_gravity_at_the_scenario_day_and_re_sorts_by_slack() {
     };
     assert_eq!(
         launch.next(&by_slack, &[]),
-        ["n_docs", "n_beta_end", "n_retro"]
+        [
+            "n_docs",
+            "n_beta_end",
+            "n_bda8c42ba4e0dfdd",
+            "n_dad5c6dfc7a11f7c",
+            "n_retro",
+        ]
     );
 }
 

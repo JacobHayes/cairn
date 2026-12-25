@@ -92,7 +92,7 @@ fn create_journey(
     if refuse_retired(session, &lineage.route) {
         return Vec::new();
     }
-    let Some(version) = session.candidate.versions.get(lineage) else {
+    let Some(version) = session.candidate.versions.get(lineage).cloned() else {
         session.reject(
             ViolationCode::LineageInvalid,
             None,
@@ -120,9 +120,81 @@ fn create_journey(
             },
         }));
     }
-    // B1: the header, the copy, and one initial state per copied node.
-    assert_eq!(writes.len(), version.graph.nodes.len() + 2);
+    let expanded_writes = if crate::compose::has_includes(&version.graph) {
+        match expand_journey_includes(session, &graph, &lineage.route, &version.graph, &mut writes)
+        {
+            Some(count) => count,
+            None => return Vec::new(),
+        }
+    } else {
+        0
+    };
+    // B1, A21: the header, the copy, one initial state per copied node, and any include expansion writes.
+    assert_eq!(
+        writes.len(),
+        version.graph.nodes.len() + 2 + expanded_writes
+    );
     writes
+}
+
+/// Expands all route includes into `writes`, returning the number of writes appended or `None`
+/// after recording every rejection on `session`.
+fn expand_journey_includes(
+    session: &mut Session<'_>,
+    graph: &GraphId,
+    route: &RouteId,
+    version_graph: &cairn_schema::Graph,
+    writes: &mut Vec<Write>,
+) -> Option<usize> {
+    let mut working = version_graph.clone();
+    let sources = super::insertion::Sources {
+        routes: &session.candidate.routes,
+        versions: &session.candidate.versions,
+    };
+    let start = crate::compose::include_groups(&working, route);
+    match crate::compose::expand(&mut working, &sources, &start) {
+        Ok(records) => {
+            let mut count = 0usize;
+            for record in records {
+                let state = match &record {
+                    GraphRecord::Node(node) => {
+                        Some((node.key.clone(), NodeState::initial(node.kind())))
+                    }
+                    _ => None,
+                };
+                writes.push(Write::Put(Record::Graph {
+                    graph: graph.clone(),
+                    record,
+                }));
+                count += 1;
+                if let Some((node, state)) = state {
+                    writes.push(Write::Put(Record::Graph {
+                        graph: graph.clone(),
+                        record: GraphRecord::NodeState { node, state },
+                    }));
+                    count += 1;
+                }
+            }
+            Some(count)
+        }
+        Err(problems) => {
+            let tree = crate::graph::Tree::build(version_graph);
+            for problem in problems {
+                let path = problem
+                    .node
+                    .as_ref()
+                    .and_then(|key| tree.path(key).cloned());
+                session.reject(problem.code, problem.node.as_ref(), problem.message);
+                if let Some(found) = session.violations.last_mut() {
+                    found.limit = problem.limit;
+                    if found.at.path.is_none() {
+                        found.at.path = path;
+                    }
+                }
+            }
+            None
+        }
+    }
 }
 
 /// A19: a retired route is closed to new journeys; the journeys already on it keep it.

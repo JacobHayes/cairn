@@ -153,7 +153,7 @@ A structured predicate tree with a fixed operator set, no parser. References res
 
 ### Save as route
 
-A pure function from a journey (or a selection) to a proposal that creates a route or publishes its next version, with identity mapping and exclusions as reviewer-edited items. Insertion mints keys with one pure function, so preview and apply agree, and stores no record beyond the pointer on each inserted root.
+A pure function from a journey (or a selection) to a proposal that creates a route or publishes its next version, with identity mapping and exclusions as reviewer-edited items. Insertion mints keys with one pure function, so preview and apply agree, and stores no record beyond the pointer on each inserted root. Route includes expand through the same insertion planner in an iterative worklist, deriving each include group's insertion key deterministically by hashing its (minted, when nested) node key so diamond transitive includes never collide. A shared pure `reads` function on the engine tells both the service and the browser which route headers and versions a patch needs loaded before applying, looping until transitive includes settle.
 
 ### File format
 

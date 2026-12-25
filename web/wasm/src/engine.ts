@@ -15,6 +15,7 @@ import init, {
   preview,
   readRouteFile,
   insertionPlan,
+  patchReads,
   removalPlan,
   routeFileText,
 } from "../generated/cairn_wasm.js";
@@ -31,6 +32,8 @@ import {
   type Derived,
   type DraftRequest,
   type NodeFormValues,
+  type PatchReads,
+  type PatchReadsInput,
   type PreviewAnswer,
   type PreviewRequest,
   type ValueCheck,
@@ -203,6 +206,16 @@ export class Engine {
   /** B13, C19: where the roles and kinds of `route` land when inserted into `host`, which nodes are left out and which roots are placed, as the module wrote it. */
   insertionPlanText(host: Schema<"Graph">, route: Schema<"Graph">, ask: Schema<"InsertionAsk">): string {
     return hosted(() => insertionPlan(JSON.stringify(host), JSON.stringify(route), JSON.stringify(ask)));
+  }
+
+  /** A21: the route headers and published versions a patch still needs loaded, as the module wrote it. */
+  patchReadsText(records: PatchReadsInput, patch: Schema<"Patch">): string {
+    return hosted(() => patchReads(JSON.stringify(records), JSON.stringify(patch)));
+  }
+
+  /** A21: the route headers and published versions a patch still needs loaded. */
+  patchReads(records: PatchReadsInput, patch: Schema<"Patch">): PatchReads {
+    return parsed<PatchReads>(this.patchReadsText(records, patch));
   }
 
   /** A10: a stored message draft as an author reads it, as the module wrote it (a JSON string). */

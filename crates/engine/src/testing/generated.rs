@@ -420,7 +420,7 @@ fn undate(document: &mut Document, key: &NodeKey) {
     match &mut node.payload {
         Payload::Deliverable(deliverable) => deliverable.estimate = None,
         Payload::Action(action) => action.estimate = None,
-        Payload::Decision(_) | Payload::Milestone(_) | Payload::Group => {}
+        Payload::Decision(_) | Payload::Milestone(_) | Payload::Group(_) => {}
     }
     document.nodes.put(node).unwrap_or_else(|e| panic!("{e}"));
 }
@@ -574,7 +574,7 @@ impl Shape {
                 auto_done: seed.dates.estimate.is_multiple_of(2),
                 ..Milestone::default()
             }),
-            NodeKind::Group => Payload::Group,
+            NodeKind::Group => Payload::Group(cairn_schema::Group::default()),
         }
     }
 
@@ -679,7 +679,7 @@ impl Shape {
         match &mut node.payload {
             Payload::Deliverable(deliverable) => deliverable.estimate = estimate,
             Payload::Action(action) => action.estimate = estimate,
-            Payload::Group => {
+            Payload::Group(_) => {
                 if node.due_by.is_none() {
                     node.due_by = self.group_deadline(index, seed, &milestones);
                 }

@@ -245,12 +245,27 @@ export interface AppliedLocally {
 /** `crates/wasm` `RouteApplyRequest`: a draft patch to apply locally to a route, or to none for one creating it. */
 export interface RouteApplyRequest {
   route?: Schema<"Route">;
+  /** Additional route headers read by includes in the route or patch. */
+  routes?: Schema<"Route">[];
   versions?: Schema<"RouteVersion">[];
   deployment: Schema<"Deployment">;
   patch: Schema<"Patch">;
   today: string;
   at: string;
   actor: Schema<"Actor">;
+}
+
+/** `crates/wasm` `PatchReadsInput`: the routes, versions, and proposals already loaded locally. */
+export interface PatchReadsInput {
+  routes?: Schema<"Route">[];
+  versions?: Schema<"RouteVersion">[];
+  proposals?: Schema<"Proposal">[];
+}
+
+/** `crates/engine::Reads`: the route headers and versions a patch still needs loaded. */
+export interface PatchReads {
+  routes: string[];
+  versions: Schema<"Lineage">[];
 }
 
 /** `crates/wasm` `PreviewRequest`: a proposal to preview against the document's journey. */
