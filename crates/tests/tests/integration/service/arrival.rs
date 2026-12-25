@@ -5,8 +5,11 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use cairn_schema::{Deployment, Domain, Email, EventType, IdentityKey, KeyAllocator, UserId};
-use cairn_service::Service;
+use cairn_schema::{
+    Deployment, Domain, Email, EventType, IdentityKey, KeyAllocator, Rejection, Subject, UserId,
+    ViolationCode,
+};
+use cairn_service::{Service, WriteError};
 use cairn_store::{EventQuery, LoginRecord, MemoryStore, PageSize, Store, UserRecord};
 
 use crate::service::support::{
@@ -336,5 +339,207 @@ fn a_caller_who_has_not_arrived_has_no_identity_and_reading_creates_none() {
         let caller = service.caller(&call("u_new", AT)).await.unwrap();
         assert!(caller.identities.is_empty());
         assert!(deployment(&service).await.identities.is_empty());
+    });
+}
+
+async fn apply_as(service: &Service, user: &str, id: &str, target: &str, rev: u32, body: &str) {
+    let submitted = patch(id, target, rev, body);
+    applied(service.patch(&call(user, AT), &domain(submitted)).await);
+}
+
+async fn journey_of(service: &Service, key: &IdentityKey) -> Option<String> {
+    deployment(service)
+        .await
+        .identities
+        .get(key)
+        .and_then(|identity| identity.journey.as_ref().map(ToString::to_string))
+}
+
+/// H3, E8: signing in with an email held by a journey-only identity shares that identity
+/// through a deployment patch as the user, so another journey can name them and hard-deleting
+/// the original journey keeps them.
+#[test]
+fn arrival_shares_a_matching_journey_local_identity() {
+    on_both(|store| async move {
+        let (service, _) = service_over(Arc::clone(&store));
+        let seed_one = "- op: create_journey\n  name: Vendor Review\n\
+             - op: create_identity\n  identity: {key: who_new, name: New User, emails: [newuser@example.org], journey: j_one}\n";
+        let seed_two = "- op: create_journey\n  name: Hiring\n";
+        apply_as(&service, "u_seed", "p_j1", "{journey: j_one}", 0, seed_one).await;
+        apply_as(&service, "u_seed", "p_j2", "{journey: j_two}", 0, seed_two).await;
+
+        let key: IdentityKey = "who_new".parse().unwrap();
+        assert_eq!(journey_of(&service, &key).await.as_deref(), Some("j_one"));
+
+        sign_up(
+            store.as_ref(),
+            "u_new",
+            &[("oidc", Some("New User"), &["newuser@example.org"])],
+        )
+        .await;
+        let mut keys = Bodies("p", 0);
+        service
+            .arrive(&agent_call("u_new", "ag_script", AT), &mut keys)
+            .await
+            .unwrap();
+        assert_eq!(journey_of(&service, &key).await, None);
+
+        // The promotion event is committed as the user, not the agent.
+        let query = EventQuery {
+            log: Some(Domain::Deployment),
+            types: [EventType::IdentityEdited].into(),
+            size: PageSize::MAX,
+            ..EventQuery::default()
+        };
+        let events = store.events(&query).await.unwrap().items;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event.actor.user.as_str(), "u_new");
+        assert_eq!(events[0].event.actor.agent, None);
+
+        // A second arrival hits the fast path and does not move the deployment revision.
+        let revision = deployment(&service).await.revision;
+        arrive(&service, "u_new", "q").await;
+        assert_eq!(deployment(&service).await.revision, revision);
+
+        // Another journey can now name the promoted user, and deleting j_one keeps them.
+        let own = "- op: edit_journey\n  name: Hiring\n  owners: [who_new]\n";
+        apply_as(&service, "u_new", "p_own", "{journey: j_two}", 1, own).await;
+        let dep_rev = deployment(&service).await.revision.get();
+        let del = "- op: delete_journey\n  journey: j_one\n  revision: 1\n";
+        apply_as(&service, "u_new", "p_del", "deployment", dep_rev, del).await;
+        assert!(deployment(&service).await.identities.get(&key).is_some());
+        assert_eq!(journey_of(&service, &key).await, None);
+    });
+}
+
+/// E8: keeping a signed-in user's identity to a journey is refused with `IdentityNotShared`,
+/// while keeping a shared non-user with an email is allowed.
+#[test]
+fn a_signed_in_user_cannot_be_kept_to_a_journey() {
+    on_both(|store| async move {
+        let (service, _) = service_over(Arc::clone(&store));
+        seed(&service, "who_ana", Some("Ana Ruiz"), &["ana@work.example"]).await;
+        seed(
+            &service,
+            "who_chen",
+            Some("Chen Wu"),
+            &["chen@work.example"],
+        )
+        .await;
+        sign_up(
+            store.as_ref(),
+            "u_ana",
+            &[("oidc", Some("Ana Ruiz"), &["ana@work.example"])],
+        )
+        .await;
+        let create_j = patch(
+            "p_j_one",
+            "{journey: j_one}",
+            0,
+            "- op: create_journey\n  name: Vendor Review\n",
+        );
+        applied(service.patch(&call("u_ana", AT), &domain(create_j)).await);
+
+        let rev = deployment(&service).await.revision.get();
+        let demote_ana = patch(
+            "p_demote_ana",
+            "deployment",
+            rev,
+            "- op: edit_identity\n  identity: {key: who_ana, name: Ana Ruiz, emails: [ana@work.example], journey: j_one}\n",
+        );
+        let err = service
+            .patch(&call("u_ana", AT), &domain(demote_ana))
+            .await
+            .unwrap_err();
+        let WriteError::Rejected(Rejection::Invalid { violations }) = err else {
+            panic!("expected invalid rejection, got {err:?}");
+        };
+        assert_eq!(violations.as_slice().len(), 1, "{violations:#?}");
+        let v = &violations.as_slice()[0];
+        assert_eq!(v.code, ViolationCode::IdentityNotShared);
+        assert_eq!(
+            v.at.subject,
+            Some(Subject::Identity("who_ana".parse().unwrap()))
+        );
+        assert_eq!(v.message, "Ana Ruiz signs in, so they must stay shared");
+        assert!(!v.message.contains("who_"), "{}", v.message);
+
+        // Chen has an email but never signed in, so keeping Chen to j_one succeeds.
+        let keep_chen = patch(
+            "p_keep_chen",
+            "deployment",
+            rev,
+            "- op: edit_identity\n  identity: {key: who_chen, name: Chen Wu, emails: [chen@work.example], journey: j_one}\n",
+        );
+        applied(service.patch(&call("u_ana", AT), &domain(keep_chen)).await);
+        let chen_key: IdentityKey = "who_chen".parse().unwrap();
+        assert_eq!(
+            deployment(&service)
+                .await
+                .identities
+                .get(&chen_key)
+                .unwrap()
+                .journey,
+            Some("j_one".parse().unwrap())
+        );
+    });
+}
+
+/// E8, H3: creating an identity with an email held by another journey's local person through
+/// the service names that person and their journey's title, never printing internal ids.
+#[test]
+fn cross_journey_email_collision_names_the_person_and_journey_title() {
+    on_both(|store| async move {
+        let (service, _) = service_over(Arc::clone(&store));
+        let create_one = patch(
+            "p_j_one",
+            "{journey: j_vendor}",
+            0,
+            "- op: create_journey\n  name: Vendor Evaluation\n\
+             - op: create_identity\n  identity: {key: who_zzz, name: Sam Lee, emails: [sam@vendor.example], journey: j_vendor}\n",
+        );
+        applied(
+            service
+                .patch(&call("u_seed", AT), &domain(create_one))
+                .await,
+        );
+        let create_two = patch(
+            "p_j_two",
+            "{journey: j_hiring}",
+            0,
+            "- op: create_journey\n  name: Hiring Loop\n",
+        );
+        applied(
+            service
+                .patch(&call("u_seed", AT), &domain(create_two))
+                .await,
+        );
+
+        // Use a key that sorts before `who_zzz` to verify we still identify Sam Lee as existing.
+        let collide = patch(
+            "p_collide",
+            "{journey: j_hiring}",
+            1,
+            "- op: create_identity\n  identity: {key: who_aaa, name: Sam Duplicate, emails: [sam@vendor.example], journey: j_hiring}\n",
+        );
+        let err = service
+            .patch(&call("u_seed", AT), &domain(collide))
+            .await
+            .unwrap_err();
+        let WriteError::Rejected(Rejection::Invalid { violations }) = err else {
+            panic!("expected invalid rejection, got {err:?}");
+        };
+        assert_eq!(violations.as_slice().len(), 1, "{violations:#?}");
+        let v = &violations.as_slice()[0];
+        assert_eq!(v.code, ViolationCode::EmailTaken);
+        assert_eq!(
+            v.at.subject,
+            Some(Subject::Identity("who_aaa".parse().unwrap()))
+        );
+        assert!(v.message.contains("sam@vendor.example"), "{}", v.message);
+        assert!(v.message.contains("Sam Lee"), "{}", v.message);
+        assert!(v.message.contains("Vendor Evaluation"), "{}", v.message);
+        assert!(!v.message.contains("who_"), "{}", v.message);
+        assert!(!v.message.contains("j_vendor"), "{}", v.message);
     });
 }

@@ -255,7 +255,7 @@ pub(crate) async fn records(store: &dyn Store, patch: &Patch) -> Result<Loaded, 
     let read = versions_read(&records, patch, &mutations);
     let merges = merges(&mutations);
     let deletes = deletes(&records.deployment, &mutations);
-    let kept_journeys = kept_journeys(&mutations);
+    let kept_journeys = kept_journeys(&records.deployment, &mutations);
     let hard_deletes = hard_deletes(&mutations);
     for id in headers_read(&mutations) {
         if !records.routes.contains_key(&id)
@@ -692,16 +692,36 @@ fn hard_deletes(mutations: &[&Mutation]) -> Vec<(DeletedId, Revision)> {
 
 /// E8: the journeys the identities the mutations write are kept to. Loaded whatever the patch
 /// does after: the engine decides where each person ends.
-fn kept_journeys(mutations: &[&Mutation]) -> BTreeSet<JourneyId> {
-    mutations
-        .iter()
-        .filter_map(|mutation| match mutation {
-            Mutation::CreateIdentity { identity } | Mutation::EditIdentity { identity } => {
-                identity.journey.clone()
+fn kept_journeys(deployment: &Deployment, mutations: &[&Mutation]) -> BTreeSet<JourneyId> {
+    let mut found = BTreeSet::new();
+    for mutation in mutations {
+        let (Mutation::CreateIdentity { identity } | Mutation::EditIdentity { identity }) =
+            mutation
+        else {
+            continue;
+        };
+        if let Some(journey) = &identity.journey {
+            found.insert(journey.clone());
+        }
+        if !identity.emails.is_empty() {
+            for existing in deployment.identities.values() {
+                if existing.key == identity.key || existing.journey == identity.journey {
+                    continue;
+                }
+                let Some(other_journey) = &existing.journey else {
+                    continue;
+                };
+                if identity
+                    .emails
+                    .iter()
+                    .any(|email| existing.emails.contains(email))
+                {
+                    found.insert(other_journey.clone());
+                }
             }
-            _ => None,
-        })
-        .collect()
+        }
+    }
+    found
 }
 
 /// E6, E8: the identities each identity delete removes, and each edit that keeps an identity
@@ -1037,7 +1057,7 @@ mod tests {
                 .unwrap();
         assert_eq!(deletes(&held, &mutations), Vec::new());
         assert_eq!(
-            kept_journeys(&mutations),
+            kept_journeys(&held, &mutations),
             BTreeSet::from(["j_one".parse().unwrap()])
         );
         let held = kept_guards(

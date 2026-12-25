@@ -36,7 +36,7 @@ mod to_reason;
 mod write;
 mod write_state;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -286,7 +286,7 @@ impl Store for SqliteStore {
     async fn identities_with_emails(
         &self,
         emails: &BTreeSet<Email>,
-    ) -> Result<BTreeSet<IdentityKey>, StoreError> {
+    ) -> Result<BTreeMap<IdentityKey, Option<JourneyId>>, StoreError> {
         read!(self, [emails] connection => queries::identities_with_emails(connection, &emails))
     }
 

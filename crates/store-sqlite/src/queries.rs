@@ -359,12 +359,14 @@ pub(crate) fn proposals(
 pub(crate) fn identities_with_emails(
     connection: &Connection,
     emails: &BTreeSet<Email>,
-) -> Result<BTreeSet<IdentityKey>, StoreError> {
-    let mut found = BTreeSet::new();
+) -> Result<BTreeMap<IdentityKey, Option<JourneyId>>, StoreError> {
+    let mut found = BTreeMap::new();
     for email in emails {
-        let select = "SELECT identity FROM identity_emails WHERE email = ?1";
+        let select = "SELECT ie.identity, i.journey FROM identity_emails ie \
+                      JOIN identities i ON i.key = ie.identity \
+                      WHERE ie.email = ?1";
         for row in rows(connection, select, vec![text(email)])? {
-            found.insert(row.parse(0)?);
+            found.insert(row.parse(0)?, row.opt_parse(1)?);
         }
     }
     Ok(found)

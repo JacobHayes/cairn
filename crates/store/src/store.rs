@@ -1,7 +1,7 @@
 //! The [`Store`] trait (ARCHITECTURE, Store trait): small and whole-domain oriented; nothing
 //! in it walks the graph.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use cairn_schema::{
@@ -104,12 +104,13 @@ pub trait Store: AuthStore + ConversationStore + FeedbackStore + Send + Sync {
         identities: &BTreeSet<IdentityKey>,
     ) -> Result<BTreeSet<GraphId>, StoreError>;
 
-    /// H3: the identities holding any of `emails`, each email being held by at most one. An
-    /// indexed lookup that loads no deployment, so every request can ask it.
+    /// H3, E8: the identities holding any of `emails`, with the journey each is kept to
+    /// (none when shared); each email is held by at most one identity. An indexed lookup that
+    /// loads no deployment, so every request can ask it.
     async fn identities_with_emails(
         &self,
         emails: &BTreeSet<Email>,
-    ) -> Result<BTreeSet<IdentityKey>, StoreError>;
+    ) -> Result<BTreeMap<IdentityKey, Option<JourneyId>>, StoreError>;
 
     /// H3: the identities holding an email some login verified: the users' identities. An
     /// indexed join that loads no deployment; bounded by the identity count.

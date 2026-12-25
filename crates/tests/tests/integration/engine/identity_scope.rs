@@ -693,3 +693,61 @@ fn a_keep_is_checked_on_the_person_it_was_merged_into() {
         "{found:#?}"
     );
 }
+
+/// E8, H3: creating an identity with an email already held by another journey's kept person
+/// returns `EmailTaken` naming that person and their journey's title (when loaded) or falling
+/// back to "another journey", never printing raw keys or journey ids.
+#[test]
+fn cross_journey_email_collision_names_the_kept_person_and_journey() {
+    let records = accepted(
+        &world(),
+        "deployment",
+        &format!(
+            "- op: create_identity\n  identity: {{key: who_zzz, name: Sam Lee, emails: [sam@bakeoff.example], journey: {OWN}}}\n"
+        ),
+    );
+    let own_title = records.journeys[&OWN.parse().unwrap()]
+        .header
+        .name
+        .as_str()
+        .to_owned();
+    // A key sorting before `who_zzz` still reports the collision on the newly written identity.
+    let collide = format!(
+        "- op: create_identity\n  identity: {{key: who_aaa, name: Sam Other, emails: [sam@bakeoff.example], journey: {OTHER}}}\n"
+    );
+    let found = violations(apply(&records, &on(OTHER), &collide));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTaken);
+    assert_eq!(
+        found[0].at.subject,
+        Some(Subject::Identity("who_aaa".parse().unwrap()))
+    );
+    assert!(
+        found[0].message.contains("sam@bakeoff.example"),
+        "{}",
+        found[0].message
+    );
+    assert!(found[0].message.contains("Sam Lee"), "{}", found[0].message);
+    assert!(
+        found[0].message.contains(&own_title),
+        "expected journey title {own_title:?} in: {}",
+        found[0].message
+    );
+    assert!(!found[0].message.contains("who_"), "{}", found[0].message);
+    assert!(!found[0].message.contains(OWN), "{}", found[0].message);
+
+    // Without the other journey loaded, the message still names the person and never prints an id.
+    let mut without_own = records.clone();
+    without_own.journeys.remove(&OWN.parse().unwrap());
+    let found = violations(apply(&without_own, &on(OTHER), &collide));
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].code, ViolationCode::EmailTaken);
+    assert!(found[0].message.contains("Sam Lee"), "{}", found[0].message);
+    assert!(
+        found[0].message.contains("only in another journey"),
+        "{}",
+        found[0].message
+    );
+    assert!(!found[0].message.contains("who_"), "{}", found[0].message);
+    assert!(!found[0].message.contains(OWN), "{}", found[0].message);
+}

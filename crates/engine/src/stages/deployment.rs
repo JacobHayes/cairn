@@ -7,7 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use cairn_schema::{Limit, PatchTarget, Subject, ViolationCode};
+use cairn_schema::{
+    Email, EventType, Identity, IdentityKey, Limit, PatchTarget, Subject, Violation, ViolationCode,
+};
 
 use super::Check;
 use crate::validate::violation;
@@ -48,7 +50,7 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
         check.violations.push(found);
     }
     identity_limits(check);
-    let mut holders = BTreeMap::new();
+    let mut holders: BTreeMap<&Email, &Identity> = BTreeMap::new();
     for identity in deployment.identities.values() {
         if identity.name.is_none() && identity.emails.is_empty() {
             let mut found = violation(
@@ -59,17 +61,80 @@ pub(super) fn check(check: &mut Check<'_, '_>) {
             check.violations.push(found);
         }
         for email in &identity.emails {
-            if let Some(first) = holders.insert(email, &identity.key) {
-                let mut found = violation(
-                    ViolationCode::EmailTaken,
-                    format!("{} is held by two identities", email.as_str()),
-                );
-                found.at.subject = Some(Subject::Identity(identity.key.clone()));
-                found.related.push(Subject::Identity(first.clone()));
-                check.violations.push(found);
+            if let Some(first) = holders.insert(email, identity) {
+                check
+                    .violations
+                    .push(email_taken(check, email, first, identity));
             }
         }
     }
+}
+
+fn identity_written_by_patch(check: &Check<'_, '_>, key: &IdentityKey) -> bool {
+    check.session.created_identities.contains(key)
+        || check.events.iter().any(|event| {
+            matches!(
+                event.event_type,
+                EventType::IdentityCreated | EventType::IdentityEdited
+            ) && event.subject == Subject::Identity(key.clone())
+        })
+}
+
+// PRD: E8, H3.
+/// Reports a duplicate email across two identities. When the email already belongs to a
+/// person kept to a different journey, names that person and their journey (by title when
+/// loaded, never by id) so the caller can share them instead of creating a second record.
+fn email_taken(
+    check: &Check<'_, '_>,
+    email: &Email,
+    first: &Identity,
+    second: &Identity,
+) -> Violation {
+    let session = check.session;
+    let first_written = identity_written_by_patch(check, &first.key);
+    let second_written = identity_written_by_patch(check, &second.key);
+    let (existing, written) = if first_written && !second_written {
+        (second, first)
+    } else if second_written && !first_written {
+        (first, second)
+    } else if second.journey.is_some() && first.journey != second.journey {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let cross_journey = existing
+        .journey
+        .as_ref()
+        .filter(|_| existing.journey != written.journey);
+    let message = match cross_journey {
+        Some(journey_id) => {
+            let title = session
+                .candidate
+                .journeys
+                .get(journey_id)
+                .map(|journey| journey.header.name.as_str());
+            match title {
+                Some(title) => format!(
+                    "{} already belongs to {}, who is only in \"{title}\"; share them there instead of creating a second record",
+                    email.as_str(),
+                    existing.display(),
+                ),
+                None => format!(
+                    "{} already belongs to {}, who is only in another journey; share them instead of creating a second record",
+                    email.as_str(),
+                    existing.display(),
+                ),
+            }
+        }
+        None => format!("{} is held by two identities", email.as_str()),
+    };
+    let mut found = violation(ViolationCode::EmailTaken, message);
+    found.at.subject = Some(Subject::Identity(written.key.clone()));
+    found.related.push(Subject::Identity(existing.key.clone()));
+    if let Some(journey_id) = cross_journey {
+        found.related.push(Subject::Journey(journey_id.clone()));
+    }
+    found
 }
 
 /// PRACTICES, Explicit limits: each identity holds at most `email_count_per_identity_max` emails

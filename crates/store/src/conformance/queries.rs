@@ -105,10 +105,10 @@ pub async fn aliases_resolve_to_their_identity<B: Backend>(backend: &B) {
     };
     assert_eq!(
         held(&["a@example.org", "x@example.org"]).await,
-        BTreeSet::from([id("who_a")])
+        BTreeMap::from([(id("who_a"), None)])
     );
-    assert_eq!(held(&["x@example.org"]).await, BTreeSet::new());
-    assert_eq!(held(&[]).await, BTreeSet::new());
+    assert_eq!(held(&["x@example.org"]).await, BTreeMap::new());
+    assert_eq!(held(&[]).await, BTreeMap::new());
     // H3: the users' identities are those holding an email some login verified. A second
     // identity has an email nobody signed in with.
     assert_eq!(

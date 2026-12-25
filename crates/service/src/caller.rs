@@ -2,12 +2,12 @@
 //! verified sign-in emails, so "mine" needs no separate link step, and the arrival that
 //! gives a user their identity the first time they are seen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::limits::PAGE_ITEM_COUNT_MAX;
 use cairn_schema::{
-    Actor, Deployment, Email, Identity, IdentityKey, KeyAllocator, Mutation, Mutations, Patch,
-    PatchId, PatchTarget, Revision, Title, UserId, mint,
+    Actor, Deployment, Email, Identity, IdentityKey, JourneyId, KeyAllocator, Mutation, Mutations,
+    Patch, PatchId, PatchTarget, Revision, Title, UserId, mint,
 };
 use cairn_store::LoginRecord;
 
@@ -89,23 +89,26 @@ impl Service {
     pub async fn users(&self) -> Result<BTreeSet<IdentityKey>, ServiceError> {
         Ok(self.store.signed_in_identities().await?)
     }
-    /// H3: a user's arrival, once per request after authentication and before any handler.
-    /// The user has an identity when one holds any of their verified emails; when none does,
-    /// one is created holding all of them, named by the name their login gave, if it gave
+    /// H3, E8: a user's arrival, once per request after authentication and before any handler.
+    /// The user has a shared identity when one holds any of their verified emails; when none
+    /// does, one is created holding all of them, named by the name their login gave, if it gave
     /// one, through an ordinary deployment patch as the user (never as an agent acting for
-    /// them). Handlers read the caller's identities and never create one.
+    /// them). When a matching identity is kept to a journey, it is shared through an ordinary
+    /// deployment patch as the user so a signed-in user is never trapped in one journey.
+    /// Handlers read the caller's identities and never create or share one.
     ///
     /// The key and the patch id are minted by `keys` afresh for each attempt, so two
-    /// requests creating at once never share a patch id. Each email is held by at most one
+    /// requests arriving at once never share a patch id. Each email is held by at most one
     /// identity, so the loser of a race is rejected (stale, or the email is taken), looks
-    /// again, and finds the winner's identity. An accepted create is looked for again too:
-    /// a receipt proves a create committed, not that the identity is still there.
+    /// again, and finds the winner's identity. An accepted write is looked for again too:
+    /// a receipt proves a write committed, not that the identity is still there and shared.
     ///
-    /// Cost: one login read and one indexed email lookup; a deployment load only to create.
+    /// Cost: one login read and one indexed email lookup; a deployment load only to create or
+    /// share.
     ///
     /// # Errors
     ///
-    /// The store fails, or the create is rejected on every attempt.
+    /// The store fails, or the write is rejected on every attempt.
     pub async fn arrive(
         &self,
         call: &Call,
@@ -115,23 +118,40 @@ impl Service {
         let mut rejected = None;
         for _ in 0..ARRIVAL_ATTEMPT_COUNT_MAX {
             let (logins, held) = self.matched(user).await?;
-            if !held.is_empty() {
+            if !held.is_empty() && held.values().all(Option::is_none) {
                 return Ok(());
             }
-            let identity = Identity {
-                key: mint::<IdentityKey>(keys),
-                name: logins.iter().find_map(|login| login.name.clone()),
-                emails: logins
-                    .iter()
-                    .flat_map(|login| login.verified_emails.iter().cloned())
-                    .collect(),
-                journey: None,
+            let deployment = self.deployment().await?;
+            let mutations = if held.is_empty() {
+                let identity = Identity {
+                    key: mint::<IdentityKey>(keys),
+                    name: logins.iter().find_map(|login| login.name.clone()),
+                    emails: logins
+                        .iter()
+                        .flat_map(|login| login.verified_emails.iter().cloned())
+                        .collect(),
+                    journey: None,
+                };
+                vec![Mutation::CreateIdentity { identity }]
+            } else {
+                // Re-match against the loaded deployment snapshot so a concurrent email
+                // removal between `matched` and `deployment` cannot promote an unrelated person.
+                let promote: Vec<Mutation> = identities_of(&logins, &deployment)
+                    .into_iter()
+                    .filter_map(|key| {
+                        let existing = deployment.identities.get(&key)?;
+                        existing.journey.as_ref()?;
+                        let mut shared = existing.clone();
+                        shared.journey = None;
+                        Some(Mutation::EditIdentity { identity: shared })
+                    })
+                    .collect();
+                if promote.is_empty() {
+                    continue;
+                }
+                promote
             };
-            let created = creation(
-                mint::<PatchId>(keys),
-                identity,
-                self.deployment().await?.revision,
-            );
+            let arrival = deployment_patch(mint::<PatchId>(keys), mutations, deployment.revision);
             let as_user = Call {
                 actor: Actor {
                     user: user.clone(),
@@ -139,7 +159,7 @@ impl Service {
                 },
                 now: call.now,
             };
-            match self.patch(&as_user, &created).await {
+            match self.patch(&as_user, &arrival).await {
                 Ok(_) => rejected = None,
                 Err(WriteError::Rejected(rejection)) => {
                     rejected = Some(WriteError::Rejected(rejection));
@@ -147,18 +167,20 @@ impl Service {
                 Err(failed) => return Err(failed),
             }
         }
-        match (self.matched(user).await?.1.is_empty(), rejected) {
+        let (_, held) = self.matched(user).await?;
+        let unresolved = held.is_empty() || held.values().any(Option::is_some);
+        match (unresolved, rejected) {
             (true, Some(rejection)) => Err(rejection),
             _ => Ok(()),
         }
     }
 
-    /// The user's logins and the identities holding any of their verified emails, found
-    /// without loading the deployment.
+    /// The user's logins and the identities holding any of their verified emails (with the
+    /// journey each is kept to, if any), found without loading the deployment.
     async fn matched(
         &self,
         user: &UserId,
-    ) -> Result<(Vec<LoginRecord>, BTreeSet<IdentityKey>), ServiceError> {
+    ) -> Result<(Vec<LoginRecord>, BTreeMap<IdentityKey, Option<JourneyId>>), ServiceError> {
         let logins = sorted(self.store.logins_of(user).await?);
         let emails: BTreeSet<Email> = logins
             .iter()
@@ -215,11 +237,11 @@ impl Service {
     }
 }
 
-/// H3: the deployment patch that creates `identity`, committed as its user.
-fn creation(id: PatchId, identity: Identity, base_revision: Revision) -> DomainPatch {
-    let mutations = match Mutations::new(vec![Mutation::CreateIdentity { identity }]) {
+/// H3, E8: a deployment patch committed on arrival as its user (creating or sharing).
+fn deployment_patch(id: PatchId, mutations: Vec<Mutation>, base_revision: Revision) -> DomainPatch {
+    let mutations = match Mutations::new(mutations) {
         Ok(mutations) => mutations,
-        Err(error) => unreachable!("one mutation is within the limit: {error}"),
+        Err(error) => unreachable!("arrival mutations are within the limit: {error}"),
     };
     let patch = Patch {
         id,

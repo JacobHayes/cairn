@@ -185,7 +185,7 @@ What a person can see and do; how it looks is DESIGN's.
 - **E4** "Mine": the nodes where the viewer's identity takes part, and the active journeys they own or work in.
 - **E5** Changing a role's identities re-derives inherited participations and keeps explicit ones.
 - **E6** People and teams are identities. Two can be merged, and the old one keeps working as an alias. One can be deleted only when nothing refers to it. A merge or delete that would break a journey is refused, naming what it would break.
-- **E8** An identity is shared or kept to one journey. A kept identity is named only by its journey and that journey's proposals, never by another journey or a route, and is deleted with its journey. Sharing one is always allowed; keeping a shared one to a journey is refused while anything else names it. A kept identity merges only into a shared one or one kept to the same journey.
+- **E8** An identity is shared or kept to one journey. A kept identity is named only by its journey and that journey's proposals, never by another journey or a route, and is deleted with its journey. Sharing one is always allowed; keeping a shared one to a journey is refused while anything else names it. A kept identity merges only into a shared one or one kept to the same journey. A user's identity is always shared; signing in shares a matching journey-only identity.
 
 ### F. Dates and milestones
 

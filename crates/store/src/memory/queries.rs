@@ -1,7 +1,7 @@
 //! The memory backend's index and history queries: scans over the records, the reference
 //! answers every backend's queries are held to.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cairn_schema::{
     Domain, Email, GraphId, Identity, IdentityKey, JourneyId, ProposalOutline, ProposalStatus,
@@ -152,8 +152,21 @@ impl State {
         })
     }
 
-    pub(super) fn identities_with_emails(&self, emails: &BTreeSet<Email>) -> BTreeSet<IdentityKey> {
-        self.domains.deployment.identities_holding(emails)
+    pub(super) fn identities_with_emails(
+        &self,
+        emails: &BTreeSet<Email>,
+    ) -> BTreeMap<IdentityKey, Option<JourneyId>> {
+        let deployment = &self.domains.deployment;
+        deployment
+            .identities_holding(emails)
+            .into_iter()
+            .filter_map(|key| {
+                deployment
+                    .identities
+                    .get(&key)
+                    .map(|identity| (key, identity.journey.clone()))
+            })
+            .collect()
     }
 
     pub(super) fn signed_in_identities(&self) -> BTreeSet<IdentityKey> {

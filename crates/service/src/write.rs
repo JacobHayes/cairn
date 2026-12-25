@@ -9,9 +9,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use cairn_engine::{Applied, ApplyInputs, Records, apply};
 use cairn_schema::{
-    Consequences, Domain, EventType, IdentityKey, JourneyId, Location, Markdown, Mutation, Patch,
-    PatchReceipt, PatchTarget, ProposalId, Record, Rejection, Revision, RevisionOf, Subject,
-    Violation, ViolationCode, Violations, When, Write,
+    Consequences, Domain, Email, EventType, Identity, IdentityKey, JourneyId, Location, Markdown,
+    Mutation, Patch, PatchReceipt, PatchTarget, ProposalId, Record, Rejection, Revision,
+    RevisionOf, Subject, Title, Violation, ViolationCode, Violations, When, Write,
 };
 use cairn_store::{Commit, CommitError, Committed, EventQuery, PageSize};
 
@@ -177,9 +177,9 @@ impl Service {
             actor: call.actor.clone(),
             note,
         };
-        let wrong_offsets = self.wrong_offsets(patch);
+        let service_violations = self.service_violations(patch, &loaded).await?;
         let applied = match engine(&domain, || apply(&loaded.records, patch, &inputs))? {
-            Ok(applied) => match wrong_offsets {
+            Ok(applied) => match service_violations {
                 None => applied,
                 Some(violations) => {
                     return self
@@ -187,9 +187,9 @@ impl Service {
                         .await;
                 }
             },
-            // Every violation at once: the wrong offsets beside what the engine found.
-            Err(Rejection::Invalid { violations }) if wrong_offsets.is_some() => {
-                let all = wrong_offsets
+            // Every violation at once: service checks beside what the engine found.
+            Err(Rejection::Invalid { violations }) if service_violations.is_some() => {
+                let all = service_violations
                     .iter()
                     .flat_map(cairn_schema::Violations::as_slice)
                     .chain(violations.as_slice())
@@ -230,11 +230,23 @@ impl Service {
         self.commit(patch, &loaded, &applied, caused).await
     }
 
+    /// Checks the service owns outside the pure engine: deployment timezone offsets and
+    /// keeping a signed-in user shared (E8).
+    async fn service_violations(
+        &self,
+        patch: &Patch,
+        loaded: &load::Loaded,
+    ) -> Result<Option<Violations>, ServiceError> {
+        let mut found = self.wrong_offsets(patch);
+        found.extend(self.demoted_users(patch, loaded).await?);
+        Ok(Violations::new(found).ok())
+    }
+
     /// A time of day is stored with the deployment's offset at that moment, which the engine
     /// cannot work out: a patch writing one with another offset is refused here, naming the
     /// right one.
-    fn wrong_offsets(&self, patch: &Patch) -> Option<Violations> {
-        let wrong = patch
+    fn wrong_offsets(&self, patch: &Patch) -> Vec<Violation> {
+        patch
             .mutations
             .as_slice()
             .iter()
@@ -256,8 +268,39 @@ impl Service {
                     ))
                 })
             })
-            .collect();
-        Violations::new(wrong).ok()
+            .collect()
+    }
+
+    // PRD: E8.
+    /// A signed-in user's identity is always shared: an edit that keeps one to a journey is
+    /// refused here so the engine stays free of login data.
+    async fn demoted_users(
+        &self,
+        patch: &Patch,
+        loaded: &load::Loaded,
+    ) -> Result<Vec<Violation>, ServiceError> {
+        if patch.target != PatchTarget::Deployment {
+            return Ok(Vec::new());
+        }
+        let effective = effective_with_ordinals(patch, loaded);
+        let keeps_any = effective.iter().any(|(_, mutation)| {
+            matches!(
+                mutation,
+                Mutation::EditIdentity { identity } if identity.journey.is_some()
+            )
+        });
+        if !keeps_any {
+            return Ok(Vec::new());
+        }
+        let signed_in = self.store.signed_in_identities().await?;
+        if signed_in.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(demotion_violations(
+            &loaded.records.deployment,
+            &signed_in,
+            &effective,
+        ))
     }
 
     /// H5: the answer for a patch the engine rejected. A stale one first checks for the
@@ -451,6 +494,89 @@ impl Service {
                 .publish(&RevisionOf::Domain(Domain::Deployment), deployment);
         }
     }
+}
+
+/// The mutations a patch runs with the ordinal of the top-level mutation that carried each.
+fn effective_with_ordinals<'a>(
+    patch: &'a Patch,
+    loaded: &'a load::Loaded,
+) -> Vec<(Option<u32>, &'a Mutation)> {
+    let mut effective = Vec::new();
+    for (ordinal, mutation) in patch.mutations.as_slice().iter().enumerate() {
+        let ordinal = u32::try_from(ordinal).ok();
+        match mutation {
+            Mutation::ApplyProposal { proposal, .. } => {
+                if let Some(held) = loaded.records.proposals.get(proposal) {
+                    for inner in held.draft.mutations.as_slice() {
+                        effective.push((ordinal, inner));
+                    }
+                }
+            }
+            other => effective.push((ordinal, other)),
+        }
+    }
+    effective
+}
+
+// PRD: E8.
+/// Violations for every signed-in user left kept to a journey by `effective`.
+fn demotion_violations(
+    deployment: &cairn_schema::Deployment,
+    signed_in: &BTreeSet<IdentityKey>,
+    effective: &[(Option<u32>, &Mutation)],
+) -> Vec<Violation> {
+    let mut user_keys = signed_in.clone();
+    for (alias, target) in &deployment.aliases {
+        if signed_in.contains(alias) {
+            user_keys.insert(target.clone());
+        }
+    }
+    let mut demoted: BTreeMap<IdentityKey, (Option<u32>, &Identity)> = BTreeMap::new();
+    for &(ordinal, mutation) in effective {
+        match mutation {
+            Mutation::MergeIdentities {
+                survivor, merged, ..
+            } => {
+                if merged.iter().any(|key| user_keys.contains(key)) {
+                    user_keys.insert(survivor.clone());
+                }
+                for key in merged.iter() {
+                    demoted.remove(key);
+                }
+            }
+            Mutation::EditIdentity { identity } => {
+                if identity.journey.is_some() {
+                    demoted.insert(identity.key.clone(), (ordinal, identity));
+                } else {
+                    demoted.remove(&identity.key);
+                }
+            }
+            Mutation::DeleteIdentity { identity } => {
+                demoted.remove(identity);
+            }
+            _ => {}
+        }
+    }
+    demoted
+        .into_iter()
+        .filter(|(key, _)| user_keys.contains(key))
+        .map(|(key, (ordinal, edited))| {
+            let display = deployment
+                .identities
+                .get(&key)
+                .map(Identity::display)
+                .or_else(|| edited.name.as_ref().map(Title::as_str))
+                .or_else(|| edited.emails.first().map(Email::as_str))
+                .unwrap_or("this person");
+            let mut refusal = violation(
+                ViolationCode::IdentityNotShared,
+                ordinal,
+                format!("{display} signs in, so they must stay shared"),
+            );
+            refusal.at.subject = Some(Subject::Identity(key));
+            refusal
+        })
+        .collect()
 }
 
 /// The revision before `revision`: the base a committed patch named, given the revision its

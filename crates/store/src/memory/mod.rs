@@ -432,7 +432,7 @@ impl Store for MemoryStore {
     async fn identities_with_emails(
         &self,
         emails: &BTreeSet<Email>,
-    ) -> Result<BTreeSet<IdentityKey>, StoreError> {
+    ) -> Result<BTreeMap<IdentityKey, Option<JourneyId>>, StoreError> {
         Ok(self.state().identities_with_emails(emails))
     }
 
