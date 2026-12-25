@@ -48,11 +48,13 @@ test("A12, C17: Edit, add a node, and the address becomes a proposal's with the 
   await expect(page.getByTestId("drawing-edge")).toHaveCount(0);
   // A form with an unsaved edit holds Publish until it is saved or discarded; pressing Publish shows the form, with the focus in it.
   await nodeCard(page, "n_kickoff").getByTestId("card-open").click();
+  await expect(page).toHaveURL(/\/nodes\/n_kickoff/);
   const title = formField(page, "title").getByRole("textbox");
   await title.fill("Kick off the evaluation, renamed");
   await expect(page.getByTestId("apply-proposal")).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByTestId("apply-proposal")).toHaveAttribute("data-blockers", /editing/);
   await nodeCard(page, added).getByTestId("card-open").click();
+  await expect(page).toHaveURL(new RegExp(`/nodes/${added}`));
   await page.getByTestId("apply-proposal").click({ force: true });
   await expect(page).toHaveURL(/\/nodes\/n_kickoff/);
   await expect(title).toBeFocused();
