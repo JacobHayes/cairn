@@ -62,3 +62,68 @@ test("a phone's first screen, menus, chips and folds take a finger", async ({ pa
   await page.getByTestId("more-actions").click();
   await checkpoint(page, "the inspector's menu");
 });
+
+test("phone non-graph screens unpin list columns, align tree folds, size search/feedback inputs at 16px, and hide touch kbd hints in light and dark themes", async ({ page }) => {
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await openAt(page, "j_vendor_eval", "list");
+
+    // List body cells unpin horizontally on a phone so scrolled columns stay readable.
+    const stickyBodyCells = await whenSettled(page, () =>
+      page.locator(".list-table td.list-pinned").evaluateAll((cells) => cells.filter((cell) => getComputedStyle(cell).position === "sticky").length),
+    );
+    expect(stickyBodyCells, `${theme}: pinned body cells on phone`).toBe(0);
+
+    // Container fold buttons stay aligned with leaf stubs and clear of the adjacent title link with a >=44px hit target.
+    const fold = await whenSettled(page, () =>
+      page.evaluate(() => {
+        const btn = document.querySelector("button.tree-fold")?.getBoundingClientRect();
+        const stub = document.querySelector("span.tree-stub")?.getBoundingClientRect();
+        const title = document.querySelector("button.tree-fold")?.parentElement?.querySelector("a")?.getBoundingClientRect();
+        return { w: btn?.width ?? 0, h: btn?.height ?? 0, right: btn?.right ?? 0, stubW: stub?.width ?? 0, titleLeft: title?.left ?? 0 };
+      }),
+    );
+    expect(fold.w, `${theme}: tree fold width`).toBeGreaterThanOrEqual(44);
+    expect(fold.h, `${theme}: tree fold height`).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(fold.w - fold.stubW), `${theme}: tree fold vs stub alignment`).toBeLessThanOrEqual(1);
+    expect(fold.right, `${theme}: tree fold clear of title link`).toBeLessThanOrEqual(fold.titleLeft);
+    await checkpoint(page, `list (${theme})`);
+
+    // Controls menu search input stays >= 16px on a phone so iOS Safari does not auto-zoom.
+    await page.getByTestId("controls-button").click();
+    const searchFontSize = await whenSettled(page, () =>
+      page.getByTestId("toolbar-search").evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    );
+    expect(searchFontSize, `${theme}: toolbar search font-size`).toBeGreaterThanOrEqual(16);
+    await page.keyboard.press("Escape");
+
+    // Walkthrough Pass button hides its keyboard shortcut hint on touch screens.
+    await openAt(page, "j_vendor_eval", "walk");
+    await expect(page.getByTestId("pass").locator("kbd")).toBeHidden();
+
+    // Feedback composer meets touch target and 16px input rules on touch phones.
+    await page.locator(".fb-edge-tab").click();
+    await expect(page.getByTestId("feedback-composer")).toBeVisible();
+    const fbMetrics = await whenSettled(page, () =>
+      page.getByTestId("feedback-composer").evaluate((composer) => {
+        const textarea = composer.querySelector<HTMLElement>(".fb-textarea");
+        const close = composer.querySelector<HTMLElement>(".fb-composer-close");
+        const links = [...composer.querySelectorAll<HTMLElement>(".fb-composer-link")];
+        const hint = composer.querySelector<HTMLElement>(".fb-composer-hint");
+        return {
+          textareaFont: textarea ? Number.parseFloat(getComputedStyle(textarea).fontSize) : 0,
+          closeW: close ? close.getBoundingClientRect().width : 0,
+          closeH: close ? close.getBoundingClientRect().height : 0,
+          minLinkH: links.length === 0 ? 44 : Math.min(...links.map((a) => a.getBoundingClientRect().height)),
+          hintHidden: hint === null || getComputedStyle(hint).display === "none",
+        };
+      }),
+    );
+    expect(fbMetrics.textareaFont, `${theme}: feedback textarea font-size`).toBeGreaterThanOrEqual(16);
+    expect(fbMetrics.closeW, `${theme}: feedback close width`).toBeGreaterThanOrEqual(44);
+    expect(fbMetrics.closeH, `${theme}: feedback close height`).toBeGreaterThanOrEqual(44);
+    expect(fbMetrics.minLinkH, `${theme}: feedback header link height`).toBeGreaterThanOrEqual(44);
+    expect(fbMetrics.hintHidden, `${theme}: feedback keyboard hint hidden`).toBe(true);
+    await page.locator(".fb-composer-close").click();
+  }
+});

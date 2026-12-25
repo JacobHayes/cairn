@@ -746,6 +746,13 @@
   gap: var(--space-2);
 }
 
+@media (max-width: 719px), (max-height: 479px) {
+  /* Keep feedback text areas at 16px on a phone (portrait or landscape) so iOS Safari never auto-zooms into them (DESIGN, Inputs and selects). */
+  .fb-textarea {
+    font-size: 16px;
+  }
+}
+
 @media (pointer: coarse) {
   .fb-segmented button,
   .fb-pill,
@@ -753,5 +760,20 @@
   .fb-composer-close,
   .fb-element-remove {
     min-height: var(--touch-target);
+  }
+
+  .fb-composer-close,
+  .fb-element-remove {
+    min-width: var(--touch-target);
+  }
+
+  .fb-composer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+  }
+
+  .fb-composer-hint {
+    display: none;
   }
 }

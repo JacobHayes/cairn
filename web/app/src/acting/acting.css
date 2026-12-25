@@ -635,6 +635,18 @@ table.data.list-table tbody td {
   left: calc(var(--check-w) + var(--change-width) + var(--rank-width) + var(--status-width));
 }
 
+/* On a phone the pinned columns (checkbox, status, title, and rank/change) would take nearly the whole viewport and leave no room for scrolled columns: unpin them horizontally after the per-column left rules (position: relative keeps td[data-column="title"] as the containing block for .tree-guide) while keeping the header band sticky vertically. */
+@media (max-width: 719px) {
+  .list-table .list-pinned,
+  .list-table [data-column].list-pinned {
+    left: auto;
+  }
+
+  .list-table td.list-pinned {
+    position: relative;
+  }
+}
+
 /* The owner and the primary action of a frontier row sit in its owner column. */
 .list-table .row-side {
   margin-left: 0;
@@ -1069,6 +1081,15 @@ button.list-sort {
   .list-node-head > a {
     padding-block: max(0px, calc((var(--touch-target) - 1lh) / 2));
     min-width: var(--touch-target);
+  }
+
+  button.list-sort {
+    min-height: var(--touch-target);
+  }
+
+  /* A touch screen has no keys to hint at (matching detail.css, tour.css, assistant.css). */
+  .pass-edge kbd {
+    display: none;
   }
 }
 

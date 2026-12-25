@@ -159,6 +159,14 @@
   line-height: 1;
 }
 
+@media (max-width: 719px), (max-height: 479px) {
+  /* Search inputs stay at 16px on a phone (portrait or landscape) so iOS Safari never auto-zooms into them (DESIGN, Inputs and selects). */
+  :is(.view-controls, .canvas-signal) input[type="search"],
+  .toolbar-search input {
+    font-size: 16px;
+  }
+}
+
 @media (pointer: coarse) {
   /* The name's toggle sits flush on a fine pointer; here it is padded up to the target around its line. */
   .journey-header h1 .journey-name-toggle {
@@ -410,7 +418,7 @@ button.route-list-title {
 
 /* The route header's version selector: each item says the version on the left and when it was published, with its journeys, on the right, on one line. */
 .version-select .dropdown-popover {
-  min-width: 20rem;
+  min-width: min(20rem, calc(100vw - 2 * var(--space-4)));
 }
 
 .version-select .menu-item small {

@@ -1661,9 +1661,18 @@ button.tree-fold {
 }
 
 @media (pointer: coarse) {
+  /* Give both the fold button and leaf stub the full --touch-target width so container and leaf titles stay aligned, the hit area stays clear of the adjacent title link, and tree guides stay centred on the chevron and bullet (DESIGN, Touch targets). */
+  .tree-fold {
+    width: var(--touch-target);
+  }
+
   button.tree-fold {
     height: var(--touch-target);
     min-height: var(--touch-target);
+  }
+
+  .tree-guide {
+    inset-inline-start: calc(var(--space-2) + min(var(--level), var(--tree-cap, 99)) * var(--space-5) + var(--touch-target) / 2 - 0.5px);
   }
 }
 
