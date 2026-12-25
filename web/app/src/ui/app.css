@@ -1673,6 +1673,74 @@ button.tree-fold[aria-expanded="true"] .tree-chevron {
   color: var(--color-warning);
 }
 
+/* Violations on nodes (DESIGN, Components: Violations on nodes): a 16px error-ink square mark, never shrinking. */
+.finding-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-error);
+  cursor: pointer;
+}
+
+.finding-mark.finding-rollup {
+  width: auto;
+  min-width: 16px;
+  gap: 2px;
+}
+
+.finding-mark:hover {
+  background: var(--color-hover);
+}
+
+.finding-icon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-error);
+}
+
+.finding-count {
+  font: 500 var(--type-label-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-error);
+}
+
+.finding-tip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Node inspector violation lead lines directly under the head. */
+.detail-violations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-violation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--type-text-size);
+  color: var(--color-error);
+}
+
+.detail-violation > .finding-icon {
+  margin-top: 3px;
+}
+
 /* A fact whose only place is a tip (ui/Tip.tsx, tap) wears a dotted underline, so its words say they can be tapped; a chip or badge is cue enough in its box. */
 :is(span, mark, time, small)[data-tip-tap]:not(.badge, .chip) {
   text-decoration: underline dotted var(--color-secondary);

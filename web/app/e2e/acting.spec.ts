@@ -63,7 +63,7 @@ test("C9, B6: a bulk snooze is one patch; the snoozed leave the frontier and an 
   await expect(row.getByTestId("list-return")).toHaveText(footWords);
   expect(await whenSettled(page, () => row.getByTestId("list-return").evaluate((element) => Number(getComputedStyle(element.closest(".list-content") ?? element).opacity)))).toBe(1);
   await expect(page.locator('[data-testid="list-row"][data-node="n_beta_end"]').getByTestId("list-return")).toHaveCount(0);
-  expect(await opacityOf(row.locator('[data-column="title"] .list-node > a'))).toBe(onCard);
+  expect(await opacityOf(row.locator('[data-column="title"] .list-node-head > a'))).toBe(onCard);
   expect(await opacityOf(row.locator('[data-column="status"] .list-content'))).toBe(1);
   expect(await opacityOf(page.locator('[data-testid="list-row"][data-node="n_beta_end"] [data-column="title"] .list-content'))).toBe(1);
   await goTo(page, "list");

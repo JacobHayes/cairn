@@ -226,6 +226,7 @@ export function JourneyCanvas({ ready, view, selected, edge, onPick, selection }
         model={laidOut.model}
         layout={laidOut.layout}
         overlay={overlay}
+        violations={graph.violations}
         rest={graph.rest}
         lens={view.lens}
         emphasis={graph.lit}
@@ -238,11 +239,7 @@ export function JourneyCanvas({ ready, view, selected, edge, onPick, selection }
         label={`${ready.journey.header.name}: canvas`}
         onEdge={line.onEdge}
         onBackground={() => {
-          if (selection.members.length > 0) {
-            selection.clear();
-          } else if (edge !== undefined) {
-            go(view, undefined);
-          }
+          if (selection.members.length > 0) { selection.clear(); } else if (edge !== undefined) { go(view, undefined); }
         }}
         selection={graph.layer === undefined ? { picked: new Set(others.length === 0 ? [] : selection.members), members: selection.members, toggle: selection.toggle, set: selection.set } : { picked: new Set(), members: selection.members, toggle: () => undefined, set: () => undefined }}
         firstFit={graph.layer === undefined ? (ready.derived.acting_frontier.length === 0 ? undefined : ready.derived.acting_frontier) : changedKeys(graph.layer)}

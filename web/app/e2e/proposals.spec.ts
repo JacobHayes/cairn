@@ -377,3 +377,33 @@ test("C14: a requirement a proposal adds between two nodes drawn inside one card
   await row.getByRole("button").click();
   await expect(page.getByTestId("proposal-rail").getByTestId("edge-card")).toContainText(/added/i);
 });
+
+test("A15, C14: a held route proposal marks its offending node on the canvas, opens a toggletip on hover, jumps from the rail, and leads its inspector with the violation", async ({ page }) => {
+  await open(page, "/routes/vendor-evaluation/proposals/pr_route_drop_draft?depth=actions");
+  await reviewOpen(page);
+  const setup = nodeCard(page, "n_setup");
+  if ((await whenSettled(page, () => setup.getAttribute("data-tile"))) !== null) {
+    await expect(setup.getByTestId("violation-mark")).toBeVisible();
+    await setup.dblclick();
+    await expect(setup).not.toHaveAttribute("data-tile");
+  }
+  const mark = nodeCard(page, "n_plan_draft").getByTestId("violation-mark");
+  await expect(mark).toBeVisible();
+  // Hovering the mark opens the shared toggletip with the engine's violation message without leaving the proposal rail.
+  await mark.hover();
+  const tip = page.locator('[data-testid="tooltip"]:popover-open');
+  await expect(tip).toBeVisible();
+  const message = (await whenSettled(page, () => tip.textContent())) ?? "";
+  expect(message.trim().length).toBeGreaterThan(0);
+
+  // From the unselected proposal state, the rail summarises the rendered node violation into one jump button.
+  const jump = page.getByTestId("violations-on-nodes");
+  await expect(jump).toContainText("1 problem on its nodes");
+  await expect(page.getByTestId("proposal-violations").getByTestId("violation")).toHaveCount(0);
+
+  // Clicking the jump button selects the offending node and its inspector leads with the violation.
+  await jump.click();
+  const detail = page.getByTestId("node-detail");
+  await expect(detail).toHaveAttribute("data-node", "n_plan_draft");
+  await expect(detail.getByTestId("node-violations")).toContainText(message.trim());
+});

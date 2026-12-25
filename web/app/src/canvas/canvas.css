@@ -314,7 +314,7 @@
   white-space: nowrap;
 }
 
-.node-head > :is(.node-state, .node-toggle) {
+.node-head > :is(.node-state, .node-toggle, .finding-mark) {
   flex: none;
 }
 
@@ -963,6 +963,26 @@
 :is(.react-flow[data-lod="out"] .node-container .node-head-chip, .node-tile .node-state).badge:not(.done)::before {
   width: 0.55em;
   height: 0.55em;
+}
+
+.node-tile .finding-mark {
+  width: calc(16px / var(--z, 1));
+  height: calc(16px / var(--z, 1));
+}
+
+.node-tile .finding-mark.finding-rollup {
+  width: auto;
+  min-width: calc(16px / var(--z, 1));
+  gap: calc(2px / var(--z, 1));
+}
+
+.node-tile .finding-icon {
+  width: calc(16px / var(--z, 1));
+  height: calc(16px / var(--z, 1));
+}
+
+.node-tile .finding-count {
+  font-size: calc(var(--type-label-size) / var(--z, 1));
 }
 
 /* ---- lines ------------------------------------------------------------------------------ */

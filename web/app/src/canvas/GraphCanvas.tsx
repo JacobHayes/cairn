@@ -31,7 +31,8 @@ import { NEAR_ZOOM, firstFrame, isNear, fitZoom, listenPinch, minZoomOf, roomOf,
 import { lensChips, lensTiers } from "./lens.ts";
 import type { Layout } from "./layout.ts";
 import { fadedCards } from "./look.ts";
-import type { CanvasModel, DateLine, Line, Lens } from "./model.ts";
+import type { Violation } from "../data/writes.ts";
+import { cardFinding, type CanvasModel, type DateLine, type Line, type Lens } from "./model.ts";
 import { CardActionsContext, NodeCard, type CardActions, type CardNode } from "./NodeCard.tsx";
 import type { CanvasOverlay } from "./overlay.ts";
 import { useDrawnLines } from "../proposals/lineSlot.tsx";
@@ -68,6 +69,8 @@ export interface GraphCanvasProps {
   model: CanvasModel;
   layout: Layout;
   overlay: CanvasOverlay | undefined;
+  /** Preview violations keyed by node key, rendered as compact marks on cards and rolled up onto collapsed containers and tiles. */
+  violations?: ReadonlyMap<string, readonly Violation[]> | undefined;
   /** What resting the pointer on a card or line focuses from (rest.ts); none, and resting only shows the tip. */
   rest?: FocusSource | undefined;
   lens: Lens | undefined;
@@ -154,9 +157,20 @@ function tileFacts(props: GraphCanvasProps, tiling: Tiling): Map<string, string>
 }
 
 function nodesOf(props: GraphCanvasProps, edgeEnds: ReadonlySet<string>, tiling: Tiling): CardNode[] {
-  const { model, layout, overlay, lens, faded, selected, selection } = props;
+  const { model, layout, overlay, violations, lens, faded, selected, selection } = props;
   const containers = openContainers(model);
   const facts = tileFacts(props, tiling);
+  const tileHidden = new Map<string, string[]>();
+  if (tiling.tiles.size > 0 && violations !== undefined && violations.size > 0) {
+    for (const card of model.cards) {
+      const tile = tiling.hidden.get(card.key);
+      if (tile !== undefined) {
+        const list = tileHidden.get(tile) ?? [];
+        list.push(card.key, ...card.rolledUp);
+        tileHidden.set(tile, list);
+      }
+    }
+  }
   // A card a tile stands for is outlined on the tile.
   const ends = new Set([...edgeEnds].map((key) => tiling.hidden.get(key) ?? key));
   // A tile that stands for a member of a selection of several is picked as that member would be.
@@ -194,6 +208,7 @@ function nodesOf(props: GraphCanvasProps, edgeEnds: ReadonlySet<string>, tiling:
         edgeEnd: ends.has(card.key),
         collapsible: containers.has(card.key),
         tile: tiling.tiles.has(card.key) ? tilePiecesOf(card, facts.get(card.key)) : undefined,
+        finding: violations === undefined || violations.size === 0 ? undefined : cardFinding(card, violations, (key) => props.actions.title(key), tileHidden.get(card.key)),
       },
       draggable: false,
       // xyflow selects only for the lasso; which nodes are selected is ours (the address and the frame's set).

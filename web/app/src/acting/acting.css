@@ -286,6 +286,14 @@ summary.node-panel-head {
 .list-node {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.list-node-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 /* NEXT, CARDS: the card is the inspector's own panel at a readable width, Pass on the frame's
@@ -432,7 +440,8 @@ table.data.list-table tbody td {
 /* Snoozed rows are not now: the content at --opacity-snoozed, as on a card and a Timeline label, the status and due cells left alone, and in the title cell only the title link, so the return words under it stay at full strength. Before the out-of-focus rule, so that lowest opacity wins. */
 .node-row[data-state="snoozed"]:not([data-faded="true"]) .node-title,
 .list-table tr[data-state="snoozed"]:not([data-faded="true"]) td:not(.list-check, [data-column="status"], [data-column="due"], [data-column="title"]) > .list-content,
-.list-table tr[data-state="snoozed"]:not([data-faded="true"]) td[data-column="title"] .list-node > a {
+.list-table tr[data-state="snoozed"]:not([data-faded="true"]) td[data-column="title"] .list-node > a,
+.list-table tr[data-state="snoozed"]:not([data-faded="true"]) td[data-column="title"] .list-node-head > a {
   opacity: var(--opacity-snoozed);
 }
 
@@ -1046,6 +1055,7 @@ button.list-sort {
 
 /* A node's title in a list row, an overview list or the overview's next milestone takes two lines and ends in an ellipsis, so one of the longest a title may be is not a paragraph; the link's title holds it whole. */
 .list-node > a,
+.list-node-head > a,
 .detail-list > li > a,
 .detail-clamp > a {
   display: -webkit-box;
@@ -1053,6 +1063,13 @@ button.list-sort {
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .list-node-head > a {
+    padding-block: max(0px, calc((var(--touch-target) - 1lh) / 2));
+    min-width: var(--touch-target);
+  }
 }
 
 /* The stalled diagnostic (D5): the panel frame with an amber edge. Its head and each cause are one row, wrapping only when the width runs out; a cause's title stays close to its action, and the causes are set apart by hairlines. */

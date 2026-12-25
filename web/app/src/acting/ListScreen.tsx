@@ -9,16 +9,19 @@
 // affects (C12). Hovering a row brings up its checkbox; the rows checked
 // are the graph's one selection (canvas/selection.ts), acted on in the inspector. The journey
 // page (screens/JourneyFrame.tsx) holds the view state the toolbar changes.
+import type { Violation } from "../data/writes.ts";
 import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { treeOf, type Tree } from "../authoring/graph.ts";
 import { useFolds, useLevel, useProjected } from "../canvas/hooks.ts";
+import { mergeViolations, violationsByNode } from "../canvas/model.ts";
+import { useEditViolations } from "../ui/Finding.tsx";
 import { valueOf } from "../data/keyed-read.ts";
 
 import type { Selection } from "../canvas/selection.ts";
 import { decisionRows } from "../decisions/model.ts";
-import { rankPlaces, type Ready } from "../detail/model.ts";
+import { rankPlaces, type GraphNode, type Ready } from "../detail/model.ts";
 import { useMineOf } from "../journeys/mine.ts";
 import { tableQueryOf, type LevelRequest } from "../journeys/requests.ts";
 import type { ViewState } from "../journeys/view.ts";
@@ -273,21 +276,21 @@ function useRemovedRows({ view, was, layer, request, query, level, kept, order }
   }, [was, kept, level, wasRows.rows, wasLevel.level, wasLevel.drawn, layer, view, order]);
 }
 
+/** Active preview violations for the list's nodes (proposal layer + live edit preview). */
+function useListViolations(layer: ReturnType<typeof useLayer>, nodes: readonly GraphNode[]) {
+  const editViolations = useEditViolations();
+  return useMemo(() => {
+    const preview = layer?.mode === "reviewing" ? (layer.model?.preview as { violations?: readonly Violation[] } | undefined) : undefined;
+    return violationsByNode(mergeViolations(preview?.violations, editViolations), nodes);
+  }, [layer, editViolations, nodes]);
+}
+
 /**
  * PLAN, LIST: the rows the level draws, in the tree or sorted; the tree keeps the viewer's folds
  * across a filter and an emphasis; the rows checked are the journey's one selection (a route is
  * single-select, with no checkboxes and no live state).
  */
-export function ListBody({
-  view,
-  state,
-  picks,
-  list,
-  selected,
-  selection,
-  live = true,
-  onPick,
-}: {
+export function ListBody({ view, state, picks, list, selected, selection, live = true, onPick }: {
   view: Ready;
   state: ViewState;
   picks: number;
@@ -316,7 +319,9 @@ export function ListBody({
   const tree = !live || list.sort === undefined;
   const addresses = useNodeAddresses();
   const navigate = useNavigate();
+  const frame = useFrameActions();
   const { caller } = useCaller();
+  const violations = useListViolations(layer, nodes);
   const folds = useFolds(nodes, current, state.depth, step, picks, selected, (key) => void navigate(addresses.open(key)));
   const kept = useMemo(() => (rows === undefined || drawn === undefined ? undefined : rows.filter((row) => drawn.has(row.key))), [rows, drawn]);
   const { entries, rows: allRows, order: placed, was: mergedWas, fromBefore } = useRemovedRows({ view, was, layer, request, query, level, kept, order });
@@ -329,7 +334,8 @@ export function ListBody({
   }, [view, allRows, entries, tree, list.sort, folds.open, placed, containers, fromBefore, mergedWas]);
   const everyLine = lines.flatMap((line) => (line.row === undefined ? [] : [line.row.key]));
   const columns = columnsOf(list, decisionColumns, layer?.mode === "reviewing", live);
-  const context: CellContext = { view, live, graphTree, tree, decisions, ranks, frontier, sort: live ? list.sort : undefined, viewer: caller?.identities ?? [], onFold: folds.fold };
+  const onSelect = (key: string) => { frame?.show("inspector"); void navigate(addresses.open(key)); };
+  const context: CellContext = { view, live, graphTree, tree, decisions, ranks, frontier, sort: live ? list.sort : undefined, viewer: caller?.identities ?? [], onFold: folds.fold, violations, onSelect };
   const error = levelError ?? rowsError;
   return (
     <section className="stack list" aria-label="List" data-testid="list">

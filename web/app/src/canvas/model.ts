@@ -12,6 +12,7 @@ import type { GraphNode, NodeKind } from "../detail/model.ts";
 import type { DisplayState } from "../status/words.ts";
 
 import { nodeTitle } from "../ui/gone.ts";
+import { violationNode, type Violation } from "../data/writes.ts";
 import { isStage } from "../detail/model.ts";
 import { conditionClausePieces, type ClausePiece, type ConditionNames } from "../authoring/condition.ts";
 import { edgeWords } from "./words.ts";
@@ -459,4 +460,157 @@ export function cardsOf(level: Level, graph: GraphNode[], looks?: Looks): Card[]
       },
     ];
   });
+}
+
+// ---- Graph violations mapped to nodes and rolled up into collapsed containers / tiles ----
+
+/** The most offending descendant titles named individually in a roll-up tip before ", and N more". */
+const ROLLUP_NAMED = 3;
+
+/**
+ * Maps preview violations that name a node (`violationNode`) to that node's key.
+ * When `graph` is provided, only violations targeting a node present in `graph` are mapped;
+ * violations targeting unrendered nodes (e.g. an invalid `add_node` when preview returned no `after`
+ * graph) or no node (route-header / graph-level) are omitted so the proposal rail keeps them listed.
+ */
+export function violationsByNode(
+  violations: readonly Violation[] | undefined,
+  graph?: readonly Pick<GraphNode, "key">[],
+): Map<string, Violation[]> {
+  const byNode = new Map<string, Violation[]>();
+  if (violations === undefined || violations.length === 0) {
+    return byNode;
+  }
+  const present = graph === undefined ? undefined : new Set(graph.map((node) => node.key));
+  for (const violation of violations) {
+    const key = violationNode(violation);
+    if (key === undefined || (present !== undefined && !present.has(key))) {
+      continue;
+    }
+    const list = byNode.get(key);
+    if (list === undefined) {
+      byNode.set(key, [violation]);
+    } else {
+      list.push(violation);
+    }
+  }
+  return byNode;
+}
+
+/** Combines proposal preview violations and active edit-mode preview violations without duplicating identical messages on the same node. */
+export function mergeViolations(
+  proposal: readonly Violation[] | undefined,
+  editing: readonly Violation[] | undefined,
+): Violation[] {
+  const first = proposal ?? [];
+  const second = editing ?? [];
+  if (second.length === 0) {
+    return [...first];
+  }
+  if (first.length === 0) {
+    return [...second];
+  }
+  const seen = new Set(first.map((violation) => `${violationNode(violation) ?? ""}\0${violation.code}\0${violation.message}`));
+  return [...first, ...second.filter((violation) => !seen.has(`${violationNode(violation) ?? ""}\0${violation.code}\0${violation.message}`))];
+}
+
+/** Rolled-up violated descendants inside a collapsed container or tile. */
+export interface RolledUpFinding {
+  count: number;
+  nodes: string[];
+  tip: string;
+}
+
+/**
+ * Intersects hidden descendant keys (e.g. `card.rolledUp`, plus tile-hidden children) with
+ * `violationsByNode`. Returns the count of offending descendants and a tip naming up to three
+ * titles in quotes (never raw keys): `2 inside: "Purchase or research", "Test workload"`,
+ * with `, and N more` when more than three descendants have violations.
+ */
+export function rolledUpViolations(
+  keys: readonly string[],
+  byNode: ReadonlyMap<string, readonly Violation[]>,
+  titleOf: (key: string) => string | undefined,
+): RolledUpFinding | undefined {
+  if (keys.length === 0 || byNode.size === 0) {
+    return undefined;
+  }
+  const seen = new Set<string>();
+  const nodes: string[] = [];
+  for (const key of keys) {
+    if (!seen.has(key) && (byNode.get(key)?.length ?? 0) > 0) {
+      seen.add(key);
+      nodes.push(key);
+    }
+  }
+  if (nodes.length === 0) {
+    return undefined;
+  }
+  const named = nodes.slice(0, ROLLUP_NAMED).map((key) => `"${nodeTitle(titleOf(key))}"`);
+  const more = nodes.length - named.length;
+  const tip = `${String(nodes.length)} inside: ${named.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}`;
+  return { count: nodes.length, nodes, tip };
+}
+
+/** Violation mark data for a single canvas card or tile: direct messages, rolled-up descendants, or both. */
+export interface CardFinding {
+  messages: string[];
+  count: number | undefined;
+}
+
+/** Direct violations on `card` combined with any rolled-up violated descendants. */
+export function cardFinding(
+  card: Pick<Card, "key" | "rolledUp">,
+  byNode: ReadonlyMap<string, readonly Violation[]>,
+  titleOf: (key: string) => string | undefined,
+  extraHidden?: readonly string[],
+): CardFinding | undefined {
+  const own = byNode.get(card.key) ?? [];
+  const hidden = extraHidden === undefined || extraHidden.length === 0 ? card.rolledUp : [...card.rolledUp, ...extraHidden];
+  const rollup = rolledUpViolations(hidden, byNode, titleOf);
+  if (own.length === 0 && rollup === undefined) {
+    return undefined;
+  }
+  return {
+    messages: [...own.map((violation) => violation.message), ...(rollup === undefined ? [] : [rollup.tip])],
+    count: rollup?.count,
+  };
+}
+
+/** Returns the first node key in depth-first tree order (roots then their children in graph order) that appears in `byNode`. */
+export function firstViolatedInTree(
+  nodes: readonly Pick<GraphNode, "key" | "parent">[],
+  byNode: ReadonlyMap<string, readonly Violation[]>,
+): string | undefined {
+  if (byNode.size === 0 || nodes.length === 0) {
+    return undefined;
+  }
+  const children = new Map<string | null, string[]>();
+  for (const node of nodes) {
+    const parent = node.parent ?? null;
+    const list = children.get(parent);
+    if (list === undefined) {
+      children.set(parent, [node.key]);
+    } else {
+      list.push(node.key);
+    }
+  }
+  const visited = new Set<string>();
+  const walk = (parent: string | null): string | undefined => {
+    for (const key of children.get(parent) ?? []) {
+      if (visited.has(key)) {
+        continue;
+      }
+      visited.add(key);
+      if (byNode.has(key)) {
+        return key;
+      }
+      const found = walk(key);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  };
+  return walk(null) ?? nodes.find((node) => byNode.has(node.key))?.key;
 }

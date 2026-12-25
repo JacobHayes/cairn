@@ -26,6 +26,8 @@ import { RowActions } from "./RowActions.tsx";
 import { plural } from "../ui/words.ts";
 import { NodeLink } from "../detail/parts.tsx";
 import type { CSSProperties } from "react";
+import type { Violation } from "../data/writes.ts";
+import { Finding } from "../ui/Finding.tsx";
 import { Tip } from "../ui/Tip.tsx";
 import { Words } from "../ui/Words.tsx";
 
@@ -47,6 +49,10 @@ export interface CellContext {
   /** The viewer's identities, so an owner column says "You". */
   viewer: readonly string[];
   onFold: (container: string) => void;
+  /** Preview violations keyed by node key, shown as compact marks in the title cell. */
+  violations?: ReadonlyMap<string, readonly Violation[]> | undefined;
+  /** Selects a node when its violation mark is clicked. */
+  onSelect?: ((key: string) => void) | undefined;
 }
 
 /** C9: a row's container under its title, when the rows are not in the tree to show it. */
@@ -189,6 +195,7 @@ function Acting({ line, context }: { line: Line; context: CellContext }) {
 function Title({ line, context }: { line: Line; context: CellContext }) {
   const { view, tree, live } = context;
   const acting = live && context.frontier?.has(line.key) === true;
+  const nodeViolations = context.violations?.get(line.key);
   return (
     <div className="list-title" style={{ "--depth": line.depth } as CSSProperties}>
       {tree ? (
@@ -198,7 +205,15 @@ function Title({ line, context }: { line: Line; context: CellContext }) {
         </>
       ) : null}
       <div className="list-node">
-        <NodeLink view={view} node={line.key} />
+        <span className="list-node-head">
+          <NodeLink view={view} node={line.key} />
+          {nodeViolations === undefined || nodeViolations.length === 0 ? null : (
+            <Finding
+              messages={nodeViolations.map((violation) => violation.message)}
+              onSelect={context.onSelect === undefined ? undefined : () => { context.onSelect?.(line.key); }}
+            />
+          )}
+        </span>
         {live ? (
           <>
             {acting ? <Acting line={line} context={context} /> : tree ? (line.container ? <Progress view={view} line={line} /> : null) : <Under view={view} line={line} />}

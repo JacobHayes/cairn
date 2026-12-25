@@ -11,6 +11,7 @@ import { Link, useNavigate } from "react-router";
 import type { Authored } from "../authoring/target.ts";
 import { forgetRemoved } from "../authoring/unsaved.ts";
 import type { Kind, Role } from "../authoring/graph.ts";
+import { firstViolatedInTree, violationsByNode } from "../canvas/model.ts";
 import { valueOf } from "../data/keyed-read.ts";
 import { useJourney, useUserWords } from "../data/react.ts";
 import type { Ready } from "../detail/model.ts";
@@ -21,8 +22,9 @@ import { useNodeAddresses } from "../journeys/address.ts";
 import { routeReady } from "../screens/route-reads.ts";
 import { useRouteDerived } from "../screens/route-views.ts";
 import { Inspector } from "../shell/frame.tsx";
+import { FindingIcon } from "../ui/Finding.tsx";
 import { Badge, Button } from "../ui/kit.tsx";
-import { namedList } from "../ui/words.ts";
+import { namedList, plural } from "../ui/words.ts";
 import { Markdown } from "../ui/markdown.tsx";
 import { Receipt } from "../ui/Receipt.tsx";
 import { ChangeList } from "./Changes.tsx";
@@ -80,12 +82,20 @@ export function layerHolds(layer: Layer, reviewing: Reviewing, blockers: readonl
   return holdsWords(blockers, reviewing.invalid, layer.kind === "route" ? "Publish" : "Apply", reviewing.unsent.map((form) => unsavedLabel(form, titleOf)));
 }
 
-/** A15, F5: the candidate's violations; a contradictory chain offers the inspector's resolution moves, each added to the proposal. */
-function Violations({ layer, model }: { layer: Layer; model: LayerModel }) {
+/** A15, F5: the candidate's violations; node-scoped violations on rendered nodes are marked on their cards and summarised with one jump button, while graph-level and unrendered-node violations remain listed here. */
+export function Violations({ layer, model, onPick }: { layer: Layer; model: LayerModel; onPick: (key: string) => void }) {
   const violations = model.preview.violations ?? [];
   if (violations.length === 0) {
     return null;
   }
+  const displayed = model.after ?? model.before;
+  const byNode = violationsByNode(violations, displayed?.nodes ?? []);
+  const railViolations = violations.filter((violation) => {
+    const node = violationNode(violation);
+    return node === undefined || !byNode.has(node);
+  });
+  const onNodes = violations.length - railViolations.length;
+  const firstMarked = onNodes === 0 || displayed === undefined ? undefined : firstViolatedInTree(displayed.nodes ?? [], byNode);
   const chains = violations.flatMap((violation) => violation.chains?.chains ?? []);
   const before = layer.before;
   const reviewing = layer.reviewing;
@@ -93,17 +103,31 @@ function Violations({ layer, model }: { layer: Layer; model: LayerModel }) {
   return (
     <div className="callout callout-bad stack" role="alert" data-testid="proposal-violations">
       <strong>As it stands, {holdVerb(layer)} would be refused:</strong>
-      <ul className="detail-list">
-        {violations.map((violation, at) => {
-          const node = violationNode(violation);
-          return (
-            <li key={at} data-testid="violation" data-code={violation.code} data-node={node}>
-              {node === undefined ? null : <strong>{model.names.node(node)}: </strong>}
-              {violation.message}
-            </li>
-          );
-        })}
-      </ul>
+      {firstMarked === undefined ? null : (
+        <button
+          type="button"
+          className="link rail-violations-jump"
+          data-testid="violations-on-nodes"
+          data-node={firstMarked}
+          onClick={() => { onPick(firstMarked); }}
+        >
+          <FindingIcon />
+          <span>{`${plural(onNodes, "problem")} on its nodes`}</span>
+        </button>
+      )}
+      {railViolations.length === 0 ? null : (
+        <ul className="detail-list">
+          {railViolations.map((violation, at) => {
+            const node = violationNode(violation);
+            return (
+              <li key={at} data-testid="violation" data-code={violation.code} data-node={node}>
+                {node === undefined ? null : <strong>{model.names.node(node)}: </strong>}
+                {violation.message}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {before === undefined ? null : chains.map((short, at) => <ShortfallView key={at} view={before} short={short} disabled={move === undefined} onMove={move} />)}
     </div>
   );
@@ -326,6 +350,7 @@ export function useProposalNodeLayer(
         layer.reviewing?.edit(withoutNodeMutations(model.draft, node));
       }
     : undefined;
+  const nodeViolations = violationsByNode(model.preview.violations, structure.nodes).get(node);
   return {
     mark,
     before: beforeView,
@@ -334,6 +359,7 @@ export function useProposalNodeLayer(
     items: itemsPanel,
     undo,
     undoDisabled: layer.reviewing?.write.disabled,
+    violations: nodeViolations,
   };
 }
 
@@ -486,7 +512,7 @@ export function Rail({ selected, edge, view }: { selected: string | undefined; e
                 <Problem write={reviewing.write} onDismiss={reviewing.write.dismiss} />
                 <Receipt receipt={reviewing.write.receipt} />
                 <PreviewNotes layer={layer} model={model} />
-                <Violations layer={layer} model={model} />
+                <Violations layer={layer} model={model} onPick={onPick} />
               </div>
             }
           />

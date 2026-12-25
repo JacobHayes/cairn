@@ -19,7 +19,8 @@ import { useLaidOut, useLevel, useProjected, type Held } from "./hooks.ts";
 import { ancestorsOf } from "./ladder.ts";
 import { datesAround, dateLinesOf } from "./dates.ts";
 import { nodeTitle } from "../ui/gone.ts";
-import { endsOf, joinLines, rolledLine, type CanvasModel, type DateLine, type Level } from "./model.ts";
+import { endsOf, joinLines, mergeViolations, rolledLine, violationsByNode, type CanvasModel, type DateLine, type Level } from "./model.ts";
+import { useEditViolations } from "../ui/Finding.tsx";
 import { focusedOver, useTraceOf, type FocusSource, type FocusTarget } from "./focus.ts";
 import { marksOverlay, standsFor } from "./overlay.ts";
 import type { GraphView } from "./settings.ts";
@@ -140,6 +141,12 @@ function useComposed(args: { side: Side; was: Side | undefined; wait: boolean; l
   return { composed, error: errorWords(wholeRead) };
 }
 
+/** Preview violations mapped to displayed nodes (proposal layer + active edit-mode preview). */
+function useGraphViolations(layer: Layer | undefined, nodes: readonly GraphNode[]) {
+  const editViolations = useEditViolations();
+  return useMemo(() => violationsByNode(mergeViolations(layer?.model?.preview.violations, editViolations), nodes), [layer, editViolations, nodes]);
+}
+
 /** What the canvas draws: the view's level laid out, the selected node's trace over it, what the highlights light, and what Reveal asks for. */
 export function useCanvasGraph({ view, side, was, wait = false, layer, ready, selected, address, domain, title, edge, datesOpen }: CanvasGraphArgs) {
   const { nodes } = side;
@@ -192,18 +199,9 @@ export function useCanvasGraph({ view, side, was, wait = false, layer, ready, se
     const target: FocusTarget | undefined = selected !== undefined ? { kind: "node" } : line === undefined || line === null ? undefined : { kind: "line", line };
     return focusedOver(marks, target, { trace, model: laidOut.model, title, dated: farEnds });
   }, [selected, trace, line, laidOut, layer, composed, title, farEnds]);
+  const violations = useGraphViolations(layer, nodes);
   return {
-    depth,
-    trace,
-    faded,
-    laidOut,
-    line,
-    dates,
-    overlay,
-    rest,
-    lit,
-    badges,
-    layer,
+    depth, trace, faded, laidOut, line, dates, overlay, violations, rest, lit, badges, layer,
     revealed: revealed?.linked,
     error: levelError ?? wholeError ?? errorWords(laidRead),
     reveal: (linked: number) => { setRevealedFor({ node: selected, linked }); },

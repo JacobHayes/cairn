@@ -168,6 +168,7 @@ export function RouteCanvas({ shown, view, selected, edge, onPick }: RouteCanvas
       model={laidOut.model}
       layout={laidOut.layout}
       overlay={overlay}
+      violations={graph.violations}
       rest={graph.rest}
       firstFit={layer === undefined ? undefined : changedKeys(layer)}
       lens={undefined}

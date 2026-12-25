@@ -20,6 +20,7 @@ import { Toast } from "./Toast.tsx";
 import { useFrame } from "./useFrame.ts";
 import { PointedProvider } from "../canvas/pointed.tsx";
 import { Pending } from "../ui/Pending.tsx";
+import { EditViolationsProvider } from "../ui/Finding.tsx";
 import { Tip, TipLayer } from "../ui/Tip.tsx";
 import { FeedbackWidget } from "../feedback/FeedbackWidget.tsx";
 
@@ -78,6 +79,7 @@ export function Shell() {
   const covered = useMedia(SHEET) && frame.open && !frame.folded && frame.snap === "full";
   return (
     <TipLayer>
+    <EditViolationsProvider>
     <PointedProvider>
     <FrameActionsContext value={frame.actions}>
       <FrameStateContext value={frame.state}>
@@ -116,6 +118,7 @@ export function Shell() {
       </FrameStateContext>
     </FrameActionsContext>
     </PointedProvider>
+    </EditViolationsProvider>
     </TipLayer>
   );
 }

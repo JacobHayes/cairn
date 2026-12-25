@@ -13,10 +13,13 @@ import { holds, NodeFormFoot, Relevance, Rules, useNodeForm } from "../authoring
 import { ResourceEditor } from "../authoring/ResourceEditor.tsx";
 import { Breakdown, EdgesEditor, ParticipationWiring, PlaceEditor, RemoveNode } from "../authoring/StructureEditors.tsx";
 import type { Authored } from "../authoring/target.ts";
+import { mergeViolations } from "../canvas/model.ts";
 import { useCaller } from "../data/react.ts";
+import type { Violation } from "../data/writes.ts";
 import { useNodeAddresses } from "../journeys/address.ts";
 import type { DiffMark } from "../proposals/model.ts";
 import { daysWords } from "../status/when.ts";
+import { FindingIcon, usePublishEditViolations } from "../ui/Finding.tsx";
 import { Button } from "../ui/kit.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { Actions } from "./Actions.tsx";
@@ -58,6 +61,27 @@ export interface NodeLayer {
   undo?: (() => void) | undefined;
   /** Whether the undo button is disabled while a proposal write is in flight. */
   undoDisabled?: boolean | undefined;
+  /** Preview violations on this node under the proposal layer. */
+  violations?: readonly Violation[] | undefined;
+}
+
+/** Per-node violation summary lines rendered directly under the inspector head. */
+function NodeViolations({ violations }: { violations: readonly Violation[] | undefined }) {
+  if (violations === undefined || violations.length === 0) {
+    return null;
+  }
+  return (
+    <div role="alert" data-testid="node-violations">
+      <ul className="detail-violations">
+        {violations.map((violation, index) => (
+          <li key={index} className="detail-violation" data-testid="node-violation" data-code={violation.code}>
+            <FindingIcon />
+            <span>{violation.message}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 const EMPTY_SECTIONS: ReadonlySet<SectionId> = new Set();
@@ -298,9 +322,12 @@ function EditingBody({
   onRemoved: (() => void) | undefined;
 }) {
   const form = useNodeForm(authored, authoredNode);
+  usePublishEditViolations(form.violations);
+  const violations = mergeViolations(layer?.violations, form.violations);
   const foldProps: EditFoldsProps = { view, detail, live, changed, before, authored, authoredNode, form };
   return (
     <>
+      <NodeViolations violations={violations} />
       <div className="stack author-panel" data-testid="node-form" data-node={detail.node.key}>
         <div className="detail-lead">
           {live ? <Sentence view={view} detail={detail} rank={{ position, row }} /> : null}
@@ -337,6 +364,7 @@ function ReadBody({
   before,
   wasDescription,
   rename,
+  violations,
 }: {
   view: Ready;
   detail: NodeDetail;
@@ -348,10 +376,12 @@ function ReadBody({
   before: BeforeSnapshot;
   wasDescription: string | undefined;
   rename: Rename;
+  violations: readonly Violation[] | undefined;
 }) {
   const description = detail.node.description ?? "";
   return (
     <>
+      <NodeViolations violations={violations} />
       {live || description !== "" || wasDescription !== undefined ? (
         <div className="detail-lead">
           {live ? <Sentence view={view} detail={detail} rank={{ position, row }} /> : null}
@@ -424,7 +454,7 @@ export function NodePanel({
         {authored !== undefined && authoredNode !== undefined ? (
           <EditingBody view={activeView} detail={detail} live={live} position={position} row={row} changed={changed} before={before} wasDescription={wasDescription} rename={rename} authored={authored} authoredNode={authoredNode} layer={layer} onRemoved={onRemoved} />
         ) : (
-          <ReadBody view={activeView} detail={detail} live={live} removed={removed} position={position} row={row} changed={changed} before={before} wasDescription={wasDescription} rename={rename} />
+          <ReadBody view={activeView} detail={detail} live={live} removed={removed} position={position} row={row} changed={changed} before={before} wasDescription={wasDescription} rename={rename} violations={layer?.violations} />
         )}
       </Wrapper>
     </FoldedSections>

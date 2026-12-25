@@ -17,7 +17,8 @@ import { BORDER_PX, CARD_GEOMETRY_VARS, CHIP_VARS, MARKER_ROW_PX, TITLE_LINE_PX,
 import { isNear } from "./gestures.ts";
 import type { LensChip } from "./lens.ts";
 import { hereWords, nodeClasses } from "./look.ts";
-import { RANK_TAG_COUNT, type Card, type CardBody } from "./model.ts";
+import { RANK_TAG_COUNT, type Card, type CardBody, type CardFinding } from "./model.ts";
+import { Finding } from "../ui/Finding.tsx";
 import { tagOf, type CanvasOverlay, type OverlayMark } from "./overlay.ts";
 import { MarkNote } from "./MarkNote.tsx";
 import { TileCard } from "./TileCard.tsx";
@@ -67,6 +68,8 @@ export type CardData = {
   collapsible: boolean;
   /** Drawn as a tile, zoomed out: what it says (tiles.ts). None for a card, or a container drawn open. */
   tile: TilePieces | undefined;
+  /** Preview violation mark (direct and/or rolled-up descendants), if any. */
+  finding?: CardFinding | undefined;
 };
 
 export type CardNode = Node<CardData, "card">;
@@ -92,9 +95,10 @@ function Title({ card }: { card: Card }) {
   );
 }
 
-/** The head: the kind at the left, led by the word of a proposal's mark when the card has one (C14), and the display-state chip at the right. */
-function Head({ card, collapsible, mark }: { card: Card; collapsible: boolean; mark: OverlayMark | undefined }) {
+/** The head: the kind at the left, led by the word of a proposal's mark when the card has one (C14), and the display-state chip, violation mark, and fold control at the right. */
+function Head({ card, collapsible, mark, finding }: { card: Card; collapsible: boolean; mark: OverlayMark | undefined; finding: CardFinding | undefined }) {
   const journey = card.journey;
+  const open = useContext(CardActionsContext)?.open;
   return (
     <div className="node-head">
       <span className="node-head-label">
@@ -117,6 +121,9 @@ function Head({ card, collapsible, mark }: { card: Card; collapsible: boolean; m
         <span className={`badge ${statusTone(journey.state)} node-state`} data-testid="card-state" data-state={journey.state}>
           {statusWord(journey.state, card.kind)}
         </span>
+      )}
+      {finding === undefined ? null : (
+        <Finding messages={finding.messages} count={finding.count} onSelect={open === undefined ? undefined : () => { open(card.key); }} />
       )}
       <Control card={card} collapsible={collapsible} />
     </div>
@@ -367,10 +374,11 @@ function CardBodyRow({ card }: { card: Card }) {
 
 /** `NodeCard`: one node on the canvas, drawn as cards.ts sized it. */
 export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
-  const { card, overlay, selected, picked, header, faded, edgeEnd } = data;
+  const { card, overlay, selected, picked, header, faded, edgeEnd, finding } = data;
+  const open = useContext(CardActionsContext)?.open;
   if (data.tile !== undefined) {
     return (
-      <TileCard card={card} pieces={data.tile} overlay={overlay} faded={faded} selected={selected} picked={picked} edgeEnd={edgeEnd} place={data.place} width={width} height={height}>
+      <TileCard card={card} pieces={data.tile} overlay={overlay} finding={finding} onSelect={open === undefined ? undefined : () => { open(card.key); }} faded={faded} selected={selected} picked={picked} edgeEnd={edgeEnd} place={data.place} width={width} height={height}>
         <Hanging data={data} />
       </TileCard>
     );
@@ -401,7 +409,7 @@ export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
       {/* `nokey`: a press on the card's own face is a click even with Shift held, so a hand that drifts a pixel still adds the card; only a press on the empty canvas, or inside an open container below its head, draws a box. */}
       {header === undefined ? (
         <div className="node-inner nokey" style={{ height: "100%" }}>
-          <Head card={card} collapsible={data.collapsible} mark={mark} />
+          <Head card={card} collapsible={data.collapsible} mark={mark} finding={finding} />
           <TitleRow card={card} rows={rows} />
           <CardBodyRow card={card} />
           <Foot card={card} />
@@ -411,7 +419,7 @@ export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
         // An open container: its head (kind, title, progress), a rule under it, then the hidden-prerequisites marker and the children.
         <>
           <div className="node-inner nokey" style={{ height: header - BORDER_PX - (rows.marker ? MARKER_ROW_PX : 0) }}>
-            <Head card={card} collapsible={data.collapsible} mark={mark} />
+            <Head card={card} collapsible={data.collapsible} mark={mark} finding={finding} />
             <TitleRow card={card} rows={rows} head={{ box: headTitleBox(width ?? 0, header, rows.marker), chip: card.stage && journey !== undefined }} />
             <CardBodyRow card={card} />
             <Foot card={card} owner={false} />

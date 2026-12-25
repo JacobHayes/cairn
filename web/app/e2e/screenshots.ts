@@ -20,7 +20,7 @@ import type { AddressName } from "../src/address.ts";
 import { JOURNEY_OFFERS, ROUTE_OFFERS } from "../src/journeys/view.ts";
 import { DESKTOP_MIN } from "../src/shell/breakpoints.ts";
 import { CLOSED, makeClosedProposals, reviewOpen } from "./proposals.ts";
-import { openEditing, openForm, saveForm, section as authoringSection } from "./authoring.ts";
+import { formField, openEditing, openForm, saveForm } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
 import { section } from "./detail.ts";
 import { openTip } from "./tips.ts";
@@ -181,29 +181,25 @@ async function inDraftingWindow(page: Page, enter: () => Promise<void>): Promise
   }
 }
 
-/** The product launch's decision of how many days beta feedback takes, and the action whose estimate it sets; its journey has the decision answered, and a journey started from its route has it open. */
-const DAYS = { route: "product-launch", journey: "j_launch", decision: "n_beta_days", work: "n_beta_feedback" } as const;
-
-/** A journey started from the product launch route, started once per test (a test has a server of its own, and a journey of one is not in another): the first state to need it starts it, and a failure to start is the walk's failure. */
-const freshLaunches = new WeakMap<object, Promise<string>>();
-function freshLaunch(page: Page): Promise<string> {
-  const known = freshLaunches.get(page.context());
-  if (known !== undefined) {
-    return known;
-  }
-  const started = ownJourney(page.request, DAYS.route).then((journey) => journey.id);
-  freshLaunches.set(page.context(), started);
-  return started;
-}
-
-/** The inspector of the action the days decision feeds in `journey`, its effort section open. */
 /** The fixture's journey-only person on vendor-evaluation (Farid Haddad). */
 const LOCAL_PERSON = "who_j5v2nx6cwr4tdkq7";
 
-/** The decision's own form in a journey where it is open, in the inspector's sheet. */
-async function daysAnswer(page: Page): Promise<void> {
-  await inspectorOf(page, await freshLaunch(page), DAYS.decision);
-  await openSheet(page);
+/** Triggers a live edit-mode preview violation (marking a second milestone final) on a journey node so both the inspector lead line and card mark appear. */
+async function editViolation(page: Page, on: Subject): Promise<void> {
+  await inDraftingWindow(page, async () => {
+    await openEditing(page, on.journey);
+    await openFromCanvas(page, "n_kickoff");
+    await formField(page, "final").getByRole("checkbox").check();
+  });
+}
+
+/** Opens a stage that fit zoom drew as a tile so the cards and fold control inside it are drawn. */
+async function openStage(page: Page, key: string): Promise<void> {
+  const card = nodeCard(page, key);
+  if ((await whenSettled(page, () => card.getAttribute("data-tile"))) !== null) {
+    await card.dblclick();
+    await expect(card).not.toHaveAttribute("data-tile");
+  }
 }
 
 /** The items the subject's checklist is given, each kept for a person: the second is ticked in the inspector's picture. */
@@ -272,9 +268,8 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "applies"); }, ready: (page) => inspector(page).getByTestId("detail-header"), only: "desktop" },
     { name: "kept-for-person", reach: (page, on) => keptForPerson(page, on), ready: (page, on) => nodePanel(page, on.node).getByTestId("by-person").first(), only: "desktop" },
     { name: "graph", reach: async (page, on) => { await journeyAt(page, on.journey, "graph", LINKED); await fitGraph(page); const panel = nodePanel(page, LINKED); for (const each of ["resources", "annotations", "details"]) { await section(panel, each); } await panel.getByTestId("history-note").first().scrollIntoViewIfNeeded(); }, ready: (page) => nodePanel(page, LINKED).getByTestId("history-note").first() },
-    { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
-    { name: "days-answer", reach: (page) => daysAnswer(page), ready: (page) => nodePanel(page, DAYS.decision).getByTestId("answer"), only: "desktop" },
     { name: "role-includes", reach: async (page) => { await journeyAt(page, "j_hiring", "list", "n_make_offer"); await section(nodePanel(page, "n_make_offer"), "participations"); }, ready: (page) => nodePanel(page, "n_make_offer").getByTestId("role-include-line").first(), only: "desktop" },
+    { name: "edit-violation", reach: (page, on) => editViolation(page, on), ready: (page) => page.getByTestId("node-violations"), only: "desktop" },
   ],
   journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   journeyPeople: [{ name: "add", reach: async (page, on) => { await indexAt(page, `/journeys/${on.journey}/people`); await openSheet(page); }, ready: (page) => page.getByTestId("create-identity"), only: "desktop" }],
@@ -293,7 +288,6 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   route: [
     ...nonEmpty(viewsOf(ROUTE_OFFERS.screens, async (page, on, view) => { await routeAt(page, on.route, view); if (view === "graph") { await fitGraph(page); } }, routeReady)),
     { name: "line-hover", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph"); await fitGraph(page); await hoverLine(page, on.condition.from, on.condition.to); }, ready: (page) => openTip(page), tip: true, only: "desktop" },
-    { name: "older-version", reach: async (page) => { await open(page, `/routes/${CLOSED.made.route}?version=1`); await fitGraph(page); await openSheet(page); }, ready: (page) => page.getByTestId("older-version"), only: "desktop" },
   ],
   routeNode: [
     { name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${LINKED}`), ready: (page) => page.getByTestId("node-detail") },
@@ -303,23 +297,26 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   routeProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/edges/${PROPOSED_LINE.route}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [
-    { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") },
+    { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band"), only: "desktop" },
+    { name: "violation", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_drop_draft?depth=actions`); await reviewOpen(page); await fitGraph(page); await openStage(page, "n_setup"); }, ready: (page) => nodeCard(page, "n_plan_draft").getByTestId("violation-mark") },
+    { name: "violation-tip", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_drop_draft?depth=actions`); await reviewOpen(page); await fitGraph(page); await openStage(page, "n_setup"); await nodeCard(page, "n_plan_draft").getByTestId("violation-mark").hover(); }, ready: (page) => openTip(page), tip: true, only: "desktop" },
+    { name: "violation-rollup", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_drop_draft?depth=actions`); await reviewOpen(page); await fitGraph(page); await openStage(page, "n_setup"); await nodeCard(page, "n_setup").getByTestId("card-collapse").dispatchEvent("click"); }, ready: (page) => nodeCard(page, "n_setup").getByTestId("violation-mark"), only: "desktop" },
+    { name: "list", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_drop_draft?view=list&depth=actions`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); }, ready: (page) => page.getByTestId("list-table").getByTestId("violation-mark"), only: "desktop" },
     { name: "editing", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review?edit=on`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); await openSheet(page); await fitIfShown(page); }, ready: (page) => page.getByTestId("node-form"), only: "desktop" },
-    { name: "discarded-creating", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.dropped.route}/proposals/${CLOSED.dropped.proposal}`); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="discarded"]')), only: "desktop" },
   ],
   routeProposalNode: [
-    { name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("node-detail"), only: "desktop" },
     { name: "changed", reach: (page, on) => layerAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review`, page.getByTestId("fold-changed").first()), ready: (page) => page.getByTestId("fold-changed").first(), only: "desktop" },
+    { name: "violation", reach: (page, on) => layerAt(page, `/routes/${on.route}/proposals/pr_route_drop_draft/nodes/n_plan_draft?depth=actions`, page.getByTestId("node-violations")), ready: (page) => page.getByTestId("node-violations"), only: "desktop" },
   ],
   identities: [{ name: "index", reach: (page) => indexAt(page, "/identities"), ready: (page) => page.getByTestId("identity-list") }],
   newIdentity: [{ name: "form", reach: (page) => indexAt(page, "/identities/new"), ready: (page) => page.getByTestId("create-identity") }],
   identity: [{ name: "detail", reach: (page, on) => indexAt(page, `/identities/${on.identity}`), ready: (page) => page.getByTestId("identity-detail") }],
-  deploymentProposals: [{ name: "tab", reach: (page) => indexAt(page, "/identities/proposals"), ready: (page) => page.getByTestId("proposals-pane") }],
+  deploymentProposals: [{ name: "tab", reach: (page) => indexAt(page, "/identities/proposals"), ready: (page) => page.getByTestId("proposals-pane"), only: "desktop" }],
   deploymentProposal: [{ name: "gone", reach: (page) => indexAt(page, "/identities/proposals/pr_gone"), ready: (page) => page.getByTestId("layer-band"), only: "desktop" }],
   me: [{ name: "me", reach: (page) => indexAt(page, "/me"), ready: (page) => page.getByTestId("you-screen") }],
   agents: [{ name: "agents", reach: (page) => indexAt(page, "/agents"), ready: (page) => page.getByTestId("agents-screen") }],
   feedback: [{ name: "feedback", reach: (page) => indexAt(page, "/feedback"), ready: (page) => page.getByTestId("feedback-page") }],
-  adminFeedback: [{ name: "admin-feedback", reach: (page) => indexAt(page, "/admin/feedback"), ready: (page) => page.getByTestId("admin-feedback-page") }],
+  adminFeedback: [{ name: "admin-feedback", reach: (page) => indexAt(page, "/admin/feedback"), ready: (page) => page.getByTestId("admin-feedback-page"), only: "desktop" }],
 };
 
 /** The day the fixtures' last scenario patch applies, so the dates every walk shows read as one history. */

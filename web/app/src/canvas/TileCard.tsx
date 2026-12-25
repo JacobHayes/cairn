@@ -14,7 +14,8 @@ import { Tip } from "../ui/Tip.tsx";
 import { CARD_GEOMETRY_VARS, CHIP_VARS } from "./cards.ts";
 import { nodeClasses } from "./look.ts";
 import { MarkNote } from "./MarkNote.tsx";
-import type { Card } from "./model.ts";
+import { Finding } from "../ui/Finding.tsx";
+import type { Card, CardFinding } from "./model.ts";
 import { tagOf, type CanvasOverlay } from "./overlay.ts";
 import { TILE_BODY_ROW, TILE_GAP_PX, TILE_PAD_PX, tileLayoutOf, type TileLayout, type TilePieces } from "./tiles.ts";
 
@@ -23,6 +24,8 @@ export interface TileProps {
   card: Card;
   pieces: TilePieces;
   overlay: CanvasOverlay | undefined;
+  finding?: CardFinding | undefined;
+  onSelect?: (() => void) | undefined;
   faded: boolean;
   selected: boolean;
   picked: boolean;
@@ -48,7 +51,7 @@ function Chip({ card, word }: { card: Card; word: string | undefined }) {
 }
 
 /** The tile's words, in the order tiles.ts gives way. */
-function TileBlock({ card, pieces, layout }: { card: Card; pieces: TilePieces; layout: TileLayout }) {
+function TileBlock({ card, pieces, layout, finding, onSelect }: { card: Card; pieces: TilePieces; layout: TileLayout; finding: CardFinding | undefined; onSelect: (() => void) | undefined }) {
   const journey = card.journey;
   const foot = journey?.foot;
   return (
@@ -59,6 +62,7 @@ function TileBlock({ card, pieces, layout }: { card: Card; pieces: TilePieces; l
             {card.title}
           </span>
         </button>
+        {finding === undefined ? null : <Finding messages={finding.messages} count={finding.count} onSelect={onSelect} />}
         {layout.chip && !layout.chipBelow ? <Chip card={card} word={pieces.chip} /> : null}
       </div>
       {layout.meter || layout.words ? (
@@ -91,7 +95,7 @@ function TileBlock({ card, pieces, layout }: { card: Card; pieces: TilePieces; l
   );
 }
 
-export function TileCard({ card, pieces, overlay, faded, selected, picked, edgeEnd, place, width = 0, height = 0, children }: TileProps) {
+export function TileCard({ card, pieces, overlay, finding, onSelect, faded, selected, picked, edgeEnd, place, width = 0, height = 0, children }: TileProps) {
   const zoom = useViewportStore((state) => Math.round(state.transform[2] * ZOOM_STEP) / ZOOM_STEP);
   const layout = useMemo(() => tileLayoutOf({ width: width * zoom, height: height * zoom }, pieces), [width, height, zoom, pieces]);
   const journey = card.journey;
@@ -123,7 +127,7 @@ export function TileCard({ card, pieces, overlay, faded, selected, picked, edgeE
         <MarkNote mark={mark} />
         <Handle type="target" position={Position.Left} isConnectable={false} className="node-handle" data-overhang="" />
         {layout.title ? (
-          <TileBlock card={card} pieces={pieces} layout={layout} />
+          <TileBlock card={card} pieces={pieces} layout={layout} finding={finding} onSelect={onSelect} />
         ) : null}
         {children}
         <Handle type="source" position={Position.Right} isConnectable={false} className="node-handle" data-overhang="" />
