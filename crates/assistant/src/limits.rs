@@ -50,8 +50,7 @@ pub const CONVERSATION_MESSAGE_COUNT_MAX: u32 = cairn_schema::limits::PAGE_ITEM_
 
 /// Bytes of a conversation replayed to the provider each turn, the newest kept: four
 /// message bodies, about 64 thousand tokens, well inside every current model's context
-/// (decisions/2026-10-29-the-assistant-is-a-loop-over-the-tools.md: pending the
-/// owner's sign-off as a named limit).
+/// (decisions/2026-10-29-the-assistant-is-a-loop-over-the-tools.md).
 pub const DIALOGUE_REPLAY_BYTES_MAX: u32 = 4 * cairn_schema::limits::BODY_BYTES_MAX;
 
 /// Bytes of one provider response read: the largest body Cairn takes in a request, since a

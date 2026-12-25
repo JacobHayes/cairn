@@ -7,8 +7,7 @@
 //
 // tsconfig.proof.json lets such a spec import `@playwright/test`.
 //
-// usage: mise run proof <dir>, which builds the web app and then runs
-// (cd web/app && CAIRN_PROOF_DIR=<dir> npx playwright test -c playwright.proof.config.ts)
+// Run it with mise run proof <dir>.
 import { resolve } from "node:path";
 
 import { defineConfig } from "@playwright/test";

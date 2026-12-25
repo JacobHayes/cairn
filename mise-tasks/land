@@ -5,8 +5,9 @@
 # lands one at a time and a change is always checked on the main it will sit on. The change
 # is the working copy, or its parent when the working copy is empty, with every commit under it
 # above main. The rebase moves them and the working copy with them; a conflict stops the landing.
-# The fast check runs with the machine-wide check lock (scripts/locked) as it does anywhere;
-# the main bookmark moves only when it passes. The log of the check is dist/land-check.log.
+# The fast check runs as it does anywhere, and not at all when it last passed (dist/check-fast.pass)
+# on this same change over this same main, which is then what the rebase left; the main bookmark
+# moves only when it passed. The log of the check is dist/land-check.log.
 cd "$(dirname "$0")/.."
 # Everything below runs under the lock (scripts/locked takes it, then runs this script again).
 if [ -z "${CAIRN_LANDING:-}" ]; then
@@ -49,7 +50,9 @@ if [ -n "$(jj log -r "$head" --no-graph -T 'if(conflict, "conflict")')" ]; then
   exit 1
 fi
 mkdir -p dist
-if ! mise run check:fast >dist/land-check.log 2>&1; then
+if [ -f dist/check-fast.pass ] && [ "$(cat dist/check-fast.pass)" = "$(scripts/check-fast-pass)" ]; then
+  echo "land: the fast check passed on this change over this main; not running it again" >dist/land-check.log
+elif ! mise run check:fast >dist/land-check.log 2>&1; then
   tail -n 40 dist/land-check.log >&2
   echo "land: the fast check failed on the rebased change; main did not move (log: dist/land-check.log)" >&2
   exit 1

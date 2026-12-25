@@ -1,0 +1,7 @@
+#!/usr/bin/env -S bash -euo pipefail
+# Every Playwright run on the machine starts here: the browser step, a filtered check:fast, and
+# mise run screenshots, sweep and proof. It runs the repository's Playwright with the arguments
+# given, in the current directory, under the machine-wide lock (scripts/locked), so only one
+# browser run happens at a time (decisions/2026-11-04-one-browser-run-at-a-time.md).
+here=$(cd "$(dirname "$0")" && pwd)
+exec "$here/locked" "$here/../node_modules/.bin/playwright" "$@"

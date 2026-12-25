@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What the current change touches, so the inner loop (`mise run check:fast`)
+// What the current change touches, so the fast check (`mise run check:fast`)
 // runs only the tests it can affect. The change is every file the working copy's stack changes
 // since it left main, so a stack of several commits is checked for all of them at once; on main
 // itself it is main's newest commit (the usual state right after `jj commit`). When jj is missing

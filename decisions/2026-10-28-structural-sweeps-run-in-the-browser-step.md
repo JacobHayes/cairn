@@ -6,4 +6,4 @@ Call: both run in the browser step, so on every push of main and in `check:fast`
 
 Alternatives: nightly only (no failing commit to fix); a subset of widths on push and the full sweep nightly (two lists to keep for a few seconds saved).
 
-What would change it: the walk's checks flaking on a loaded runner; then the sweep moves to nightly and the walk keeps the cheap checks. Reaching the visit limit is answered by cutting states, widths or what a visit costs; raising it is the owner's call.
+What would change it: the walk's checks flaking on a loaded runner; then the sweep moves to nightly and the walk keeps the cheap checks.

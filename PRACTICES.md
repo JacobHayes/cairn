@@ -69,7 +69,7 @@ From Tiger Style and the Power of Ten: static allocation, zero-copy, line length
 
 ## Explicit limits
 
-Limits are named constants, each with the reason for its value in its doc comment, in each Rust crate's `limits.rs` or beside their use in the web app, and used by validation, loops, and tests alike. Every list a person or agent writes has a count limit and every string a byte limit; a value with no limit of its own takes the nearest that fits. A limit hit in practice is a design signal, not a knob: changing one needs the owner's sign-off.
+Limits are named constants, each with the reason for its value in its doc comment, in each Rust crate's `limits.rs` or beside their use in the web app, and used by validation, loops, and tests alike. Every list a person or agent writes has a count limit and every string a byte limit; a value with no limit of its own takes the nearest that fits. A limit hit in practice is a design signal, not a knob: make what you add fit, cutting what earns its place least; raising one is a call recorded in `decisions/` with the evidence.
 
 ## Code conventions
 
@@ -105,9 +105,9 @@ Limits are named constants, each with the reason for its value in its doc commen
 
 ## The validation ladder
 
-- **`mise run check:fast`** on the rebased result gates landing. It runs only the tests your change touches, and CI runs everything. It never regenerates generated files, builds the embedded binary, or checks advisories: run `mise run gen` yourself when a generator's source changes. With a filter it runs only the matching tests.
+- **`mise run check:fast`** on the rebased result gates landing. It runs only the tests your change touches, and CI runs everything. It never regenerates generated files, builds the embedded binary, or checks advisories: run `mise run gen` yourself when a generator's source changes. With a filter it runs only the matching tests, which is how to check while working; the unfiltered run is for a finished change.
 - **`mise run check`** runs every step and skips nothing; CI runs it on every push, and CI's run on main is the gate. A release needs main's run to have passed.
-- **`mise run review`** runs the review jobs; **`mise run land`** rebases onto main, runs `check:fast`, and moves main only if it passes. It never pushes, and while main's newest CI run is red it takes only a fix.
+- **`mise run review`** runs the review jobs; **`mise run land`** rebases onto main, runs `check:fast` unless it already passed on that same change over that same main, and moves main only if it passed. It never pushes, and while main's newest CI run is red it takes only a fix.
 - **No step calls a model**; review jobs may, checks may not.
 - **A step that runs zero tests fails**; a missing tool fails. Outside CI the lint applies its own fixes first.
 - Steps are files in `scripts/steps/`, listed in `scripts/ladder` with their CI part. A new step lands with the first tests of its kind. Integration tests are one test binary, a module per crate.

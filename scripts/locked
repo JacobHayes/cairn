@@ -1,7 +1,7 @@
 #!/usr/bin/env -S bash -euo pipefail
-# Runs a command under the machine-wide check lock: one heavy check at a time on the machine
-# (PRACTICES, The validation ladder). The shell holds a kernel lock on descriptor 9, which the
-# command inherits through exec and the kernel drops when the last process holding it exits.
+# Runs a command under a machine-wide lock (scripts/playwright's, or CAIRN_LOCK_FILE). The shell
+# holds a kernel lock on descriptor 9, which the command inherits through exec and the kernel drops
+# when the last process holding it exits.
 # Descriptor 9 is not touched by scripts/ladder-lib.sh. A lock that cannot be opened or taken
 # stops here: only contention waits.
 # CAIRN_LOCK_FILE names another lock (mise run land takes one of its own); unset by default.

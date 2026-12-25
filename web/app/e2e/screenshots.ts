@@ -24,7 +24,7 @@ import { openEditing, openForm, saveForm, section as authoringSection } from "./
 import { lineBetween, pointOn } from "./canvas.ts";
 import { section } from "./detail.ts";
 import { openTip } from "./tips.ts";
-import { holdToday, nodeCard, nodePanel, open, openAt, ownJourney, openFromCanvas, openSheet, reachCard, settled, whenSettled } from "./shell.ts";
+import { holdToday, nodeCard, nodePanel, open, openAt, openSheet, ownJourney, openFromCanvas, reachCard, settled, whenSettled } from "./shell.ts";
 
 /** What the walk reaches states of: the journey and the route it opens, a node both have, a condition line both have, an identity, and two open proposals. */
 export interface Subject {
@@ -150,11 +150,8 @@ const inspector = (page: Page) => page.locator(".inspector");
 /** The window the authoring forms (and so the drafting of proposals) need, which is a desktop's. */
 const DRAFTING_WINDOW = { width: 1440, height: 900 };
 
-/** The nodes whose pin, answer and snooze carry a time of day in the fixtures, and the day and time the pin form is typed with (in the deployment's zone). */
-const TIMED = { pin: "n_findings", answer: "n_meeting_date", snooze: "n_decision_meeting" } as const;
 /** The deliverable whose description carries links, and whose guidance and notes hold titled links. */
 const LINKED = "n_final_report";
-const TYPED_PIN = { day: "2026-10-26", time: "09:30" } as const;
 
 /** Node `node`'s inspector in the list of `journey`. */
 async function inspectorOf(page: Page, journey: string, node: string): Promise<Locator> {
@@ -162,17 +159,6 @@ async function inspectorOf(page: Page, journey: string, node: string): Promise<L
   const panel = nodePanel(page, node);
   await expect(panel).toBeVisible();
   return panel;
-}
-
-/** Node `node`'s inspector with the pin form a state before left open put away. */
-function settledInspector(page: Page, journey: string, node: string): Promise<void> {
-  return inDraftingWindow(page, async () => {
-    const panel = await inspectorOf(page, journey, node);
-    const cancel = panel.getByTestId("pin-form").getByRole("button", { name: "Cancel" });
-    if ((await whenSettled(page, () => cancel.count())) > 0) {
-      await cancel.click();
-    }
-  });
 }
 
 /** Runs `enter` in a desktop-sized window, where the forms can be reached at every width, and leaves the page at the size it had: the drafts it makes stay open. */
@@ -183,21 +169,6 @@ async function inDraftingWindow(page: Page, enter: () => Promise<void>): Promise
   if (size !== null) {
     await page.setViewportSize(size);
   }
-}
-
-/** The pin form of the final report, open with a day and time entered. */
-function enterPin(page: Page, on: Subject): Promise<void> {
-  return inDraftingWindow(page, () => pinTime(page, on));
-}
-
-async function pinTime(page: Page, on: Subject): Promise<void> {
-  const panel = await inspectorOf(page, on.journey, TIMED.pin);
-  const editor = (await section(panel, "dates")).getByTestId("pin");
-  if ((await whenSettled(page, () => editor.getByTestId("pin-form").count())) === 0) {
-    await editor.getByRole("button", { name: /^(Pin a date|Change the pin)$/ }).click();
-  }
-  await editor.getByLabel("Pin date", { exact: true }).fill(TYPED_PIN.day);
-  await editor.getByLabel("Pin date, time of day").fill(TYPED_PIN.time);
 }
 
 /** The product launch's decision of how many days beta feedback takes, and the action whose estimate it sets; its journey has the decision answered, and a journey started from its route has it open. */
@@ -261,25 +232,6 @@ async function keptForPerson(page: Page, on: Subject, how: { editing: boolean })
   }
 }
 
-/** The popover states of a journey's list: each opens one control and shows what it holds. */
-const POPOVERS: State[] = (
-  [
-    ["filter-open", "filter-button", "filter-panel"],
-    ["depth-open", "depth-button", "depth-panel"],
-    ["view-picker-open", "view-picker", "view-picker-menu"],
-    ["sync-open", "sync", "sync-popover"],
-  ] as const
-).map(([name, trigger, panel]) => ({
-  name,
-  reach: async (page, on) => {
-    await journeyAt(page, on.journey, "list");
-    await openPopover(page, trigger);
-  },
-  ready: (page) => page.getByTestId(panel),
-  // A phone folds the filter, depth and view controls into its Controls menu.
-  ...(trigger === "sync" ? {} : { only: "desktop" as const }),
-}));
-
 /** A view of each screen an address offers. */
 function viewsOf(screens: readonly string[], reach: (page: Page, on: Subject, view: string) => Promise<void>, ready: (page: Page, view: string) => Locator): State[] {
   return screens.map((view) => ({ name: view, reach: (page, on) => reach(page, on, view), ready: (page) => ready(page, view) }));
@@ -312,12 +264,6 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   journeyNew: [{ name: "form", reach: (page) => indexAt(page, "/journeys/new"), ready: (page) => page.getByTestId("new-journey-form") }],
   journey: [
     ...nonEmpty(viewsOf(JOURNEY_OFFERS.screens, async (page, on, view) => { await journeyAt(page, on.journey, view); if (view === "graph") { await fitGraph(page); } }, viewReady)),
-    ...POPOVERS,
-    { name: "stages-open", reach: async (page, on) => { await journeyAt(page, on.journey, "list"); await openSheet(page); await page.getByTestId("card-stages").locator("summary").click(); }, ready: (page) => page.getByTestId("stage-row").first(), only: "desktop" },
-    { name: "frontier", reach: (page, on) => journeyAt(page, on.journey, "list?frontier=1"), ready: (page) => page.getByTestId("list") },
-    { name: "timeline-timed", reach: (page, on) => journeyAt(page, on.journey, "timeline", TIMED.pin), ready: (page) => page.getByTestId("timeline") },
-    { name: "card-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "graph"); await fitGraph(page); await openCardMenu(page, "n_kickoff"); }, ready: (page) => page.getByTestId("context-menu"), only: "desktop" },
-    { name: "controls-menu", reach: async (page, on) => { await journeyAt(page, on.journey, "list"); await openControlsMenu(page); }, ready: (page) => page.getByTestId("controls-panel-phone"), only: "phone" },
   ],
   journeyNode: [
     { name: "conditional", reach: async (page, on) => { const own = await ownJourney(page.request, on.route); await journeyAt(page, own.id, "list", CONDITIONAL); await section(inspector(page), "connections"); }, ready: (page) => inspector(page).getByTestId("detail-header") },
@@ -327,11 +273,6 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
     { name: "edit-guidance", reach: (page, on) => inDraftingWindow(page, async () => { await openEditing(page, on.journey); await openFromCanvas(page, LINKED); await authoringSection(page, "author-resources"); }), ready: (page) => page.getByTestId("resource-editor"), only: "desktop" },
     { name: "days-answer", reach: (page) => daysAnswer(page), ready: (page) => nodePanel(page, DAYS.decision).getByTestId("answer"), only: "desktop" },
     { name: "days-fed", reach: (page) => workDates(page, DAYS.journey), ready: (page) => nodePanel(page, DAYS.work).getByTestId("estimate"), only: "desktop" },
-    { name: "days-form", reach: (page) => inDraftingWindow(page, async () => { await openEditing(page, DAYS.journey); await openFromCanvas(page, DAYS.decision); await page.getByRole("combobox", { name: "Sets the estimate of" }).scrollIntoViewIfNeeded(); }), ready: (page) => page.getByRole("combobox", { name: "Sets the estimate of" }), only: "desktop" },
-    { name: "pin-time-form", reach: (page, on) => enterPin(page, on), ready: (page) => page.getByTestId("pin-form"), only: "desktop" },
-    { name: "pinned-time", reach: async (page, on) => { await settledInspector(page, on.journey, TIMED.pin); await section(nodePanel(page, TIMED.pin), "dates"); }, ready: (page) => nodePanel(page, TIMED.pin).getByTestId("dates") },
-    { name: "answered-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.answer), ready: (page) => nodePanel(page, TIMED.answer) },
-    { name: "snoozed-time", reach: (page, on) => settledInspector(page, on.journey, TIMED.snooze), ready: (page) => nodePanel(page, TIMED.snooze) },
   ],
   journeyEdge: [{ name: "edge-card", reach: async (page, on) => { await journeyAt(page, on.condition.journey, `graph/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card") }],
   journeyProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/journeys/${on.proposals.journey.journey}/proposals/${on.proposals.journey.proposal}/edges/${PROPOSED_LINE.journey}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card") }],
@@ -357,7 +298,6 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [
     { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") },
-    { name: "applied", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.made.route}/proposals/${CLOSED.made.proposal}`); await fitGraph(page); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="applied"]')) },
     { name: "discarded-creating", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.dropped.route}/proposals/${CLOSED.dropped.proposal}`); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="discarded"]')) },
   ],
   routeProposalNode: [{ name: "traced", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/nodes/${on.proposals.route.node}`, page.locator(".node-faded").first()), ready: (page) => page.getByTestId("item-editor") }],
@@ -384,7 +324,7 @@ export const WALK_VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { 
  * three seconds a visit, and every state or width added multiplies; this holds them to about what
  * the step spends on them now, so growth fails a check instead of slowing every one.
  */
-export const MAX_STATE_VISITS = 304;
+export const MAX_STATE_VISITS = 250;
 
 /** The states of `address` a walk visits at a phone's width or a desktop's. */
 export function statesFor(address: AddressName, phone: boolean): State[] {

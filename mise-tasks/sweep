@@ -7,4 +7,4 @@
 cd "$(dirname "$0")/.."
 repo=$PWD
 cd web/app
-exec "$repo/node_modules/.bin/playwright" test --project=sweep "$@"
+exec "$repo/scripts/playwright" test --project=sweep "$@"

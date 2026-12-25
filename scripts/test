@@ -19,7 +19,7 @@
 #     bound (build:wasm: cargo decides, and the bindings are rebound only if it changed) and the
 #     web build is made first if stale; each test starts a `cairn demo` of its own from the
 #     binary (scripts/demo-binary), as in the browser step.
-# No lint. The mise task runs it under the machine-wide lock (scripts/locked).
+# No lint.
 # Quiet, like the ladder: one line per part that ran, a failing test's name, output, and
 # rerun command, and the complete log in dist/ladder/filter.log. It fails when nothing matched.
 set -euo pipefail
@@ -143,7 +143,7 @@ if [ ${#specs[@]} -gt 0 ]; then
   status=0
   # The demos Playwright's tests start must not hold the terminal (descriptor 3) open.
   output=$(cd web/app && PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
-    "$ladder_timed" tests "$playwright" test --reporter=dot,json --project=chromium --pass-with-no-tests "${targets[@]}" 3>&- 2>&1) || status=$?
+    "$ladder_timed" tests "$PWD/../../scripts/playwright" test --reporter=dot,json --project=chromium --pass-with-no-tests "${targets[@]}" 3>&- 2>&1) || status=$?
   printf '%s\n' "$output"
   [ -f "$report" ] || { ladder_show "$output"; ladder_fail "Playwright wrote no report for ${specs[*]}"; }
   [ "$status" -eq 0 ] || {

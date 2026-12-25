@@ -22,20 +22,20 @@ You are changing Cairn: a feature, a fix, a refactor, tests or CI, documents, or
 - **The documents win.** If a brief, a decision, or the code contradicts a root document, follow the document and record the call in `decisions/`. The PRD wins on what, ARCHITECTURE on how, PRACTICES on code and checks, DESIGN on how screens look. A change that alters what a document says rewrites that line in the same commit. Guidance is written as principles, said once in the document that owns it.
 - **Write current state, never history.** Documents, decisions, briefs and comments say how things are now; how they came to be, what they replaced, and what introduced them belong to git. When a call changes, rewrite or delete the decision it replaces.
 - **Decide, record, keep going.** The owner is often away, so do not stop to ask. Calls that shape the design, settle what a requirement means, or touch an invariant or limit go in `decisions/`, one file each (`decisions/README.md`). Smaller calls need no record beyond the code.
-- **Simple over clever, limits not knobs**: PRACTICES' Simplicity, Scope and dependencies, and Explicit limits. A limit you hit is recorded in `decisions/` with the evidence.
+- **Simple over clever, limits not knobs**: PRACTICES' Simplicity, Scope and dependencies, and Explicit limits.
 - **Naming.** `route` is the process template; a framework's route is qualified or called by its type name.
 
 ## Review and landing
 
 - One logical commit per unit of work: the change with its tests, documents, and review fixes.
-- Before it lands, an independent reviewer reviews the whole change (`mise run review`). Verify each finding against the code, fix the valid ones, and record one that changes a document or a design call like any other call. A second round reviews only the fixes, when the first found something severe, several medium findings, or the fixes were large.
+- Before it lands, an independent reviewer reviews the whole change (`mise run review`). Verify each finding against the code, fix the valid ones, and record one that changes a document or a design call like any other call. Fix every P0-P2 finding and every plan item left undone; take lower findings that improve the change and decline the rest with a reason. A second round reviews only the fixes, when the first found a P0-P2 finding or an undone plan item; stop after two rounds and report anything left to the owner.
 - Land onto current main with `mise run land`: it rebases, runs `check:fast`, and moves main. While main's newest CI run is red it takes only a fix. Once a unit lands, push main, move the default workspace to the new main when its working copy is empty, and remove the unit's workspace; do not park finished work.
 
 ## Repository conventions
 
 - Version control is jj, not git. Commit only your own files.
 - A recurring agent job is a skill in `.agents/skills/`.
-- Commit messages: a short imperative title (at most 72 characters), and a body wrapped at 72 columns only when the title leaves the why unsaid. No verification runs, test names, timings, sizes, review notes, lists of design calls, or internal ids. A commit adding a dependency says why in one line.
+- Commit messages: use a clear, specific imperative title (at most 72 characters) that says what changed in plain words, and a short body wrapped at 72 columns explaining the motivation and user/agent impact whenever the title alone is not self-explanatory. No verification runs, test names, timings, sizes, review notes, lists of design calls, or internal ids. A commit adding a dependency says why in one line.
 - ASCII punctuation in documents and comments.
 
 ## Talking with people

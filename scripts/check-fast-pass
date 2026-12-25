@@ -1,0 +1,7 @@
+#!/usr/bin/env -S bash -euo pipefail
+# Prints what a passing `mise run check:fast` vouches for: main's commit and the working copy as a
+# diff from it, hashed. check:fast records it (dist/check-fast.pass) and mise run land compares it,
+# so a landing whose rebase moved nothing does not run the same check again. Fails outside a jj
+# workspace.
+cd "$(dirname "$0")/.."
+{ jj log -r main --no-graph -T 'commit_id'; jj diff --git --from main --to @; } | sha256sum

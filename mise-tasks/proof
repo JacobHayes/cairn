@@ -13,4 +13,4 @@ repo=$PWD
 dir=$(realpath -e "${1:?usage: mise run proof <dir> [playwright test args...]}")
 shift
 cd web/app
-CAIRN_PROOF_DIR=$dir exec "$repo/node_modules/.bin/playwright" test -c playwright.proof.config.ts "$@"
+CAIRN_PROOF_DIR=$dir exec "$repo/scripts/playwright" test -c playwright.proof.config.ts "$@"

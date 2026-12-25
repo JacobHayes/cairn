@@ -2,4 +2,4 @@
 #MISE description="The whole validation: lint, then the unit tests, then generated-files freshness, then property, integration, cost, and browser tests and the RustSec advisories side by side; stops at the first failing stage; CI runs it a part per runner with --part NAME (scripts/ladder --parts)"
 # cargo-deny does not publish an Intel Mac binary.
 mise lock --check --platform linux-x64,linux-arm64,linux-x64-musl,linux-arm64-musl,macos-arm64,windows-x64
-exec scripts/locked scripts/ladder "$@"
+exec scripts/ladder "$@"

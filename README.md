@@ -114,7 +114,8 @@ covers configuration, sign-in, proxies, upgrades, and backups.
 Tools are pinned in `mise.toml`; tasks live in `mise-tasks/` (`mise tasks` lists them).
 
 ```sh
-mise run check:fast   # the inner loop: lint and the tests the change touches
+mise run check:fast   # before landing: lint and the tests the change touches
+mise run check:fast X # while working: only the tests matching X
 mise run check        # everything; CI runs it on every push
 mise run gen          # regenerate the generated files
 mise run screenshots  # a picture of every screen state, to dist/screenshots/

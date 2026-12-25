@@ -1,6 +1,6 @@
 # Pinned tools (PRACTICES, Dependencies are deliberate: each tool earns its place) and
 # settings. Tasks are files under mise-tasks/: `check` runs the whole validation
-# ladder, `check:fast` the inner loop (the steps are scripts/steps/), `gen` every generator.
+# ladder, `check:fast` the gate before landing (the steps are scripts/steps/; with a filter, the inner loop), `gen` every generator.
 
 [env]
 CAIRN_REVIEW_MODEL = "gpt-6.2-sol"
