@@ -43,7 +43,7 @@ export function useNewNodeCheck(title: string, nodeCount: number): NewNodeCheck 
 /** The kind, the title with its message, and the container, each under its label. */
 export function NewNodeFields({ values, onChange, tree, check }: { values: NewNodeValues; onChange: (next: NewNodeValues) => void; tree: Tree; check: NewNodeCheck }) {
   const { checks, message, problem } = check;
-  const containers = nodesByPath(tree).filter((node) => canHoldChildren(node.kind));
+  const containers = nodesByPath(tree).filter((node) => canHoldChildren(node));
   return (
     <>
       <Labelled label="Kind"><Picker aria-label="Kind" value={values.kind} options={KINDS.map(kindOption)} onChange={(event) => { onChange({ ...values, kind: event.target.value as NodeKind }); }} /></Labelled>

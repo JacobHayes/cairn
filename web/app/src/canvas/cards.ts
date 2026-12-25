@@ -77,7 +77,7 @@ export function cardRows(card: Card): CardRows {
   return {
     head: true,
     title: titleLinesOf(card.title),
-    body: journey?.body !== undefined,
+    body: journey?.body !== undefined || card.route?.includes !== undefined,
     foot: (journey !== undefined && (journey.foot !== undefined || journey.owner !== undefined)) || card.route?.foot !== undefined,
     marker: card.hiddenPrerequisites.length > 0,
   };

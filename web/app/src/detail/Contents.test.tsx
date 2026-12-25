@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { builtJourney, loadedEngine } from "../authoring/engine.test-support.ts";
 import type { Mutation } from "../authoring/graph.ts";
-import { ContentsRow } from "./Contents.tsx";
+import { ContentsRow, IncludesFactView } from "./Contents.tsx";
 import { nodeDetail } from "./model.ts";
 import type { NodeWrite } from "./write.ts";
 
@@ -55,5 +55,45 @@ describe("the Contents checkbox", () => {
       // Its guard fails: the detail's Mark done... takes the evidence first.
       n_needs_note: undefined,
     });
+  });
+});
+
+describe("IncludesFactView (A21)", () => {
+  it("links an active included route and states its latest version", () => {
+    const markup = renderToStaticMarkup(
+      <MemoryRouter>
+        <IncludesFactView
+          routeId="security-review"
+          routes={[{ header: { id: "security-review", name: "Security review" }, latest_version: 3, revision: 3, open_proposals: 0 }]}
+        />
+      </MemoryRouter>,
+    );
+    expect(markup).toContain('href="/routes/security-review"');
+    expect(markup).toContain("Security review");
+    expect(markup).toContain("A journey started from this route copies its latest version, version 3.");
+    expect(markup).not.toContain('data-testid="includes-warning"');
+  });
+
+  it("shows a warning callout when the included route is retired", () => {
+    const markup = renderToStaticMarkup(
+      <MemoryRouter>
+        <IncludesFactView
+          routeId="security-review"
+          routes={[{ header: { id: "security-review", name: "Security review", retired: true }, latest_version: 2, revision: 2, open_proposals: 0 }]}
+        />
+      </MemoryRouter>,
+    );
+    expect(markup).toContain("callout-warn");
+    expect(markup).toContain("Security review is retired, so no journey can start from this route until the include changes.");
+  });
+
+  it("shows a warning callout when the included route was deleted", () => {
+    const markup = renderToStaticMarkup(
+      <MemoryRouter>
+        <IncludesFactView routeId="security-review" routes={[]} />
+      </MemoryRouter>,
+    );
+    expect(markup).toContain("callout-warn");
+    expect(markup).toContain("The included route was deleted, so no journey can start from this route until the include changes.");
   });
 });

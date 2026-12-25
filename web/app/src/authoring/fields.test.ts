@@ -74,10 +74,26 @@ describe("fieldsOf (A1a)", () => {
       expect([field, has]).toEqual([field, offered.has(field) || field === "parent"]);
     }
   });
+
+  it("offers includes on route groups and omits it on journey groups (A21)", () => {
+    expect(fieldsOf("group")).toContain("includes");
+    expect(fieldsOf("group", undefined, { journey: false })).toContain("includes");
+    expect(fieldsOf("group", undefined, { journey: true })).not.toContain("includes");
+    expect(fieldsOf("action")).not.toContain("includes");
+  });
 });
 
 describe("changesOf", () => {
   const deliverable: GraphNode = { key: "n_report", id: "report", kind: "deliverable", title: "Report", estimate: 3 };
+
+  it("sends set_node_field includes on a route group and omits it on a journey group (A21)", () => {
+    const group: GraphNode = { key: "n_sec", id: "sec", kind: "group", title: "Security" };
+    const draft: NodeDraft = { ...draftOf(group), includes: "security-review" };
+    expect(changesOf(group, draft)).toEqual([
+      { field: "includes", mutation: { op: "set_node_field", node: "n_sec", value: { includes: "security-review" } } },
+    ]);
+    expect(changesOf(group, draft, undefined, { journey: true })).toEqual([]);
+  });
 
   it("sends nothing for an unchanged draft", () => {
     expect(changesOf(deliverable, draftOf(deliverable))).toEqual([]);

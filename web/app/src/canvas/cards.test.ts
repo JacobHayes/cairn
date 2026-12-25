@@ -1,7 +1,8 @@
 // A zoomed-out container head's title: as large as lets the whole of it show, and the chip only when it costs the title nothing.
 import { describe, expect, it } from "vitest";
 
-import { CARD_WIDTH_PX, TITLE_FIT_MIN_PX, headChipFits, headTitleBox, titleFitPx, titleLines, titleLinesOf, TITLE_LINES_MAX } from "./cards.ts";
+import { BODY_PX, CARD_WIDTH_PX, ROW_GAP_PX, TITLE_FIT_MIN_PX, cardHeight, cardRows, headChipFits, headTitleBox, titleFitPx, titleLines, titleLinesOf, TITLE_LINES_MAX } from "./cards.ts";
+import type { Card } from "./model.ts";
 
 describe("titleFitPx", () => {
   const box = headTitleBox(CARD_WIDTH_PX, 112, false);
@@ -53,5 +54,30 @@ describe("headChipFits", () => {
 
   it("drops the chip beside a title whose one word is wider than the head, so the cut word keeps the room", () => {
     expect(headChipFits("Unbroken".concat("x".repeat(240)), 7, wide, 0.3)).toBe(false);
+  });
+});
+
+describe("cardRows for route includes (A21)", () => {
+  const base: Card = {
+    key: "n_dp",
+    kind: "group",
+    title: "Data protection",
+    parent: undefined,
+    stage: true,
+    collapsed: false,
+    rolledUp: [],
+    hiddenPrerequisites: [],
+    matched: false,
+    journey: undefined,
+  };
+
+  it("counts route includes as a body row without dropping the date-rule foot row", () => {
+    const plain = cardRows({ ...base, route: { foot: "Due before Launch" } });
+    const withIncludes = cardRows({ ...base, route: { foot: "Due before Launch", includes: "Includes Security review" } });
+    expect(plain.body).toBe(false);
+    expect(plain.foot).toBe(true);
+    expect(withIncludes.body).toBe(true);
+    expect(withIncludes.foot).toBe(true);
+    expect(cardHeight(withIncludes) - cardHeight(plain)).toBe(BODY_PX + ROW_GAP_PX);
   });
 });

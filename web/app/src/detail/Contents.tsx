@@ -1,7 +1,16 @@
-// C8: Fold 3 (Contents) — a node's children, and whether a placeholder notes "Each journey
-// breaks this down." When live, work (actions and deliverables) is checked off and unchecked in
-// place; when !live (route / route proposal), children are plain links without live state.
-import { useCaller } from "../data/react.ts";
+// C8, A21: Fold 3 (Contents) — a node's children, whether a placeholder notes "Each journey
+// breaks this down.", and on a route group that includes another route, the Includes fact.
+// When live, work (actions and deliverables) is checked off and unchecked in place; when !live
+// (route / route proposal), children are plain links without live state.
+import { Link } from "react-router";
+
+import type { Schema } from "@cairn/client";
+
+import { valueOf } from "../data/keyed-read.ts";
+import { routeIndex } from "../data/reads.ts";
+import { useCaller, useLive } from "../data/react.ts";
+import { routePath } from "../routes/address.ts";
+import { startsJourneys } from "../routes/model.ts";
 import { statusTone, statusWord } from "../status/words.ts";
 import { Badge } from "../ui/kit.tsx";
 import { Words } from "../ui/Words.tsx";
@@ -49,6 +58,48 @@ export function ContentsRow({
   );
 }
 
+/** A21: what a route group's include names, its version sentence, or a warning when retired or deleted. */
+export function IncludesFactView({ routeId, routes }: { routeId: string; routes: readonly Schema<"RouteSummary">[] | undefined }) {
+  if (routes === undefined) {
+    return (
+      <span className="muted small" data-testid="includes-route">
+        Includes <Link to={routePath(routeId)}>{routeId}</Link>
+      </span>
+    );
+  }
+  const entry = routes.find((route) => route.header.id === routeId);
+  if (entry === undefined) {
+    return (
+      <div className="stack" data-testid="includes-fact">
+        <p className="callout callout-warn" data-testid="includes-warning">
+          The included route was deleted, so no journey can start from this route until the include changes.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="stack" data-testid="includes-fact">
+      <span data-testid="includes-route">
+        Includes <Link to={routePath(routeId)}>{entry.header.name}</Link>
+      </span>
+      {startsJourneys(entry.header) ? (
+        <span className="muted small" data-testid="includes-note">
+          A journey started from this route copies its latest version, version {entry.latest_version}.
+        </span>
+      ) : (
+        <p className="callout callout-warn" data-testid="includes-warning">
+          {entry.header.name} is retired, so no journey can start from this route until the include changes.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function IncludesFact({ routeId }: { routeId: string }) {
+  const indexed = valueOf(useLive("routes", routeIndex).view);
+  return <IncludesFactView routeId={routeId} routes={indexed} />;
+}
+
 /** Body of Fold 3 (Contents), reused for current and proposal Was blocks. */
 export function ContentsBody({
   view,
@@ -64,6 +115,9 @@ export function ContentsBody({
   const write = useNodeWrite(view, `contents:${detail.node.key}`, detail.node.key);
   const { caller } = useCaller();
   const { children, node } = detail;
+  if (!live && node.kind === "group" && node.includes != null) {
+    return <IncludesFact routeId={node.includes} />;
+  }
   const placeholder = node.placeholder === true;
   if (children.length === 0 && !placeholder) {
     return <span className="muted small">None.</span>;
@@ -113,7 +167,8 @@ export function Contents({
 }) {
   const { children, node } = detail;
   const placeholder = node.placeholder === true;
-  if (children.length === 0 && !placeholder && !changed) {
+  const hasIncludes = !live && node.kind === "group" && node.includes != null;
+  if (children.length === 0 && !placeholder && !hasIncludes && !changed) {
     return null;
   }
   return (

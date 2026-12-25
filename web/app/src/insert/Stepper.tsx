@@ -96,7 +96,7 @@ function NodePicks({ label, authored, chosen, onChange }: { label: string; autho
 }
 
 function PlaceStep({ authored, plan, choices, onChange }: { authored: JourneyAuthored; plan: Plan; choices: Choices; onChange: (next: Partial<Choices>) => void }) {
-  const containers = nodesByPath(authored.tree).filter((node) => canHoldChildren(node.kind));
+  const containers = nodesByPath(authored.tree).filter((node) => canHoldChildren(node));
   return (
     <div className="stack" data-testid="step-place">
       <label className="stack">

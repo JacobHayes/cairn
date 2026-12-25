@@ -31,9 +31,9 @@ export function isLeaf(kind: NodeKind): boolean {
   return LEAF_KINDS.includes(kind);
 }
 
-/** A2: every kind but the leaves may hold children of any kind. */
-export function canHoldChildren(kind: NodeKind): boolean {
-  return !isLeaf(kind);
+/** A2, A21: every kind but the leaves may hold children, except a group that includes another route. */
+export function canHoldChildren(subject: NodeKind | Pick<GraphNode, "kind" | "includes">): boolean {
+  return typeof subject === "string" ? !isLeaf(subject) : !isLeaf(subject.kind) && subject.includes == null;
 }
 
 const cardinality = (multi: boolean | undefined): "single" | "multi" => (multi === true ? "multi" : "single");
@@ -136,10 +136,10 @@ export function nodesByPath(tree: Tree, kind?: NodeKind): GraphNode[] {
   return nodes.sort((left, right) => (paths.get(left.key) ?? "").localeCompare(paths.get(right.key) ?? ""));
 }
 
-/** A2: where `key` may move: the root or a container that is neither it nor inside it. */
+/** A2, A21: where `key` may move: the root or a container that is neither it, inside it, nor an include group. */
 export function moveTargets(tree: Tree, key: string): GraphNode[] {
   const below = new Set(descendantsOf(tree, key).map((node) => node.key));
-  return nodesByPath(tree).filter((node) => canHoldChildren(node.kind) && node.key !== key && !below.has(node.key));
+  return nodesByPath(tree).filter((node) => canHoldChildren(node) && node.key !== key && !below.has(node.key));
 }
 
 /**

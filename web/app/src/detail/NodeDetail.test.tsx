@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { builtJourney, loadedEngine } from "../authoring/engine.test-support.ts";
 import type { Mutation } from "../authoring/graph.ts";
-import { journeyAuthored, type Authored } from "../authoring/target.ts";
+import { journeyAuthored, routeAuthored, type Authored } from "../authoring/target.ts";
 import { FakeDeriver, FakeHost } from "../data/fake.test-support.ts";
 import { SessionContext } from "../data/react.ts";
 import { Session } from "../data/session.ts";
@@ -319,5 +319,68 @@ describe("NodePanel in edit mode (in-place editors)", () => {
 
     const withoutUndo = renderPanel(view, "n_work", { live: false, authored });
     expect(withoutUndo).not.toContain('data-testid="undo-node-changes"');
+  });
+});
+
+describe("NodePanel route includes (A21)", () => {
+  it("renders Includes in Contents, diffs it under a proposal, and offers Includes a route only on route groups", () => {
+    const base = allFieldsView();
+    const stageDerived = base.derived.nodes.n_stage;
+    if (stageDerived === undefined) {
+      throw new Error("missing derived n_stage");
+    }
+    const withInclude: Ready = {
+      ...base,
+      journey: {
+        ...base.journey,
+        graph: {
+          ...base.journey.graph,
+          nodes: [
+            ...(base.journey.graph.nodes ?? []),
+            { key: "n_dp", id: "data-protection", kind: "group", title: "Data protection", includes: "security-review" },
+          ],
+        },
+      },
+      derived: { ...base.derived, nodes: { ...base.derived.nodes, n_dp: stageDerived } },
+    };
+    const readMarkup = renderPanel(withInclude, "n_dp", { live: false });
+    expect(readMarkup).toContain('data-testid="contents"');
+    expect(readMarkup).toContain('data-testid="includes-route"');
+    expect(readMarkup).toContain('href="/routes/security-review"');
+
+    const beforeNoInclude: Ready = {
+      ...withInclude,
+      journey: {
+        ...withInclude.journey,
+        graph: {
+          ...withInclude.journey.graph,
+          nodes: (withInclude.journey.graph.nodes ?? []).map((each) => (each.key === "n_dp" ? { key: "n_dp", id: "data-protection", kind: "group" as const, title: "Data protection" } : each)),
+        },
+      },
+    };
+    expect(changedSections(beforeNoInclude, withInclude, "n_dp").has("contents")).toBe(true);
+    const diffMarkup = renderPanel(withInclude, "n_dp", { live: false, layer: { mark: { kind: "changed" }, before: beforeNoInclude } });
+    expect(diffMarkup).toContain('data-testid="fold-changed"');
+    expect(diffMarkup).toContain('data-testid="fold-was"');
+    expect(diffMarkup).toContain("None.");
+
+    const routeTarget = routeAuthored(
+      { header: { id: "product-launch", name: "Product launch" }, revision: 1, versions: [1] },
+      withInclude.journey.graph,
+      1,
+      withInclude.inputs.deployment,
+      withInclude.key.today,
+      undefined,
+    );
+    const editEmptyGroup = renderPanel(withInclude, "n_dp", { live: false, authored: routeTarget });
+    expect(editEmptyGroup).toContain("Includes a route");
+    expect(editEmptyGroup).not.toContain("Only an empty group can include a route");
+
+    const editNonEmptyGroup = renderPanel(withInclude, "n_stage", { live: false, authored: routeTarget });
+    expect(editNonEmptyGroup).toContain("Includes a route");
+    expect(editNonEmptyGroup).toContain("Only an empty group can include a route");
+
+    const journeyEditGroup = renderPanel(withInclude, "n_stage", { live: true, authored: journeyAuthored(withInclude) });
+    expect(journeyEditGroup).not.toContain("Includes a route");
   });
 });

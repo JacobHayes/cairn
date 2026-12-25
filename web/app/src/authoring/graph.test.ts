@@ -2,7 +2,7 @@
 import type { Schema } from "@cairn/client";
 import { describe, expect, it } from "vitest";
 
-import { moveTargets, treeOf } from "./graph.ts";
+import { canHoldChildren, moveTargets, treeOf } from "./graph.ts";
 import { mintKey, slugOf, uniqueId } from "./keys.ts";
 
 describe("moveTargets (A2)", () => {
@@ -15,6 +15,16 @@ describe("moveTargets (A2)", () => {
       { key: "n_e", id: "e", kind: "group", title: "E" },
     ];
     expect(moveTargets(treeOf({ nodes }), "n_b").map((node) => node.key)).toEqual(["n_a", "n_e"]);
+  });
+
+  it("excludes groups that include another route from canHoldChildren and moveTargets (A21)", () => {
+    const plain: Schema<"Node"> = { key: "n_plain", id: "plain", kind: "group", title: "Plain" };
+    const inc: Schema<"Node"> = { key: "n_inc", id: "inc", kind: "group", title: "Included", includes: "security-review" };
+    const task: Schema<"Node"> = { key: "n_task", id: "task", kind: "action", title: "Task" };
+    expect(canHoldChildren(plain)).toBe(true);
+    expect(canHoldChildren(inc)).toBe(false);
+    expect(canHoldChildren("group")).toBe(true);
+    expect(moveTargets(treeOf({ nodes: [plain, inc, task] }), "n_task").map((node) => node.key)).toEqual(["n_plain"]);
   });
 });
 

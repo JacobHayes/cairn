@@ -6,10 +6,11 @@ import { useState } from "react";
 
 import { ANSWER_TYPES, DEFAULT_WEIGHT, type Schema } from "@cairn/client";
 
+import { useRouteLookup, useRouteOffers } from "../insert/read.ts";
 import { choiceId, choiceLabel, type Choice } from "../status/answer.ts";
 import { Button, Input } from "../ui/kit.tsx";
 import { fieldsOf, type FormField, type NodeDraft } from "./fields.ts";
-import { nodesFor, rolesForFill, type AnswerType, type NodeKind, type Role, type Tree } from "./graph.ts";
+import { childrenOf, nodesFor, rolesForFill, type AnswerType, type NodeKind, type Role, type Tree } from "./graph.ts";
 import { slugOf, uniqueId } from "./keys.ts";
 import { FieldBox, Picker, type FieldNotes } from "./parts.tsx";
 
@@ -33,6 +34,10 @@ export interface FieldsProps {
   ticked?: readonly Schema<"ChecklistItem">[];
   /** The checklist's new-item text, kept with the form's draft so a reload does not lose it. */
   newItem: NewItem;
+  /** True when editing a journey node (omits route-only fields such as `includes`). */
+  journey?: boolean;
+  /** Route id currently being edited, excluded from the `includes` picker so a route does not offer itself. */
+  currentRoute?: string | undefined;
 }
 
 const ANSWER_TYPE_WORDS: Record<AnswerType, string> = {
@@ -47,9 +52,9 @@ const ANSWER_TYPE_WORDS: Record<AnswerType, string> = {
 };
 const ANSWER_TYPE_OPTIONS = ANSWER_TYPES.map((value) => ({ value, label: ANSWER_TYPE_WORDS[value] }));
 
-/** Whether the kind (and answer type) has `field`, so its control is offered (A1a). */
-export function has(props: Pick<FieldsProps, "kind" | "draft">, field: FormField): boolean {
-  return fieldsOf(props.kind, props.draft.answer_type).includes(field);
+/** Whether the kind (and answer type) has `field`, so its control is offered (A1a, A21). */
+export function has(props: Pick<FieldsProps, "kind" | "draft" | "journey">, field: FormField): boolean {
+  return fieldsOf(props.kind, props.draft.answer_type, { journey: props.journey }).includes(field);
 }
 
 function Text({ props, field, label, area = false }: { props: FieldsProps; field: "id" | "title" | "description" | "prompt" | "help"; label: string; area?: boolean }) {
@@ -97,6 +102,41 @@ export function BasicsFields({ props }: { props: FieldsProps }) {
       {has(props, "final") ? <Flag props={props} field="final" label="The final milestone" /> : null}
       {has(props, "auto_done") ? <Flag props={props} field="auto_done" label="Marks itself done on its date" /> : null}
     </>
+  );
+}
+
+/** A21: a route group's included route, disabled while the group holds children of its own. */
+export function IncludeFields({ props }: { props: FieldsProps }) {
+  const { offers } = useRouteOffers();
+  const lookup = useRouteLookup();
+  if (!has(props, "includes")) {
+    return null;
+  }
+  const hasChildren = childrenOf(props.tree, props.nodeKey).length > 0;
+  const options = offers
+    .filter((offer) => offer.id !== props.currentRoute)
+    .map((offer) => ({ value: offer.id, label: offer.name }));
+  if (props.draft.includes !== "" && !options.some((option) => option.value === props.draft.includes)) {
+    const found = lookup(props.draft.includes);
+    const label = found === undefined ? props.draft.includes : found === "gone" ? `${props.draft.includes} (deleted)` : `${found.name} (retired)`;
+    options.unshift({ value: props.draft.includes, label });
+  }
+  return (
+    <FieldBox label="Includes a route" place="includes" notes={props.notes("includes")}>
+      <Picker
+        aria-label="Includes a route"
+        value={props.draft.includes}
+        none="Nothing"
+        disabled={hasChildren}
+        options={options}
+        onChange={(event) => { props.change({ includes: event.target.value }); }}
+      />
+      {hasChildren ? (
+        <span className="muted small" data-testid="includes-hint">
+          Only an empty group can include a route
+        </span>
+      ) : null}
+    </FieldBox>
   );
 }
 

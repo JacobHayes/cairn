@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { canHoldChildren, type GraphNode } from "../authoring/graph.ts";
-import { BasicsFields, CompletionFields, DecisionFields, has, WeightFields } from "../authoring/NodeFields.tsx";
+import { BasicsFields, CompletionFields, DecisionFields, has, IncludeFields, WeightFields } from "../authoring/NodeFields.tsx";
 import { holds, NodeFormFoot, Relevance, Rules, useNodeForm } from "../authoring/NodeForm.tsx";
 import { ResourceEditor } from "../authoring/ResourceEditor.tsx";
 import { Breakdown, EdgesEditor, ParticipationWiring, PlaceEditor, RemoveNode } from "../authoring/StructureEditors.tsx";
@@ -181,6 +181,9 @@ function EditStructureFolds({ view, detail, live, changed, before, authored, aut
   const hasCondition = authoredNode.relevant_when != null;
   const appliesProblem = holds(form.fields, ["relevant_when"]);
   const breaksDown = isWork(authoredNode);
+  const editsIncludes = has(form.fields, "includes");
+  const includesProblem = holds(form.fields, ["includes"]);
+  const contentsSummary = detail.children.length > 0 ? String(detail.children.length) : authoredNode.includes != null ? undefined : "None";
   const reqCount = (authoredNode.requires ?? []).length;
   return (
     <>
@@ -194,8 +197,9 @@ function EditStructureFolds({ view, detail, live, changed, before, authored, aut
         <Relevance props={form.fields} />
       </Section>
       {canHoldChildren(node.kind) ? (
-        <Section title="Contents" summary={detail.children.length === 0 ? "None" : String(detail.children.length)} open={authoredNode.placeholder === true || detail.children.length > 0 || changed.has("contents")} changed={changed.has("contents")} was={changed.has("contents") && before !== undefined ? <ContentsBody view={before.view} detail={before.detail} live={live} readOnly /> : undefined} fold={foldKey(node.kind, "contents")} testId="contents">
-          {detail.children.length > 0 ? <ContentsBody view={view} detail={detail} live={live} readOnly /> : breaksDown ? null : <span className="muted small">None</span>}
+        <Section title="Contents" summary={contentsSummary} open={authoredNode.placeholder === true || authoredNode.includes != null || detail.children.length > 0 || includesProblem || changed.has("contents")} changed={changed.has("contents")} was={changed.has("contents") && before !== undefined ? <ContentsBody view={before.view} detail={before.detail} live={live} readOnly /> : undefined} fold={includesProblem ? undefined : foldKey(node.kind, "contents")} testId="contents">
+          {detail.children.length > 0 ? <ContentsBody view={view} detail={detail} live={live} readOnly /> : breaksDown || editsIncludes ? null : <span className="muted small">None</span>}
+          {editsIncludes ? <IncludeFields props={form.fields} /> : null}
           {breaksDown ? <Breakdown authored={authored} node={authoredNode} /> : null}
         </Section>
       ) : null}

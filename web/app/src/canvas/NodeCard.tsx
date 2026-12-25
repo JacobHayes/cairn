@@ -348,6 +348,23 @@ function TitleRow({ card, rows, head }: { card: Card; rows: CardRows; head?: { b
   );
 }
 
+/** The card's one secondary body line: journey state body, or a route group's included route. */
+function CardBodyRow({ card }: { card: Card }) {
+  if (card.journey?.body !== undefined) {
+    return <Body body={card.journey.body} />;
+  }
+  if (card.route?.includes !== undefined) {
+    return (
+      <Tip tip={card.route.includes} kind="cut">
+        <div className="node-body-line node-depends" data-testid="card-includes">
+          {card.route.includes}
+        </div>
+      </Tip>
+    );
+  }
+  return null;
+}
+
 /** `NodeCard`: one node on the canvas, drawn as cards.ts sized it. */
 export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
   const { card, overlay, selected, picked, header, faded, edgeEnd } = data;
@@ -386,7 +403,7 @@ export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
         <div className="node-inner nokey" style={{ height: "100%" }}>
           <Head card={card} collapsible={data.collapsible} mark={mark} />
           <TitleRow card={card} rows={rows} />
-          {journey?.body === undefined ? null : <Body body={journey.body} />}
+          <CardBodyRow card={card} />
           <Foot card={card} />
           <Marker card={card} />
         </div>
@@ -396,7 +413,7 @@ export function NodeCard({ data, width, height }: NodeProps<CardNode>) {
           <div className="node-inner nokey" style={{ height: header - BORDER_PX - (rows.marker ? MARKER_ROW_PX : 0) }}>
             <Head card={card} collapsible={data.collapsible} mark={mark} />
             <TitleRow card={card} rows={rows} head={{ box: headTitleBox(width ?? 0, header, rows.marker), chip: card.stage && journey !== undefined }} />
-            {journey?.body === undefined ? null : <Body body={journey.body} />}
+            <CardBodyRow card={card} />
             <Foot card={card} owner={false} />
           </div>
           {rows.marker ? (

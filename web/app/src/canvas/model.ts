@@ -64,10 +64,12 @@ export interface Here {
   mine: boolean;
 }
 
-/** What a route's card says instead of a state: its date rule in words. */
+/** What a route's card says instead of a state: its date rule in words, and any included route. */
 export interface RouteMarks {
   /** The one foot line: "Due 14 days before Decision meeting". */
   foot: string | undefined;
+  /** A21: the included route on a route group: "Includes Security review" or "Includes a deleted route". */
+  includes?: string | undefined;
 }
 
 /** One card on the canvas. Journey fields are absent on a route's graph, which has no state. */

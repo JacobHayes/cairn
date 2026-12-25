@@ -5,7 +5,7 @@
 // `feeds_milestone` on a date). A saved draft is the one-field mutations of what changed;
 // an answer-type change replaces the node whole, the only way the engine takes one (B7:
 // a shape change).
-import { ANSWER_TYPE_FIELDS, FLAG_DEFAULTS, KIND_FIELDS, NODE_FIELDS, type KindFieldName } from "@cairn/client";
+import { ANSWER_TYPE_FIELDS, FLAG_DEFAULTS, KIND_FIELDS, NODE_FIELDS, ROUTE_ONLY_FIELDS, type KindFieldName } from "@cairn/client";
 import type { Schema } from "@cairn/client";
 
 import type { Choice } from "../status/answer.ts";
@@ -20,13 +20,16 @@ export type FormField = NodeField | "answer_type";
 
 const kindFieldNames: ReadonlySet<string> = new Set(Object.values(KIND_FIELDS).flat());
 
+const routeOnlyFieldNames: ReadonlySet<string> = new Set(ROUTE_ONLY_FIELDS);
+
 /** The fields every kind has: the node fields that no kind alone has, except the move (`parent`), which has its own control. */
 const SHARED: readonly FormField[] = NODE_FIELDS.filter((field) => !kindFieldNames.has(field) && field !== "parent");
 
-/** A1a: the fields a node of `kind` (a decision of `answer`) has, in the order its form shows them (the engine's table). */
-export function fieldsOf(kind: NodeKind, answer: AnswerType = "boolean"): FormField[] {
+/** A1a, A21: the fields a node of `kind` (a decision of `answer`) has, in the order its form shows them (the engine's table). Route-only fields are omitted on journeys. */
+export function fieldsOf(kind: NodeKind, answer: AnswerType = "boolean", options?: { journey?: boolean | undefined }): FormField[] {
   const own: readonly KindFieldName[] = kind === "decision" ? ANSWER_TYPE_FIELDS[answer] : KIND_FIELDS[kind];
-  return [...SHARED, ...own];
+  const all: FormField[] = [...SHARED, ...own];
+  return options?.journey === true ? all.filter((field) => !routeOnlyFieldNames.has(field)) : all;
 }
 
 /** A node form's values as typed: text fields as text, flags as flags, references as keys ("" for none). */
@@ -133,7 +136,7 @@ export interface FieldMutation {
 }
 
 /** The node as the draft makes it, for an answer-type change (a whole-node replace). */
-export function nodeFrom(node: GraphNode, draft: NodeDraft): GraphNode {
+export function nodeFrom(node: GraphNode, draft: NodeDraft, options?: { journey?: boolean | undefined }): GraphNode {
   const next: GraphNode = { key: node.key, kind: node.kind, id: draft.id, title: draft.title };
   const set = (field: NodeField) => {
     const value = Object.values(valueOf(field, draft))[0] as unknown;
@@ -141,7 +144,7 @@ export function nodeFrom(node: GraphNode, draft: NodeDraft): GraphNode {
       Object.assign(next, { [field]: value });
     }
   };
-  for (const field of fieldsOf(node.kind, draft.answer_type)) {
+  for (const field of fieldsOf(node.kind, draft.answer_type, options)) {
     if (field !== "answer_type" && field !== "id" && field !== "title") {
       set(field);
     }
@@ -164,13 +167,13 @@ export function nodeFrom(node: GraphNode, draft: NodeDraft): GraphNode {
  * when the answer type changed. With `only`, just the fields its author touched count, so a
  * field changed elsewhere since (H5) is never sent back as it was.
  */
-export function changesOf(node: GraphNode, draft: NodeDraft, only?: ReadonlySet<FormField>): FieldMutation[] {
+export function changesOf(node: GraphNode, draft: NodeDraft, only?: ReadonlySet<FormField>, options?: { journey?: boolean | undefined }): FieldMutation[] {
   const touched = (field: FormField) => only === undefined || only.has(field);
   if (node.kind === "decision" && touched("answer_type") && draft.answer_type !== (node.answer_type ?? "boolean")) {
-    return [{ field: "answer_type", mutation: { op: "replace_node", node: nodeFrom(node, draft) } }];
+    return [{ field: "answer_type", mutation: { op: "replace_node", node: nodeFrom(node, draft, options) } }];
   }
   const before = draftOf(node);
-  return fieldsOf(node.kind, draft.answer_type).flatMap((field): FieldMutation[] => {
+  return fieldsOf(node.kind, draft.answer_type, options).flatMap((field): FieldMutation[] => {
     if (field === "answer_type" || !touched(field)) {
       return [];
     }

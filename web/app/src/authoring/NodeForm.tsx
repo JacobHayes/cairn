@@ -108,10 +108,12 @@ export function useNodeForm(authored: Authored, node: GraphNode) {
   const [kept, setKept] = useDraft<Kept>(`node-form:${domainOf(authored)}:${node.key}`);
   const edits = kept?.edits ?? {};
   const draft: NodeDraft = { ...draftOf(node), ...edits };
+  const journey = isJourney(authored);
+  const currentRoute = "route" in authored.target ? authored.target.route : undefined;
   // Text typed in the new-item field and not yet added goes with Save as an item, so one press saves it (the field itself still shows it until it is added).
   const typed = typedItem(draft.checklist, ticked(authored, node).map((item) => item.id), kept?.newItem ?? "");
-  const sending: NodeDraft = typed === undefined || !has({ kind: node.kind, draft }, "checklist") ? draft : { ...draft, checklist: [...draft.checklist, typed] };
-  const changes = changesOf(node, sending, new Set([...Object.keys(edits), ...(sending === draft ? [] : ["checklist"])] as FormField[]));
+  const sending: NodeDraft = typed === undefined || !has({ kind: node.kind, draft, journey }, "checklist") ? draft : { ...draft, checklist: [...draft.checklist, typed] };
+  const changes = changesOf(node, sending, new Set([...Object.keys(edits), ...(sending === draft ? [] : ["checklist"])] as FormField[]), { journey });
   const form = useDraftProblems(node.kind, sending);
   const { checked, problems } = form;
   const sendable = changes.length > 0 && checked && Object.keys(problems).length === 0;
@@ -147,7 +149,7 @@ export function useNodeForm(authored: Authored, node: GraphNode) {
     setKept(undefined);
     write.dismiss();
   };
-  const fields: FieldsProps & { authored: Authored } = { kind: node.kind, nodeKey: node.key, draft, change, notes, tree: authored.tree, roles: authored.graph.roles ?? [], authored, ticked: ticked(authored, node), newItem };
+  const fields: FieldsProps & { authored: Authored } = { kind: node.kind, nodeKey: node.key, draft, change, notes, tree: authored.tree, roles: authored.graph.roles ?? [], authored, ticked: ticked(authored, node), newItem, journey, currentRoute };
   return { authored, fields, kept, changes, sendable, preview, violations, places, failure: form.failure, retry: form.retry, write, proposing, setProposing, save, discard };
 }
 

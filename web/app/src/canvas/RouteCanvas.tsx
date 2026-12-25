@@ -17,6 +17,7 @@ import { useDeployment } from "../data/react.ts";
 import { identityNamed } from "../detail/sections.tsx";
 import { titleIn, type Tree, treeOf } from "../authoring/graph.ts";
 import { useDatesShown } from "../detail/datesShown.ts";
+import { useRouteLookup } from "../insert/read.ts";
 import { useNodeAddresses } from "../journeys/address.ts";
 import { useReviewing } from "../proposals/layer.ts";
 import { routePath, versionIn } from "../routes/address.ts";
@@ -46,8 +47,20 @@ export interface RouteCanvasProps {
   onPick: ((key: string) => boolean) | undefined;
 }
 
-/** The route's canvas model for one level: the cards say their date rule in words. */
-function routeSide(shown: Derived<Shown>, tree: Tree, names: ConditionNames): Side {
+/** A21: the one secondary line an include group carries on a route canvas. */
+function includesLine(includes: string | null | undefined, lookup: ReturnType<typeof useRouteLookup>): string | undefined {
+  if (includes == null) {
+    return undefined;
+  }
+  const found = lookup(includes);
+  if (found === undefined) {
+    return undefined;
+  }
+  return found === "gone" ? "Includes a deleted route" : `Includes ${found.name}`;
+}
+
+/** The route's canvas model for one level: the cards say their date rule and any included route in words. */
+function routeSide(shown: Derived<Shown>, tree: Tree, names: ConditionNames, lookup: ReturnType<typeof useRouteLookup>): Side {
   const nodes = nodesOf(shown);
   return {
     held: shown,
@@ -55,7 +68,14 @@ function routeSide(shown: Derived<Shown>, tree: Tree, names: ConditionNames): Si
     model: (level: Level) => ({
       cards: cardsOf(level, nodes).map((card) => {
         const node = tree.byKey.get(card.key);
-        return { ...card, route: { foot: node === undefined ? undefined : ruleFoot(node, tree) } };
+        const includes = includesLine(node?.includes, lookup);
+        return {
+          ...card,
+          route: {
+            foot: node === undefined ? undefined : ruleFoot(node, tree),
+            ...(includes === undefined ? {} : { includes }),
+          },
+        };
       }),
       lines: linesOf(level, nodes, names),
     }),
@@ -66,15 +86,16 @@ function routeSide(shown: Derived<Shown>, tree: Tree, names: ConditionNames): Si
 function useGraph(shown: Derived<Shown>, view: GraphView, selected: string | undefined, edge: string | undefined) {
   const id = shown.route.header.id;
   const layer = useReviewing();
+  const lookup = useRouteLookup();
   const tree = useMemo(() => treeOf(shown.graph), [shown.graph]);
   const deployment = useDeployment();
   const names = useMemo(() => conditionNames((decision) => tree.byKey.get(decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key))), [tree, deployment]);
-  const side = useMemo(() => routeSide(shown, tree, names), [shown, tree, names]);
+  const side = useMemo(() => routeSide(shown, tree, names, lookup), [shown, tree, names, lookup]);
   // Under a proposal's layer the route as it is, at the same level, supplies what the proposal removes, put back where it was.
   const { before, waiting } = useRouteBefore();
   const wasTree = useMemo(() => (before === undefined ? undefined : treeOf(before.graph)), [before]);
   const wasNames = useMemo(() => conditionNames((decision) => wasTree?.byKey.get(decision), (key) => (deployment === undefined ? key : identityNamed(deployment, key))), [wasTree, deployment]);
-  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree, wasNames)), [before, wasTree, wasNames]);
+  const was = useMemo(() => (before === undefined || wasTree === undefined ? undefined : routeSide(before, wasTree, wasNames, lookup)), [before, wasTree, wasNames, lookup]);
   const title = useCallback((key: string) => titleIn(tree, key), [tree]);
   const domain = layer === undefined ? `route:${id}:${String(shown.of)}` : `route:${id}/proposals/${layer.id}`;
   const datesOpen = useDatesShown(selected === undefined ? undefined : tree.byKey.get(selected)?.kind, false);

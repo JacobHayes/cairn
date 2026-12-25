@@ -297,13 +297,13 @@ export const SCREENS: Record<AddressName, [State, ...State[]]> = {
   ],
   routeNode: [
     { name: "list", reach: (page, on) => routeAt(page, on.route, "list", `/nodes/${LINKED}`), ready: (page) => page.getByTestId("node-detail") },
+    { name: "includes", reach: async (page) => { await routeAt(page, "product-launch", "graph", "/nodes/n_data_protection"); await fitGraph(page); }, ready: (page) => page.getByTestId("includes-fact"), only: "desktop" },
   ],
   routeEdge: [{ name: "edge-card", reach: async (page, on) => { await routeAt(page, on.condition.route, "graph", `/edges/${on.condition.from}~${on.condition.to}`); await fitGraph(page); }, ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   routeProposalEdge: [{ name: "line-card", reach: (page, on) => layerAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}/edges/${PROPOSED_LINE.route}`, page.getByTestId("edge-card")), ready: (page) => page.getByTestId("edge-card"), only: "desktop" }],
   routeProposals: [{ name: "tab", reach: (page, on) => indexAt(page, `/routes/${on.route}/proposals`), ready: (page) => page.getByTestId("proposals-pane") }],
   routeProposal: [
     { name: "review", reach: async (page, on) => { await indexAt(page, `/routes/${on.proposals.route.route}/proposals/${on.proposals.route.proposal}`); await reviewOpen(page); }, ready: (page) => page.getByTestId("layer-band") },
-    { name: "list", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review?view=list`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); }, ready: (page) => page.getByTestId("list-table"), only: "desktop" },
     { name: "editing", reach: async (page, on) => { await indexAt(page, `/routes/${on.route}/proposals/pr_route_plan_review/nodes/n_plan_review?edit=on`); await expect(page.getByTestId("layer-band")).toHaveAttribute("data-mode", "reviewing"); await openSheet(page); await fitIfShown(page); }, ready: (page) => page.getByTestId("node-form"), only: "desktop" },
     { name: "discarded-creating", reach: async (page) => { await indexAt(page, `/routes/${CLOSED.dropped.route}/proposals/${CLOSED.dropped.proposal}`); }, ready: (page) => page.getByTestId("layer-band").and(page.locator('[data-mode="discarded"]')), only: "desktop" },
   ],
