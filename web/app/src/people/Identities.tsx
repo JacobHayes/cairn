@@ -1,22 +1,23 @@
-// E6, B3, H3: the deployment's identities, as a table in the index shape (the title with Add at
-// its right end, one toolbar row under it). A row opens that identity alone in the inspector
-// (`/identities/<key>`); the row checkboxes, and Shift- or Cmd-click, add and remove from one set
-// (canvas/selection.ts, the same set a journey's List keeps) and several are merged or deleted
-// from the inspector (IdentityPanels.tsx). Add opens its form in the inspector (`/identities/new`).
-// Under a proposal's layer the table draws the identities after it, each change marked, and
-// nothing can be selected or written. The deployment's open proposals are the inspector's
-// Proposals tab. Kept current (H6).
-import { useState, type MouseEvent, type ReactNode } from "react";
+// E6, B3, H3, C21: the deployment's global identities (Users and Shared), as a grouped table in
+// the index shape (the title with Add at its right end, one toolbar row under it). Journey-only
+// people do not appear here, except in a third diff-only section under a deployment proposal layer
+// that explicitly touches them. A row opens that identity alone in the inspector (`/identities/<key>`);
+// the row checkboxes, and Shift- or Cmd-click, add and remove from one set (canvas/selection.ts)
+// and several are merged or deleted from the inspector (IdentityPanels.tsx). Add opens its form in
+// the inspector (`/identities/new`). Kept current (H6).
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { pathTo, usePage } from "../address.ts";
 import { useSelection, type Selection } from "../canvas/selection.ts";
 import type { Deployment } from "../data/host.ts";
-import { useCaller, useDeployment } from "../data/react.ts";
+import { valueOf } from "../data/keyed-read.ts";
+import { useCaller, useDeployment, useLive, useSession, useUsers } from "../data/react.ts";
+import { indexKey, journeyIndex } from "../data/reads.ts";
 import { Band } from "../proposals/Band.tsx";
 import { DestinationProposals } from "../proposals/DestinationProposals.tsx";
 import { DeploymentLayerHost } from "../proposals/Hosts.tsx";
-import { identityDiff, useLayer, useReviewing, type IdentityRow } from "../proposals/layer.ts";
+import { globalIdentityRows, identityDiff, useLayer, useReviewing, type IdentityRow } from "../proposals/layer.ts";
 import { DIFF_LABELS } from "../proposals/model.ts";
 import { Rail } from "../proposals/Rail.tsx";
 import { useWritable } from "../screens/writable.ts";
@@ -31,6 +32,7 @@ import { Emails, NoSuchIdentity, OneIdentity, SeveralIdentities, useMerge } from
 import { identityLabel } from "./label.ts";
 import { byName, type Identity } from "./model.ts";
 import { useReferences } from "./references.ts";
+import { nameable } from "./scope.ts";
 
 /** Whether `identity` matches the search: its name or any of its emails contains the text, without regard to case. */
 export function matches(identity: Identity, search: string): boolean {
@@ -53,11 +55,47 @@ function onRow(event: MouseEvent): boolean {
   return !(event.target instanceof Element && event.target.closest("a, button, select, input, textarea, label"));
 }
 
-function Row({ row, yours, chosen, intoName, selection, selectable }: { row: IdentityRow; yours: boolean; chosen: boolean; intoName: string | undefined; selection: Selection; selectable: boolean }) {
+function rowSecondLine(identity: Identity, mark: IdentityRow["mark"], intoName: string | undefined, journeyName: string | undefined): { testId: string; text: string } | undefined {
+  if (mark?.into !== undefined) {
+    return { testId: "merged-into", text: `Into ${intoName ?? "another identity"}` };
+  }
+  if (identity.journey != null) {
+    return { testId: "local-journey", text: journeyName === undefined ? "Only in one journey" : `Only in ${journeyName}` };
+  }
+  return undefined;
+}
+
+function RowBadge({ yours, isUser }: { yours: boolean; isUser: boolean }) {
+  if (yours) {
+    return <Badge tone="good" data-testid="yours">You</Badge>;
+  }
+  return isUser ? <Badge tone="plain" data-testid="user-badge">User</Badge> : null;
+}
+
+interface RowProps {
+  row: IdentityRow;
+  yours: boolean;
+  isUser: boolean;
+  chosen: boolean;
+  intoName: string | undefined;
+  journeyName: string | undefined;
+  selection: Selection;
+  selectable: boolean;
+}
+
+function Row({ row, yours, isUser, chosen, intoName, journeyName, selection, selectable }: RowProps) {
   const { identity, mark } = row;
   const label = identityLabel(identity);
   const named = identity.name !== undefined && identity.name !== null;
   const modified = (event: MouseEvent) => event.shiftKey || event.metaKey || event.ctrlKey;
+  const pick = (event: MouseEvent) => {
+    if (modified(event)) {
+      selection.toggle(identity.key);
+    } else {
+      selection.pick(identity.key);
+    }
+  };
+  const second = rowSecondLine(identity, mark, intoName, journeyName);
   return (
     <tr
       data-testid="identity"
@@ -65,13 +103,8 @@ function Row({ row, yours, chosen, intoName, selection, selectable }: { row: Ide
       data-selected={chosen}
       data-diff={mark?.kind}
       onClick={(event) => {
-        if (!selectable || !onRow(event)) {
-          return;
-        }
-        if (modified(event)) {
-          selection.toggle(identity.key);
-        } else {
-          selection.pick(identity.key);
+        if (selectable && onRow(event)) {
+          pick(event);
         }
       }}
     >
@@ -94,11 +127,7 @@ function Row({ row, yours, chosen, intoName, selection, selectable }: { row: Ide
                 // A modified click adds to the set, a plain one opens this identity alone; neither is left to the address, which may be this one already.
                 event.preventDefault();
                 event.stopPropagation();
-                if (modified(event)) {
-                  selection.toggle(identity.key);
-                } else {
-                  selection.pick(identity.key);
-                }
+                pick(event);
               }}
             >
               {label}
@@ -106,9 +135,9 @@ function Row({ row, yours, chosen, intoName, selection, selectable }: { row: Ide
           ) : (
             <strong data-testid="identity-name" className={named ? undefined : "mono"}>{label}</strong>
           )}
-          {yours ? <Badge tone="good" data-testid="yours">You</Badge> : null}
+          <RowBadge yours={yours} isUser={isUser} />
         </span>
-        {mark?.into === undefined ? null : <span className="cell-second" data-testid="merged-into">Into {intoName ?? "another identity"}</span>}
+        {second === undefined ? null : <span className="cell-second" data-testid={second.testId}>{second.text}</span>}
       </td>
       <td data-column="emails">
         <Emails identity={identity} />
@@ -120,10 +149,11 @@ function Row({ row, yours, chosen, intoName, selection, selectable }: { row: Ide
 /** What the inspector holds: Add's form, the one identity open, the several selected, or that the address names no identity. Nothing under a proposal's layer, whose rail is the inspector's. */
 function InspectorOf({ deployment, selection, reviewing, adding, address }: { deployment: Deployment; selection: Selection; reviewing: boolean; adding: boolean; address: string | undefined }) {
   const { caller } = useCaller();
+  const users = useUsers();
   const receipt = useReceipt();
   const merging = useMerge(receipt, selection);
   const yours = new Set(caller?.identities ?? []);
-  const held = new Map((deployment.identities ?? []).map((identity) => [identity.key, identity]));
+  const held = new Map(nameable(deployment, "global").map((identity) => [identity.key, identity]));
   const members = selection.members.map((key) => held.get(key)).filter((identity): identity is Identity => identity !== undefined);
   const references = useReferences(reviewing || adding ? [] : members.map((member) => member.key));
   const one = members.length === 1 ? members[0] : undefined;
@@ -137,7 +167,19 @@ function InspectorOf({ deployment, selection, reviewing, adding, address }: { de
     panel = <NewIdentity deployment={deployment} />;
   } else if (one !== undefined) {
     focus = one.key;
-    panel = <OneIdentity identity={one} deployment={deployment} yours={yours.has(one.key)} reading={references.reading} held={references.held?.[one.key]} refresh={references.refresh} selection={selection} />;
+    const isYours = yours.has(one.key);
+    panel = (
+      <OneIdentity
+        identity={one}
+        deployment={deployment}
+        yours={isYours}
+        isUser={isYours || users?.has(one.key) === true}
+        reading={references.reading}
+        held={references.held?.[one.key]}
+        refresh={references.refresh}
+        selection={selection}
+      />
+    );
   } else if (members.length > 1) {
     focus = members.map((member) => member.key).join(" ");
     panel = <SeveralIdentities members={members} deployment={deployment} yours={yours} reading={references.reading} refresh={references.refresh} selection={selection} receipt={receipt} merging={merging} />;
@@ -151,10 +193,59 @@ function InspectorOf({ deployment, selection, reviewing, adding, address }: { de
   );
 }
 
-/** The table of `shown`, the identities the search keeps; under a layer its rows are marked and none can be selected. */
-function IdentityTable({ shown, names, selection, reviewing }: { shown: IdentityRow[]; names: ReadonlyMap<string, string>; selection: Selection; reviewing: boolean }) {
+interface RowGroup {
+  kind: "users" | "shared" | "local";
+  label: string;
+  rows: IdentityRow[];
+}
+
+/** C21: groups table rows into Users, Shared, and (only under a proposal layer) In one journey. */
+function groupRows(rows: readonly IdentityRow[], users: ReadonlySet<string> | undefined, yours: ReadonlySet<string>): RowGroup[] {
+  const userRows: IdentityRow[] = [];
+  const sharedRows: IdentityRow[] = [];
+  const localRows: IdentityRow[] = [];
+  const byRowName = (left: IdentityRow, right: IdentityRow) =>
+    identityLabel(left.identity).localeCompare(identityLabel(right.identity)) || left.identity.key.localeCompare(right.identity.key);
+  for (const row of rows) {
+    if (row.identity.journey != null) {
+      localRows.push(row);
+    } else if (yours.has(row.identity.key) || users?.has(row.identity.key) === true) {
+      userRows.push(row);
+    } else {
+      sharedRows.push(row);
+    }
+  }
+  const groups: RowGroup[] = [];
+  if (userRows.length > 0) {
+    groups.push({ kind: "users", label: "Users", rows: userRows.sort(byRowName) });
+  }
+  if (sharedRows.length > 0) {
+    groups.push({ kind: "shared", label: "Shared", rows: sharedRows.sort(byRowName) });
+  }
+  if (localRows.length > 0) {
+    groups.push({ kind: "local", label: "In one journey", rows: localRows.sort(byRowName) });
+  }
+  return groups;
+}
+
+/** The grouped table of `shown`, the identities the search keeps; under a layer its rows are marked and none can be selected. */
+function IdentityTable({
+  shown,
+  names,
+  journeyNames,
+  selection,
+  reviewing,
+}: {
+  shown: IdentityRow[];
+  names: ReadonlyMap<string, string>;
+  journeyNames: ReadonlyMap<string, string>;
+  selection: Selection;
+  reviewing: boolean;
+}) {
   const { caller } = useCaller();
+  const users = useUsers();
   const yours = new Set(caller?.identities ?? []);
+  const groups = groupRows(shown, users, yours);
   return (
     <div className="index-table identities-table picks" data-testid="identity-list" data-selecting={selection.members.length > 0}>
       <table className="data" aria-label="Identities">
@@ -167,25 +258,40 @@ function IdentityTable({ shown, names, selection, reviewing }: { shown: Identity
             <th scope="col">Emails</th>
           </tr>
         </thead>
-        <tbody>
-          {shown.map((row) => (
-            <Row
-              key={row.identity.key}
-              row={row}
-              yours={yours.has(row.identity.key)}
-              chosen={selection.members.includes(row.identity.key)}
-              intoName={row.mark?.into === undefined ? undefined : names.get(row.mark.into)}
-              selection={selection}
-              selectable={!reviewing}
-            />
-          ))}
-        </tbody>
+        {groups.map((group) => (
+          <tbody key={group.kind} data-testid={`identity-group-${group.kind}`}>
+            <tr className="table-group-head">
+              <th scope="rowgroup" colSpan={3}>
+                <span className="label">{group.label}</span>{" "}
+                <span className="mono muted small">{group.rows.length}</span>
+              </th>
+            </tr>
+            {group.rows.map((row) => {
+              const isYours = yours.has(row.identity.key);
+              const isUser = row.identity.journey == null && (isYours || users?.has(row.identity.key) === true);
+              const localJourney = row.identity.journey;
+              return (
+                <Row
+                  key={row.identity.key}
+                  row={row}
+                  yours={isYours}
+                  isUser={isUser}
+                  chosen={selection.members.includes(row.identity.key)}
+                  intoName={row.mark?.into === undefined ? undefined : names.get(row.mark.into)}
+                  journeyName={localJourney == null ? undefined : journeyNames.get(localJourney)}
+                  selection={selection}
+                  selectable={!reviewing}
+                />
+              );
+            })}
+          </tbody>
+        ))}
       </table>
     </div>
   );
 }
 
-/** The identities page: the identities as they are, or, with a proposal's layer on, as it would leave them with every change marked. */
+/** The identities page: the global identities as they are, or, with a proposal's layer on, as it would leave them with every change marked. */
 function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: IdentityRow[] | undefined }) {
   const layer = useLayer();
   const reviewing = useReviewing() !== undefined;
@@ -197,9 +303,14 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
   const selection = useSelection(live ? address : undefined, (key) => void navigate(key === undefined ? pathTo("identities") : pathTo("identity", { key })));
   const [search, setSearch] = useState("");
   useEscapeTo(!live || (address === undefined && !adding) ? undefined : pathTo("identities"));
-  const listed: IdentityRow[] = rows ?? byName(deployment.identities ?? []).map((identity) => ({ identity, mark: undefined }));
+  const global = nameable(deployment, "global");
+  const listed: IdentityRow[] = rows === undefined ? byName(global).map((identity) => ({ identity, mark: undefined })) : globalIdentityRows(rows);
   const shown = listed.filter((row) => matches(row.identity, search));
-  const after = reviewing ? listed.filter((row) => row.mark?.kind !== "removed").length : undefined;
+  const after = reviewing ? listed.filter((row) => row.identity.journey == null && row.mark?.kind !== "removed").length : undefined;
+  const hasLocal = listed.some((row) => row.identity.journey != null);
+  const journeys = valueOf(useLive(hasLocal ? indexKey({}) : undefined, journeyIndex({})).view);
+  const journeyNames = new Map((journeys ?? []).map((each) => [each.id, each.name]));
+  const allNames = new Map((rows ?? listed).map((row) => [row.identity.key, identityLabel(row.identity)]));
   const add = (
     <Link className="button" to={pathTo("newIdentity")} data-testid="new-identity">
       Add
@@ -209,7 +320,7 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
     <section className="stack index-page" aria-label="Identities" data-testid="identities" data-revision={deployment.revision} data-layer={layer?.mode} data-rows-page tabIndex={-1}>
       <IndexHead title="Identities" action={live ? add : undefined}>
         <FilterSearch label="Search" placeholder="Name or email" value={search} onChange={setSearch} />
-        <span className="index-count" data-testid="identities-count">{countWords({ total: (deployment.identities ?? []).length, shown: shown.length, after })}</span>
+        <span className="index-count" data-testid="identities-count">{countWords({ total: global.length, shown: shown.length, after })}</span>
       </IndexHead>
       <Band />
       {listed.length === 0 ? (
@@ -221,7 +332,7 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
           No identity matches that search.
         </IndexState>
       ) : (
-        <IdentityTable shown={shown} names={new Map(listed.map((row) => [row.identity.key, identityLabel(row.identity)]))} selection={selection} reviewing={!live} />
+        <IdentityTable shown={shown} names={allNames} journeyNames={journeyNames} selection={selection} reviewing={!live} />
       )}
       <InspectorOf deployment={deployment} selection={selection} reviewing={!live} adding={adding} address={address} />
     </section>
@@ -245,8 +356,12 @@ function LayeredIdentities() {
 }
 
 export function Identities() {
+  const { users } = useSession();
   const deployment = useDeployment();
   const proposal = useParams()["proposal"];
+  useEffect(() => {
+    users.send({ type: "refresh" });
+  }, [users]);
   if (deployment === undefined) {
     return <p className="muted">Reading the identities...</p>;
   }

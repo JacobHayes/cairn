@@ -123,6 +123,8 @@ export interface Host {
   documentText(journey: string): Promise<string>;
   /** The deployment context (E6). */
   deployment(): Promise<Deployment>;
+  /** The identity keys held by signed-in users (sorted by key). */
+  deploymentUsers(): Promise<string[]>;
   /** E6: the journeys and routes that refer to identity `identity`, directly or through a merged key, over every graph; `Missing` when there is no such identity. */
   identityReferences(identity: string): Promise<IdentityReferences>;
   /** A route: its header and the numbers of its versions (A11); `Missing` when there is none. */

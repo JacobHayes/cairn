@@ -7,6 +7,8 @@ import { Link } from "react-router";
 import "./detail.css";
 import { usePointRow } from "../canvas/pointed.tsx";
 import { useNodeAddresses } from "../journeys/address.ts";
+import { useUsers } from "../data/react.ts";
+import { PeopleOptions } from "../people/PeoplePicker.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { setFold, useFold } from "./folds.ts";
 import { titleOf, type Ready } from "./model.ts";
@@ -154,13 +156,17 @@ export function Contributions({
   );
 }
 
-/** E6: the people the deployment lists, as a select's options, each by its name through any merge. */
+/** E6, E8: the people this journey can name, grouped Users -> Shared -> Only in this journey. */
 export function IdentityOptions({ view }: { view: Ready }) {
-  return (view.inputs.deployment.identities ?? []).map((each) => (
-    <option key={each.key} value={each.key}>
-      {identityName(view, each.key)}
-    </option>
-  ));
+  const users = useUsers();
+  return (
+    <PeopleOptions
+      deployment={view.inputs.deployment}
+      naming={{ journey: view.journey.header.id }}
+      users={users}
+      labelOf={(each) => identityName(view, each.key)}
+    />
+  );
 }
 
 /** D2, E1: make a person the node's owner by choosing them: the choice sends it. */

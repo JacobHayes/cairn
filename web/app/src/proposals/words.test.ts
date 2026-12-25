@@ -24,8 +24,8 @@ describe("mutationWords", () => {
     ["a rule by what it is", { op: "set_node_field", node: "n_test", value: { due_by: { offset: 3 } } }, ["Run the tests", "due"], ["due_by"]],
     ["one day of estimate as a day", { op: "set_node_field", node: "n_test", value: { estimate: 1 } }, ["Run the tests", "to 1 day"], ["1 days"]],
     ["a tick by its item's title", { op: "set_ticked", node: "n_test", item: "load", ticked: true }, ["Run the tests", "Load test"], ["load\""]],
-    ["an identity kept to a journey", { op: "edit_identity", identity: { key: "who_ann", name: "Ann", journey: "j_one" } }, ["Ann", "kept to one journey"], ["j_one", "shared"]],
-    ["an identity shared", { op: "edit_identity", identity: { key: "who_ann", name: "Ann" } }, ["Ann", "shared with every journey"], ["kept"]],
+    ["an identity only in one journey", { op: "edit_identity", identity: { key: "who_ann", name: "Ann", journey: "j_one" } }, ["Ann", "only in one journey"], ["j_one", "shared"]],
+    ["an identity shared", { op: "edit_identity", identity: { key: "who_ann", name: "Ann" } }, ["Ann", "shared across journeys"], ["kept"]],
     ["a transition as a verb", { op: "transition", node: "n_test", transition: "complete" }, ["Complete", "Run the tests"], []],
   ];
   it.each(cases)("says %s", (_, mutation, shown, hidden) => {

@@ -298,6 +298,14 @@ export function identityDiff(before: Deployment, after: Deployment | undefined):
   return [...rows, ...created].sort(byName);
 }
 
+/**
+ * C21: the rows of `identityDiff` shown on the global Identities page: every shared identity, plus
+ * only those journey-only identities the proposal explicitly touches (added, changed, or removed).
+ */
+export function globalIdentityRows(rows: readonly IdentityRow[]): IdentityRow[] {
+  return rows.filter((row) => row.identity.journey == null || row.mark !== undefined);
+}
+
 /** The nodes of a level that lists rows: the key, and the drawn node it is drawn under. */
 export interface LevelEntry {
   key: string;

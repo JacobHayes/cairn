@@ -21,6 +21,7 @@ import type { Step } from "../canvas/model.ts";
 import { useValueProblems } from "../authoring/form-problems.ts";
 import { invalidAttrs, Problem } from "../authoring/parts.tsx";
 import type { GraphNode, Ready } from "../detail/model.ts";
+import { IdentityOptions } from "../detail/parts.tsx";
 import { identityName } from "../detail/sections.tsx";
 import type { Screen } from "../journeys/address.ts";
 import type { HiddenCounts } from "../journeys/requests.ts";
@@ -151,7 +152,6 @@ export function FilterBody({ subject, screen, hidden = { classes: {}, flags: {} 
     onState({ ...state, filter: { ...filter, ...changed } });
   };
   const { journey, offers } = subject;
-  const owners = (journey?.inputs.deployment.identities ?? []).map((identity) => ({ key: identity.key, text: journey === undefined ? identity.key : identityName(journey, identity.key) }));
   const classes = RELEVANCE_CLASSES.filter((each) => each !== "not_relevant" || offers.notRelevant);
   const reasons = [...new Set(classes.flatMap((each) => SCREEN_VIEWS[screen].classes[each] ?? []))];
   const classBox = (each: RelevanceClass, label: string, testId: string, checked: boolean) => (
@@ -166,15 +166,11 @@ export function FilterBody({ subject, screen, hidden = { classes: {}, flags: {} 
   return (
     <div className="stack" role="group" aria-label="Filter" data-testid="filter-body">
       {offers.mine ? <Check label={<Counted label="Only mine" count={hidden.flags.mine} testId="flag-mine" />} checked={filter.mine} testId="flag-mine" onChange={(mine) => { set({ mine }); }} /> : null}
-      {offers.owner ? (
+      {offers.owner && journey !== undefined ? (
         <span className="row">
           <select aria-label="Owner" data-testid="filter-owner" value={filter.owner ?? ""} onChange={(event) => { set({ owner: event.target.value === "" ? undefined : event.target.value }); }}>
             <option value="">Owner: any</option>
-            {owners.map((owner) => (
-              <option key={owner.key} value={owner.key}>
-                {owner.text}
-              </option>
-            ))}
+            <IdentityOptions view={journey} />
           </select>
           <Counted label={null} count={hidden.owner} testId="filter-owner" />
         </span>

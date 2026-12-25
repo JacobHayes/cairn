@@ -1247,8 +1247,22 @@ body {
     flex-basis: 100%;
   }
 }
-.identities-table tbody tr {
+.identities-table tbody tr:not(.table-group-head) {
   cursor: pointer;
+}
+/* Grouped table section header (DESIGN, Table): quiet mono label and count, never interactive. */
+.identities-table table.data tbody tr.table-group-head,
+.identities-table table.data tbody tr.table-group-head:hover {
+  cursor: default;
+  background: var(--color-band);
+}
+.identities-table table.data tbody tr.table-group-head th {
+  position: static;
+  top: auto;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-weight: 500;
+  border-bottom: 1px solid var(--color-border);
 }
 /* An identity's emails: plain mono text, each address whole, wrapping between addresses. */
 .emails {
@@ -1271,6 +1285,15 @@ body {
     align-items: center;
     gap: 0 var(--space-3);
     padding: var(--space-2) var(--space-4);
+  }
+  .index-table.identities-table tr.table-group-head {
+    display: block;
+    padding: var(--space-2) var(--space-4);
+  }
+  .index-table.identities-table tr.table-group-head th {
+    display: block;
+    padding: 0;
+    border: 0;
   }
   .index-table.identities-table table.data td.pick {
     grid-column: 1;

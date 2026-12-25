@@ -45,3 +45,24 @@ export function callerKey(deployment: ReadSnapshot): ReadKey<undefined> | undefi
   }
   return { of: ["caller"], freshness: [heldValue<Deployment>(deployment)?.revision], args: undefined };
 }
+
+/** The identity keys held by signed-in users. */
+export function deploymentUsersSource(host: Host): ReadSource<undefined, ReadonlySet<string>> {
+  return {
+    policy: HOST_READ,
+    async read() {
+      return new Set(await host.deploymentUsers());
+    },
+  };
+}
+
+/**
+ * The signed-in users' key once the deployment's first read has settled, read again for each
+ * newer deployment held (and refreshed on window focus and `/identities` mount).
+ */
+export function deploymentUsersKey(deployment: ReadSnapshot): ReadKey<undefined> | undefined {
+  if (deployment.context.attempted === undefined || deployment.hasTag("busy")) {
+    return undefined;
+  }
+  return { of: ["deployment-users"], freshness: [heldValue<Deployment>(deployment)?.revision], args: undefined };
+}

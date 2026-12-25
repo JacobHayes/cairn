@@ -90,7 +90,7 @@ function NewJourneyForm({ routes, initial, asked }: { routes: RouteSummary[]; in
         <Input id="new-name" required value={form.name} onChange={(event) => { setDraft({ ...form, name: event.target.value }); }} />
         <label htmlFor="new-description">Description</label>
         <textarea id="new-description" value={form.description} onChange={(event) => { setDraft({ ...form, description: event.target.value }); }} />
-        <OwnersField owners={form.owners} onChange={(owners) => { setDraft({ ...form, owners }); }} />
+        <OwnersField naming="route" owners={form.owners} onChange={(owners) => { setDraft({ ...form, owners }); }} />
         <StartFrom form={form} routes={routes} onChange={setDraft} />
       </div>
       {unavailable ? (

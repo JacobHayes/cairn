@@ -5,6 +5,7 @@
 import { OWNER_KIND } from "@cairn/client";
 import { useId, type ReactNode } from "react";
 
+import { IdentityChipsPicker } from "../people/PeoplePicker.tsx";
 import { snoozeEndWords } from "../status/snooze.ts";
 import { dateWords } from "../status/when.ts";
 import { Button, Input } from "../ui/kit.tsx";
@@ -300,7 +301,6 @@ export function ParticipationEditor({ view, detail }: { view: Ready; detail: Nod
   const form = useFormDraft<{ kind: string; chosen: string[] }>(write.journey, key, "participation");
   const kinds: string[] = [OWNER_KIND.key, ...(view.journey.graph.participation_kinds ?? []).map((each) => each.key)];
   const own = Object.keys(nodeOf(view, key)?.participations ?? {});
-  const identities = view.inputs.deployment.identities ?? [];
   const draft = form.draft;
   const save = async (kind: string, chosen: string[], seen: Seen) => {
     if (await write.run([{ op: "set_participation", node: key, kind, source: chosen }], seen)) {
@@ -332,25 +332,22 @@ export function ParticipationEditor({ view, detail }: { view: Ready; detail: Nod
         ))}
       </span>
       {draft === undefined || draft.value.kind === "" ? null : (
-        <span className="row">
-          {identities.map((identity) => (
-            <label key={identity.key}>
-              <input
-                type="checkbox"
-                checked={draft.value.chosen.includes(identity.key)}
-                onChange={() => {
-                  const { chosen } = draft.value;
-                  form.change({ ...draft.value, chosen: chosen.includes(identity.key) ? chosen.filter((each) => each !== identity.key) : [...chosen, identity.key] });
-                }}
-              />{" "}
-              {identityName(view, identity.key)}
-            </label>
-          ))}
-          <Button primary disabled={write.disabled} onClick={() => void save(draft.value.kind, draft.value.chosen, draft)}>
-            Save
-          </Button>
-          <Button onClick={() => { form.close(); }}>Cancel</Button>
-        </span>
+        <div className="stack">
+          <IdentityChipsPicker
+            deployment={view.inputs.deployment}
+            naming={{ journey: view.journey.header.id }}
+            selected={draft.value.chosen}
+            onChange={(chosen) => { form.change({ ...draft.value, chosen }); }}
+            labelOf={(id) => identityName(view, id)}
+            disabled={write.disabled}
+          />
+          <span className="row">
+            <Button primary disabled={write.disabled} onClick={() => void save(draft.value.kind, draft.value.chosen, draft)}>
+              Save
+            </Button>
+            <Button onClick={() => { form.close(); }}>Cancel</Button>
+          </span>
+        </div>
       )}
       <Rejected view={view} write={write} />
     </div>

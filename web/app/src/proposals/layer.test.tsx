@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Graph } from "../authoring/graph.ts";
 import { lineOf, type Card, type Line } from "../canvas/model.ts";
 import type { Deployment } from "../data/host.ts";
-import { applyRevision, identityDiff, LayerContext, layerMarks, useReviewing, withRemoved, withRemovedRows, type Layer } from "./layer.ts";
+import { applyRevision, globalIdentityRows, identityDiff, LayerContext, layerMarks, useReviewing, withRemoved, withRemovedRows, type Layer } from "./layer.ts";
 
 const node = (key: string, parent?: string, requires: string[] = []) => ({ key, id: key, kind: "action" as const, title: key, ...(parent === undefined ? {} : { parent }), ...(requires.length === 0 ? {} : { requires }) });
 
@@ -167,6 +167,24 @@ describe("identityDiff (C14)", () => {
   it("keeps the page's order by name while there is no deployment after", () => {
     const rows = identityDiff(deployment([identity("who_c", "Cy"), identity("who_a", "Ana"), identity("who_b", "Bo")]), undefined);
     expect(rows.map((each) => each.identity.key)).toEqual(["who_a", "who_b", "who_c"]);
+  });
+
+  it("filters globalIdentityRows to omit unchanged local identities and retain touched local identities", () => {
+    const unchangedLocal = { ...identity("who_loc_same", "Pat"), journey: "j_vendor" };
+    const editedLocal = { ...identity("who_loc_edit", "Quinn"), journey: "j_vendor" };
+    const addedLocal = { ...identity("who_loc_new", "Rory"), journey: "j_vendor" };
+    const removedLocal = { ...identity("who_loc_del", "Sam"), journey: "j_vendor" };
+    const rows = identityDiff(
+      deployment([identity("who_a", "Ana"), unchangedLocal, editedLocal, removedLocal]),
+      deployment([identity("who_a", "Ana"), unchangedLocal, { ...editedLocal, name: "Quinn R." }, addedLocal]),
+    );
+    const filtered = globalIdentityRows(rows);
+    expect(filtered.map((each) => [each.identity.key, each.mark?.kind])).toEqual([
+      ["who_a", undefined],
+      ["who_loc_edit", "changed"],
+      ["who_loc_new", "added"],
+      ["who_loc_del", "removed"],
+    ]);
   });
 });
 

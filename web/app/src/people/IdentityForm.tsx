@@ -121,7 +121,7 @@ export function NewIdentity({ deployment }: { deployment: Deployment }) {
       <div className="stack detail-head">
         <span className="label">Identity</span>
         <h2>Add an identity</h2>
-        <p className="muted">A person or team journeys can name. Give a name, an email, or both.</p>
+        <p className="muted">A shared person or team that any journey or route can name. Give a name, an email, or both.</p>
       </div>
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void add(); }}>
         <Fields typed={typed} change={setDraft} checks={checks} />

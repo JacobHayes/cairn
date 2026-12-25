@@ -16,6 +16,7 @@ import { DateRuleEditor } from "./DateRuleEditor.tsx";
 import { changesOf, draftOf, type FormField, type NodeDraft } from "./fields.ts";
 import { useDraftProblems } from "./form-problems.ts";
 import { Section } from "../detail/parts.tsx";
+import { nameable } from "../people/scope.ts";
 import type { GraphNode } from "./graph.ts";
 import { BasicsFields, CompletionFields, DecisionFields, WeightFields, has, typedItem, type FieldsProps } from "./NodeFields.tsx";
 import type { Schema } from "@cairn/client";
@@ -62,7 +63,7 @@ function Relevance({ props }: { props: FieldsProps & { authored: Authored } }) {
         onChange={(next) => { props.change({ relevant_when: next }); }}
         tree={props.tree}
         node={props.nodeKey}
-        identities={props.authored.deployment.identities ?? []}
+        identities={nameable(props.authored.deployment, "journey" in props.authored.target ? props.authored.target : "route")}
         today={props.authored.today}
       />
     </FieldBox>

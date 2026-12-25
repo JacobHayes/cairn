@@ -13,7 +13,7 @@ import type { Selection } from "../canvas/selection.ts";
 import type { Deployment, IdentityReferences } from "../data/host.ts";
 import { useDraft } from "../data/drafts.ts";
 import { classify } from "../data/keyed-read.ts";
-import { useEdit, useSession, useSkew } from "../data/react.ts";
+import { useEdit, useSession, useSkew, useUsers } from "../data/react.ts";
 import { landedWarning } from "../data/writes.ts";
 import { journeyPath } from "../journeys/address.ts";
 import { STATUS_WORDS } from "../journeys/StatusBadge.tsx";
@@ -29,7 +29,11 @@ import { EditIdentity, editOf, type IdentityDraft } from "./IdentityForm.tsx";
 import { identityLabel } from "./label.ts";
 import { mergeFlow } from "./merge.ts";
 import { aliasesOf, byName, type Identity } from "./model.ts";
+import { PeopleOptions } from "./PeoplePicker.tsx";
 import { identityActions, referenceCount, routeFact, type Deletion, type Reading } from "./references.ts";
+import { nameable, type Naming } from "./scope.ts";
+
+export { EditIdentity };
 
 /** The emails an identity shows beside its name: an unnamed one is titled by its first email, so that one is not listed again. */
 export function emailsShown(identity: Identity): string[] {
@@ -103,7 +107,7 @@ export function deleteWords(deletion: Deletion, names: readonly string[], blocke
 }
 
 /** Delete and why it is off. The references read that enables it can be a tick behind, so a click reads them again and deletes only if they still name nothing. */
-function DeleteIdentities({ members, deletion, labels, refresh, onDeleted, deployment }: { members: readonly Identity[]; deletion: Deletion; labels: Record<string, string>; refresh: () => void; onDeleted: () => void; deployment: Deployment }) {
+export function DeleteIdentities({ members, deletion, labels, refresh, onDeleted, deployment }: { members: readonly Identity[]; deletion: Deletion; labels: Record<string, string>; refresh: () => void; onDeleted: () => void; deployment: Deployment }) {
   const { host } = useSession();
   const write = useScreenWrite("delete-identities");
   const [found, setFound] = useState<Deletion>();
@@ -162,22 +166,69 @@ function DeleteIdentities({ members, deletion, labels, refresh, onDeleted, deplo
   );
 }
 
-/** One identity: who it is, Edit, what names it, Delete. */
-export function OneIdentity({ identity, deployment, yours, reading, held, refresh, selection }: { identity: Identity; deployment: Deployment; yours: boolean; reading: Reading; held: IdentityReferences | undefined; refresh: () => void; selection: Selection }) {
+/** C21: demote a shared non-user named only by one journey into that journey. */
+function MoveToJourney({
+  identity,
+  deployment,
+  journey,
+  onMoved,
+}: {
+  identity: Identity;
+  deployment: Deployment;
+  journey: { id: string; name: string };
+  onMoved: () => void;
+}) {
+  const { toasts } = useSession();
+  const label = identityLabel(identity);
+  const moveWrite = useScreenWrite(`identity-move:${identity.key}`, label);
+  const move = async () => {
+    if (await moveWrite.run({ target: "deployment", baseRevision: deployment.revision, mutations: [{ op: "edit_identity", identity: { ...identity, journey: journey.id } }] })) {
+      onMoved();
+      toasts.send({ type: "show", text: `Moved ${label} to ${journey.name}`, tone: "confirm" });
+    }
+  };
+  return (
+    <div className="stack" data-testid="move-to-journey-box">
+      <p className="muted small">Only {journey.name} names them.</p>
+      <span className="row">
+        <Button data-testid="move-to-journey" disabled={moveWrite.disabled} onClick={() => void move()}>
+          Move to {journey.name}
+        </Button>
+      </span>
+      {moveWrite.rejection === undefined ? <WriteStatus view={moveWrite.status} /> : <RejectionView rejection={moveWrite.rejection} onDismiss={moveWrite.dismiss} />}
+    </div>
+  );
+}
+
+/** One identity: who it is, scope, Edit, Move to a journey (when eligible), what names it, Delete. */
+export function OneIdentity({ identity, deployment, yours, isUser, reading, held, refresh, selection }: {
+  identity: Identity;
+  deployment: Deployment;
+  yours: boolean;
+  isUser: boolean;
+  reading: Reading;
+  held: IdentityReferences | undefined;
+  refresh: () => void;
+  selection: Selection;
+}) {
   const [draft, setDraft] = useDraft<IdentityDraft>(`identity-edit:${identity.key}`);
   const label = identityLabel(identity);
   const write = useScreenWrite(`identity:${identity.key}`, label);
   const aliases = aliasesOf(deployment, identity.key);
   const actions = identityActions([identity.key], reading);
+  const onlyJourney = !isUser && held !== undefined && held.routes.length === 0 && held.journeys.length === 1 ? held.journeys[0] : undefined;
   return (
     <div className="detail-panel panel stack" data-testid="identity-detail" data-identity={identity.key}>
       <div className="stack detail-head">
         <div className="row detail-band">
           <span className="label">Identity</span>
           <span className="spacer" />
-          {yours ? <Badge tone="good" data-testid="yours">You</Badge> : null}
+          {yours ? <Badge tone="good" data-testid="yours">You</Badge> : isUser ? <Badge tone="plain" data-testid="user-badge">User</Badge> : null}
         </div>
         <h2 data-testid="detail-title" className={identity.name === undefined || identity.name === null ? "mono" : undefined}>{label}</h2>
+        <span className="muted small" data-testid="identity-scope">
+          {isUser ? "Signs in to Cairn" : "Shared across all journeys"}
+        </span>
         {draft === undefined ? (
           <>
             <Emails identity={identity} />
@@ -190,6 +241,7 @@ export function OneIdentity({ identity, deployment, yours, reading, held, refres
           <EditIdentity identity={identity} deployment={deployment} draft={draft} setDraft={setDraft} write={write} />
         )}
       </div>
+      {onlyJourney === undefined ? null : <MoveToJourney identity={identity} deployment={deployment} journey={onlyJourney} onMoved={selection.clear} />}
       <References held={held} />
       <DeleteIdentities members={[identity]} deletion={actions.delete} labels={{ [identity.key]: label }} refresh={refresh} onDeleted={selection.clear} deployment={deployment} />
     </div>
@@ -311,6 +363,82 @@ export function SeveralIdentities({ members, deployment, yours, reading, refresh
         <p className="muted" data-testid="merge-unavailable">{`Merging keeps one identity and takes at most ${String(IDENTITY_COUNT_PER_FILL_MAX)} more into it. Remove some from the selection.`}</p>
       )}
       <DeleteIdentities members={members} deletion={actions.delete} labels={labels} refresh={refresh} onDeleted={selection.clear} deployment={deployment} />
+    </div>
+  );
+}
+
+function useMergeIntoFlow(identityKey: string, receipt: Receipted, onMerged: (survivor: string) => void) {
+  const { host, edits, titleOf } = useSession();
+  const key = `merge-into:${identityKey}`;
+  const flow = useActorRef(mergeFlow, { input: { edits, key, references: (id) => host.identityReferences(id) } });
+  const submitted = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const subscription = flow.on("merged", ({ answer }) => {
+      receipt.show(landedWarning(answer, titleOf));
+      if (submitted.current !== undefined) {
+        onMerged(submitted.current);
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  });
+  return {
+    flow,
+    submitted,
+    working: useSelector(flow, (snapshot) => snapshot.hasTag("busy")),
+    failure: useSelector(flow, (snapshot) => snapshot.context.failure),
+    write: useEdit(key),
+  };
+}
+
+/** E6, C21: merge a single identity into a chosen survivor from `nameable(deployment, naming)` (reused by Journey People). */
+export function MergeInto({ identity, deployment, naming, receipt, onMerged }: {
+  identity: Identity;
+  deployment: Deployment;
+  naming: Naming;
+  receipt: Receipted;
+  onMerged: (survivor: string) => void;
+}) {
+  const users = useUsers();
+  const skew = useSkew();
+  const { flow, submitted, working, failure, write } = useMergeIntoFlow(identity.key, receipt, onMerged);
+  const [target, setTarget] = useState("");
+  const candidates = nameable(deployment, naming).filter((each) => each.key !== identity.key);
+  if (candidates.length === 0) {
+    return null;
+  }
+  const survivor = candidates.find((each) => each.key === target);
+  const busy = working || write.busy || skew;
+  return (
+    <div className="stack" data-testid="merge-into">
+      <label className="field">
+        <span className="label">Merge into</span>
+        <select aria-label="Merge into" value={target} disabled={busy} onChange={(event) => { setTarget(event.target.value); }}>
+          <option value="">Choose who to merge into</option>
+          <PeopleOptions deployment={deployment} naming={naming} users={users} exclude={new Set([identity.key])} />
+        </select>
+      </label>
+      {survivor === undefined ? null : (
+        <>
+          <p className="muted small" data-testid="merge-sentence">{mergeWords(identityLabel(survivor), [identityLabel(identity)])}</p>
+          <span className="row">
+            <Button
+              primary
+              disabled={busy}
+              onClick={() => {
+                receipt.clear();
+                submitted.current = survivor.key;
+                flow.send({ type: "merge", survivor: survivor.key, merged: [identity.key], deployment: deployment.revision });
+              }}
+            >
+              Merge
+            </Button>
+          </span>
+        </>
+      )}
+      {failure === undefined ? null : <p className="callout callout-bad" role="alert" data-testid="merge-failed"><Failed what="The merge" verb="made" error={failure} /></p>}
+      {write.rejection === undefined ? <WriteStatus view={write.status} /> : <RejectionView rejection={write.rejection} onDismiss={write.dismiss} />}
     </div>
   );
 }

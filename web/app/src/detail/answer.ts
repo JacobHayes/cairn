@@ -63,13 +63,14 @@ export function outgoing(state: AnswerState): Outgoing | undefined {
 
 /**
  * Whether a refused patch is of something other than what Save would send now: another answer,
- * or the same answer with another reason. Its repairs resend what was refused, so they are offered
- * only while the form holds just that.
+ * another reason, or another new-person name/scope. Its repairs resend what was refused, so they
+ * are offered only while the form holds just that.
  */
 export function refusalIsStale(refused: readonly Mutation[], now: readonly Mutation[] | undefined): boolean {
-  const answerOf = (mutations: readonly Mutation[] | undefined) => mutations?.find((mutation) => mutation.op === "answer");
-  const sent = answerOf(refused);
-  return sent !== undefined && JSON.stringify(sent) !== JSON.stringify(answerOf(now));
+  const relevantOf = (mutations: readonly Mutation[] | undefined) =>
+    mutations?.filter((mutation) => mutation.op === "answer" || mutation.op === "create_identity");
+  const sent = relevantOf(refused);
+  return sent !== undefined && sent.some((mutation) => mutation.op === "answer") && JSON.stringify(sent) !== JSON.stringify(relevantOf(now));
 }
 
 /** The effect of answering `value`, among a decision's per-choice effects: the one whose whole answer it is. */

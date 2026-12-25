@@ -24,6 +24,7 @@ import {
   syncOf,
   toastsOf,
   callerOf,
+  usersOf,
   type ConversationsRef,
   type SessionRootRef,
   type SubscriptionRef,
@@ -79,6 +80,8 @@ export class Session {
   readonly deployment: ReadRef;
   /** The caller, read again for each newer deployment held. */
   readonly caller: ReadRef;
+  /** The identity keys held by signed-in users, read again for each newer deployment held and on focus. */
+  readonly users: ReadRef;
   /** The names of the users the screens show. */
   readonly people: People;
   /** What every read is given of the session. */
@@ -96,6 +99,10 @@ export class Session {
   /** The network came or went: whatever waits on the connection looks again. */
   readonly #wake = (): void => {
     this.root.send({ type: "wake" });
+  };
+  /** Returning to the tab refreshes signed-in user status (a first sign-in by an existing shared identity does not tick the deployment). */
+  readonly #focus = (): void => {
+    this.users.send({ type: "refresh" });
   };
   /** Leaving the tab while a write is busy asks the browser's own question; nothing is said in the app. */
   readonly #leaving = (event: BeforeUnloadEvent): void => {
@@ -117,6 +124,7 @@ export class Session {
     this.journeys = journeysOf(this.root);
     this.deployment = deploymentOf(this.root);
     this.caller = callerOf(this.root);
+    this.users = usersOf(this.root);
     this.people = new People(parts.host);
     this.readEnv = readEnvOf(this.root, this.#monotonic);
     this.sync = syncOf(this.root);
@@ -160,6 +168,7 @@ export class Session {
     }
     page?.removeEventListener("online", this.#wake);
     page?.removeEventListener("offline", this.#wake);
+    page?.removeEventListener("focus", this.#focus);
     page?.removeEventListener("beforeunload", this.#leaving);
   }
 
@@ -247,6 +256,7 @@ export class Session {
     });
     page?.addEventListener("online", this.#wake);
     page?.addEventListener("offline", this.#wake);
+    page?.addEventListener("focus", this.#focus);
     page?.addEventListener("beforeunload", this.#leaving);
   }
 }

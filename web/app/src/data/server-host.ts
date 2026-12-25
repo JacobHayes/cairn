@@ -162,6 +162,7 @@ export function serverHost(origin: string, build: string | undefined): Host {
     putTour: (write) => putTourOver(client, write),
     userNames: (users) => answered("the users", () => client.GET("/api/users", { params: { query: { id: [...users] } } })),
     deployment: () => answered("the deployment", () => client.GET("/api/deployment")),
+    deploymentUsers: async () => (await answered("the deployment users", () => client.GET("/api/deployment/users"))).identities,
     identityReferences: (identity) => answered(identity, () => client.GET("/api/deployment/identities/{key}/references", { params: { path: { key: identity } } })),
     documentText: async (journey) => {
       const { data, response } = await replied(journey, () =>

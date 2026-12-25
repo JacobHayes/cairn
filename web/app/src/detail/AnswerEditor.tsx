@@ -15,6 +15,7 @@ import { valueOf } from "../data/keyed-read.ts";
 import { useDraft } from "../data/drafts.ts";
 import { newPatchId, type Mutation } from "../data/writes.ts";
 import { newIdentityKey } from "../people/model.ts";
+import { IdentityChipsPicker, NEW_PERSON, NewPersonFields } from "../people/PeoplePicker.tsx";
 import { choiceId, choiceLabel } from "../status/answer.ts";
 import { CheckFailed } from "../authoring/parts.tsx";
 import { Button, Input as TextInput } from "../ui/kit.tsx";
@@ -35,8 +36,6 @@ type ChoiceEffect = Schema<"ChoiceEffect">;
 const INLINE_SINGLE_MAX = 5;
 /** The most choices a multi-choice decision lists inline; more are in a fold. */
 const INLINE_MULTI_MAX = 8;
-/** The select's value for naming a new person. */
-const NEW_PERSON = "__new";
 
 /** E6: an identity answer as the deployment names its identities now, through any merge. */
 export function resolvedAnswer(view: Ready, answer: AnswerValue | undefined): AnswerValue | undefined {
@@ -68,7 +67,6 @@ function Checks({ options, chosen, onChange }: { options: [string, string][]; ch
 /** An answer of the decision's type, as typed (the proposal editor's input, 5.7; the inspector draws its own; a days answer is `DaysInput` over the text typed). */
 export function Input({ view, node, value, onChange }: { view: Ready; node: GraphNode; value: Exclude<AnswerValue, { days: number }>; onChange: (value: AnswerValue) => void }) {
   const choices: [string, string][] = (node.choices ?? []).map((choice) => [choiceId(choice), choiceLabel(choice)]);
-  const identities: [string, string][] = (view.inputs.deployment.identities ?? []).map((identity) => [identity.key, identityName(view, identity.key)]);
   const select = (options: [string, string][], chosen: string, wrap: (id: string) => AnswerValue) => (
     <select aria-label="Answer" value={chosen} onChange={(event) => { onChange(wrap(event.target.value)); }}>
       <option value="">Choose</option>
@@ -89,10 +87,23 @@ export function Input({ view, node, value, onChange }: { view: Ready; node: Grap
     return <Checks options={choices} chosen={value.multi_choice} onChange={(next) => { onChange({ multi_choice: next }); }} />;
   }
   if ("identity" in value) {
-    return select(identities, value.identity, (id) => ({ identity: id }));
+    return (
+      <select aria-label="Answer" value={value.identity} onChange={(event) => { onChange({ identity: event.target.value }); }}>
+        <option value="">Choose</option>
+        <IdentityOptions view={view} />
+      </select>
+    );
   }
   if ("identity_list" in value) {
-    return <Checks options={identities} chosen={value.identity_list} onChange={(next) => { onChange({ identity_list: next }); }} />;
+    return (
+      <IdentityChipsPicker
+        deployment={view.inputs.deployment}
+        naming={{ journey: view.journey.header.id }}
+        selected={value.identity_list}
+        onChange={(identity_list) => { onChange({ identity_list }); }}
+        labelOf={(id) => identityName(view, id)}
+      />
+    );
   }
   if ("date" in value) {
     return <WhenInput label="Answer" value={value.date} zone={view.inputs.timezone} onChange={(next) => { onChange({ date: next }); }} />;
@@ -131,11 +142,19 @@ export function DaysInput({ text, problem, onText }: { text: string; problem: st
 }
 
 /**
- * B3, B2: the answer's mutations: the answer alone, or, when a new identity is named for an identity
- * answer, the identity made first and the answer naming it (added to a list answer). A blank
- * `rationale` is none: the field is left off, as the server refuses blank text.
+ * B3, B2, E8: the answer's mutations: the answer alone, or, when a new identity is named for an identity
+ * answer, the identity made first (scoped to `scope.journey` unless `scope.share` is true) and the
+ * answer naming it (added to a list answer). A blank `rationale` is none: the field is left off, as
+ * the server refuses blank text.
  */
-export function answerMutations(decision: string, value: AnswerValue, named: string, rationale: string, key: () => string = () => newIdentityKey()): Mutation[] {
+export function answerMutations(
+  decision: string,
+  value: AnswerValue,
+  named: string,
+  rationale: string,
+  scope: { journey: string; share: boolean },
+  key: () => string = () => newIdentityKey(),
+): Mutation[] {
   const why = rationale.trim();
   const reason = why === "" ? {} : { rationale: why };
   const name = named.trim();
@@ -144,7 +163,8 @@ export function answerMutations(decision: string, value: AnswerValue, named: str
   }
   const identity = key();
   const answer: AnswerValue = "identity" in value ? { identity } : { identity_list: [...value.identity_list, identity] };
-  return [{ op: "create_identity", identity: { key: identity, name } }, { op: "answer", decision, value: answer, ...reason }];
+  const created = { key: identity, name, ...(scope.share ? {} : { journey: scope.journey }) };
+  return [{ op: "create_identity", identity: created }, { op: "answer", decision, value: answer, ...reason }];
 }
 
 /** One choice of the decision: a radio or a checkbox, its title, and what picking it would do. */
@@ -167,6 +187,8 @@ interface InputProps {
   effects: readonly ChoiceEffect[] | undefined;
   named: string;
   onNamed: (text: string) => void;
+  share: boolean;
+  onShare: (share: boolean) => void;
   /** The days as typed, for a days answer, and the engine's word on them. */
   typed: string | undefined;
   daysProblem: string | undefined;
@@ -238,7 +260,7 @@ function MultiInput({ node, value, pick, effects }: InputProps) {
   );
 }
 
-function IdentityInput({ view, value, pick, named, onNamed }: InputProps) {
+function IdentityInput({ view, value, pick, named, onNamed, share, onShare }: InputProps) {
   const [creating, setCreating] = useState(false);
   const picked = value !== undefined && "identity" in value ? value.identity : "";
   const naming = creating || named !== "";
@@ -258,31 +280,33 @@ function IdentityInput({ view, value, pick, named, onNamed }: InputProps) {
       >
         <option value="">Choose</option>
         <IdentityOptions view={view} />
-        <option value={NEW_PERSON}>Someone new</option>
+        <option value={NEW_PERSON}>Someone new...</option>
       </select>
-      {naming ? <TextInput aria-label="Name of someone new" placeholder="Their name" value={named} onChange={(event) => { onNamed(event.target.value); }} /> : null}
+      {naming ? <NewPersonFields name={named} share={share} onName={onNamed} onShare={onShare} /> : null}
     </div>
   );
 }
 
-function IdentityListInput({ view, value, pick, named, onNamed }: InputProps) {
+function IdentityListInput({ view, value, pick, named, onNamed, share, onShare }: InputProps) {
   const picked = value !== undefined && "identity_list" in value ? value.identity_list : [];
   return (
     <div className="stack" data-testid="answer">
-      <div className="opts" role="group" aria-label="Answer">
-        {(view.inputs.deployment.identities ?? []).map((identity) => (
-          <Choose key={identity.key} type="checkbox" title={identityName(view, identity.key)} checked={picked.includes(identity.key)} effect={undefined} onPick={() => { pick({ identity_list: toggled(picked, identity.key) }); }} />
-        ))}
-      </div>
-      <TextInput
-        aria-label="Name of someone new"
-        placeholder="Add a new person"
-        value={named}
-        onChange={(event) => {
-          onNamed(event.target.value);
-          if (value === undefined) {
-            pick({ identity_list: [] });
-          }
+      <IdentityChipsPicker
+        deployment={view.inputs.deployment}
+        naming={{ journey: view.journey.header.id }}
+        selected={picked}
+        onChange={(identity_list) => { pick({ identity_list }); }}
+        labelOf={(id) => identityName(view, id)}
+        newPerson={{
+          name: named,
+          share,
+          onName: (text) => {
+            onNamed(text);
+            if (value === undefined && text !== "") {
+              pick({ identity_list: [] });
+            }
+          },
+          onShare,
         }}
       />
     </div>
@@ -402,8 +426,9 @@ function useMintedKey(naming: boolean): string {
  */
 function useAnswerDrafts(view: Ready, detail: NodeDetail, write: NodeWrite) {
   const { node, answer, rationale } = detail;
-  // The new identity's name is part of the answer's draft: kept across a reload, gone with it.
+  // The new identity's name and scope are part of the answer's draft: kept across a reload, gone with it.
   const [namedDraft, setNamed] = useDraft<string>(`answer-identity:${write.journey}:${node.key}`);
+  const [shareDraft, setShare] = useDraft<boolean>(`answer-identity-share:${write.journey}:${node.key}`);
   const form = useFormDraft<AnswerValue>(write.journey, node.key, "answer");
   const why = useFormDraft<string>(write.journey, node.key, "answer-why");
   // The days as typed: text that is no answer is neither lost nor saved.
@@ -437,10 +462,13 @@ function useAnswerDrafts(view: Ready, detail: NodeDetail, write: NodeWrite) {
     meanwhile,
     named: namedDraft ?? "",
     setNamed,
+    share: shareDraft ?? false,
+    setShare,
     began,
     choose,
     close: () => {
       setNamed(undefined);
+      setShare(undefined);
       typed.close();
       form.close();
       why.close();
@@ -454,7 +482,7 @@ function useAnswerForm(view: Ready, detail: NodeDetail) {
   const write = useNodeWrite(view, `answer:${detail.node.key}`, detail.node.key);
   const drafts = useAnswerDrafts(view, detail, write);
   const { node, rationale } = detail;
-  const { form, why, stored, named, close } = drafts;
+  const { form, why, stored, named, share, close } = drafts;
   const open = accepts(detail.derived, "answer");
   const effects = useChoiceEffects(view, node.key, open);
   // Only a days decision reads the days typed: a draft left from before its answer type changed holds nothing back.
@@ -464,7 +492,7 @@ function useAnswerForm(view: Ready, detail: NodeDetail) {
   const state = { stored, storedReason: rationale, draft: form.draft?.value, reason: why.draft?.value, named };
   const toSend = (daysHeld: boolean) => {
     const sending = outgoing({ ...state, daysHeld });
-    return sending === undefined ? undefined : answerMutations(node.key, sending.value, named, sending.reason, () => identityKey);
+    return sending === undefined ? undefined : answerMutations(node.key, sending.value, named, sending.reason, { journey: write.journey, share }, () => identityKey);
   };
   const mutations = toSend(days.held);
   const caused = useSavePreview(view, mutations);
@@ -547,7 +575,7 @@ export function AnswerEditor({ view, detail, menu, focus }: { view: Ready; detai
     >
       {asked ? <Markdown className="question" text={node.prompt ?? ""} data-testid="prompt" /> : null}
       {node.help === undefined ? null : <Markdown className="muted small" text={node.help} />}
-      <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} typed={state.typed} daysProblem={state.days.problem} onTyped={state.type} />
+      <AnswerInput view={view} node={node} value={form.draft?.value ?? stored} pick={state.pick} effects={state.effects} named={state.named} onNamed={(text) => { state.setNamed(text === "" ? undefined : text); }} share={state.share} onShare={(next) => { state.setShare(next ? true : undefined); }} typed={state.typed} daysProblem={state.days.problem} onTyped={state.type} />
       <Why
         typed={why.draft?.value}
         recorded={rationale}

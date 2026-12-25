@@ -81,9 +81,16 @@ export class FakeHost implements Host {
   /** While set, the deployment context cannot be read. */
   deploymentFails = false;
 
+  /** Signed-in user identity keys returned by `deploymentUsers()`. */
+  usersHeld: string[] = [];
+
   deployment() {
     this.deploymentFetches += 1;
     return this.deploymentFails ? Promise.reject(new ReadFailed({ status: 500, message: "the deployment could not be read" })) : Promise.resolve({ revision: this.deploymentRevision });
+  }
+
+  deploymentUsers(): Promise<string[]> {
+    return Promise.resolve([...this.usersHeld]);
   }
 
   identityReferences(identity: string): Promise<never> {

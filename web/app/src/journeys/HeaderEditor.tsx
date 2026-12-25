@@ -53,7 +53,7 @@ export function HeaderEditor({ ready }: { ready: Ready }) {
       <Input id="header-name" value={value.name} onChange={(event) => { form.change({ ...value, name: event.target.value }); }} />
       <label className="label" htmlFor="header-description">Description</label>
       <textarea id="header-description" value={value.description} onChange={(event) => { form.change({ ...value, description: event.target.value }); }} />
-      <OwnersField label="label" owners={value.owners} onChange={(owners) => { form.change({ ...value, owners }); }} />
+      <OwnersField label="label" naming={{ journey: header.id }} owners={value.owners} onChange={(owners) => { form.change({ ...value, owners }); }} />
       <span className="row">
         <Button primary disabled={write.disabled || value.name.trim() === ""} onClick={() => void save()}>Save</Button>
         <Button onClick={() => { form.close(); write.dismiss(); }}>Cancel</Button>

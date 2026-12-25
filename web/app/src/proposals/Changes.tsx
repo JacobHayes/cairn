@@ -21,6 +21,7 @@ import { subjectOf } from "../data/writes.ts";
 import { Input as AnswerInput, DaysInput, useDaysCheck } from "../detail/AnswerEditor.tsx";
 import { checklistOf, type Ready } from "../detail/model.ts";
 import { Section } from "../detail/parts.tsx";
+import { nameable } from "../people/scope.ts";
 import { fieldWords } from "../status/words.ts";
 import { NODE_FIELDS } from "@cairn/client";
 import { Button, Input, PickBox } from "../ui/kit.tsx";
@@ -140,7 +141,7 @@ function AddedNode({ editor, node, onChange, context }: { editor: string; node: 
         </Section>
       ) : null}
       <Section title="Relevance and dates" open={problems.due_by !== undefined || problems.not_before !== undefined} testId="added-dates">
-        <ConditionEditor value={draft.relevant_when} onChange={(next) => { change({ relevant_when: next }); }} tree={context.tree} node={node.key} identities={context.deployment.identities ?? []} today={context.today} />
+        <ConditionEditor value={draft.relevant_when} onChange={(next) => { change({ relevant_when: next }); }} tree={context.tree} node={node.key} identities={nameable(context.deployment, context.ready === undefined ? "route" : { journey: context.ready.journey.header.id })} today={context.today} />
         {(["due_by", "not_before"] as const).map((which) => (
           <FieldBox key={which} label={fieldWords(which)} place={which} notes={{ problem: problems[which] }}>
             <DateRuleEditor which={which} value={draft[which]} onChange={(next) => { change({ [which]: next }); }} tree={context.tree} node={node.key} />
@@ -218,7 +219,7 @@ function FieldValueOf({ editor, mutation, onChange, context, node }: { editor: s
       {field === "parent" ? <ParentValue mutation={mutation} onChange={onChange} context={context} /> : null}
       {field === "choices" ? <ChoicesEditor props={props} /> : null}
       {field === "checklist" ? <ChecklistEditor props={props} flag={false} /> : null}
-      {field === "relevant_when" ? <ConditionEditor value={draft.relevant_when} onChange={(next) => { change({ relevant_when: next }); }} tree={context.tree} node={mutation.node} identities={context.deployment.identities ?? []} today={context.today} /> : null}
+      {field === "relevant_when" ? <ConditionEditor value={draft.relevant_when} onChange={(next) => { change({ relevant_when: next }); }} tree={context.tree} node={mutation.node} identities={nameable(context.deployment, context.ready === undefined ? "route" : { journey: context.ready.journey.header.id })} today={context.today} /> : null}
       {field === "due_by" || field === "not_before" ? <DateRuleEditor which={field} value={draft[field]} onChange={(next) => { change({ [field]: next }); }} tree={context.tree} node={mutation.node} /> : null}
     </FieldBox>
   );

@@ -35,9 +35,19 @@ describe("a refusal", () => {
     expect(refusalIsStale(refused, [{ op: "answer", decision: "n_d", value: { days: 12 } }])).toBe(false);
   });
 
-  it("is set aside once the answer or its reason differs, or nothing would be sent", () => {
+  it("is set aside once the answer, its reason, or a new identity's name/scope differs, or nothing would be sent", () => {
     expect(refusalIsStale(refused, [{ op: "answer", decision: "n_d", value: { days: 10 } }])).toBe(true);
     expect(refusalIsStale(refused, [{ op: "answer", decision: "n_d", value: { days: 12 }, rationale: "the vendor said so" }])).toBe(true);
     expect(refusalIsStale(refused, undefined)).toBe(true);
+    const localNew: Mutation[] = [
+      { op: "create_identity", identity: { key: "who_new", name: "Ann", journey: "j_vendor" } },
+      { op: "answer", decision: "n_who", value: { identity: "who_new" } },
+    ];
+    const sharedNew: Mutation[] = [
+      { op: "create_identity", identity: { key: "who_new", name: "Ann" } },
+      { op: "answer", decision: "n_who", value: { identity: "who_new" } },
+    ];
+    expect(refusalIsStale(localNew, localNew)).toBe(false);
+    expect(refusalIsStale(localNew, sharedNew)).toBe(true);
   });
 });

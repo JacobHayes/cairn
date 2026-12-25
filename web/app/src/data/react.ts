@@ -156,6 +156,23 @@ export function useDeployment(): Deployment | undefined {
   return useSelector(useSession().deployment, (snapshot) => heldValue<Deployment>(snapshot));
 }
 
+/** The identity keys held by signed-in users, once fetched; undefined while loading (or outside a session). */
+export function useUsers(): ReadonlySet<string> | undefined {
+  const session = useContext(SessionContext);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (session === undefined) {
+        return () => undefined;
+      }
+      const sub = session.users.subscribe(notify);
+      return () => { sub.unsubscribe(); };
+    },
+    [session],
+  );
+  const read = () => (session === undefined ? undefined : heldValue<ReadonlySet<string>>(session.users.getSnapshot()));
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 /** Whether the tab is in version skew. */
 export function useSkew(): boolean {
   return useSelector(useSession().root, (snapshot) => snapshot.matches("skewed"));

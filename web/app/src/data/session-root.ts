@@ -24,7 +24,7 @@ import { editManager, inFlightOf, type EditsInput, type EditsRef } from "./edit-
 import type { Deriver, Host } from "./host.ts";
 import { journeyManager } from "./journeys.ts";
 import { keyedRead, type ReadEnv, type WorkEvent } from "./keyed-read.ts";
-import { DEPLOYMENT_KEY, deploymentSource, callerKey, callerSource } from "./session-reads.ts";
+import { DEPLOYMENT_KEY, deploymentSource, callerKey, callerSource, deploymentUsersKey, deploymentUsersSource } from "./session-reads.ts";
 import { syncMachine, type SyncRef } from "./sync.ts";
 import { toastMachine, type ToastsRef } from "./toasts.ts";
 import type { Answer, Command } from "./edit-command.ts";
@@ -97,8 +97,9 @@ export const sessionRoot = setup({
     // The edit manager moved: the scheduler hears how many writes are in flight (and ignores a repeat).
     countInFlight: sendTo("sync", ({ event }) => ({ type: "inFlight" as const, count: inFlightOf((event as Extract<RootEvent, { type: "xstate.snapshot.edits" }>).snapshot.context.writes) })),
     wantDeployment: sendTo("deployment", { type: "want", key: DEPLOYMENT_KEY }),
-    // The deployment moved: the caller is read once its first read settled, and again for each newer one held.
+    // The deployment moved: the caller and signed-in users are read once its first read settled, and again for each newer one held.
     keyCaller: sendTo("caller", ({ event }) => ({ type: "want" as const, key: callerKey((event as Extract<RootEvent, { type: "xstate.snapshot.deployment" }>).snapshot) })),
+    keyUsers: sendTo("users", ({ event }) => ({ type: "want" as const, key: deploymentUsersKey((event as Extract<RootEvent, { type: "xstate.snapshot.deployment" }>).snapshot) })),
     // A change of the stream's state wakes the writes waiting on the connection.
     streamMoved: enqueueActions(({ context, event, enqueue }) => {
       const status = streamStatus((event as Extract<RootEvent, { type: "xstate.snapshot.subscription" }>).snapshot);
@@ -120,9 +121,10 @@ export const sessionRoot = setup({
       id: "deployment",
       src: "read",
       input: ({ context, self }) => ({ source: deploymentSource(context.host), env: readEnvOf(self, context.now) }),
-      onSnapshot: { actions: "keyCaller" },
+      onSnapshot: { actions: ["keyCaller", "keyUsers"] },
     },
     { id: "caller", src: "read", input: ({ context, self }) => ({ source: callerSource(context.host), env: readEnvOf(self, context.now) }) },
+    { id: "users", src: "read", input: ({ context, self }) => ({ source: deploymentUsersSource(context.host), env: readEnvOf(self, context.now) }) },
     {
       id: "journeys",
       src: "journeys",
@@ -204,7 +206,7 @@ export function readEnvOf(root: RootPort, now: () => number): ReadEnv {
   };
 }
 
-function childOf<K extends "edits" | "journeys" | "subscription" | "deployment" | "caller" | "sync" | "toasts" | "conversations">(root: SessionRootRef, id: K) {
+function childOf<K extends "edits" | "journeys" | "subscription" | "deployment" | "caller" | "users" | "sync" | "toasts" | "conversations">(root: SessionRootRef, id: K) {
   const child = root.getSnapshot().children[id];
   if (child === undefined) {
     throw new Error(`the session root is not running its ${id}`);
@@ -222,6 +224,8 @@ export const subscriptionOf = (root: SessionRootRef): SubscriptionRef => childOf
 export const deploymentOf = (root: SessionRootRef): ReadRef => childOf(root, "deployment");
 /** The root's caller read. */
 export const callerOf = (root: SessionRootRef): ReadRef => childOf(root, "caller");
+/** The root's signed-in users read. */
+export const usersOf = (root: SessionRootRef): ReadRef => childOf(root, "users");
 /** The root's sync scheduler. */
 export const syncOf = (root: SessionRootRef): SyncRef => childOf(root, "sync");
 /** The root's toast. */

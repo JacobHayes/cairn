@@ -66,7 +66,7 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 
 - **Panel / card.** Opaque paper, four corner ticks, 1px border, small shadow, square, never ruled. A panel's first label becomes its header band. Never colour one edge.
 - **Label.** The 12px mono uppercase steel label: module titles, field labels above controls, keys.
-- **Table.** The one row component for every list of nodes: paper rows with a hairline under each, a status chip column, sticky header. A tree shows its levels with continuous guide lines; a container row is banded with its progress. A primary table is its region's scroller; a secondary one never scrolls and ends in "Show all".
+- **Table.** The one row component for every list of nodes: paper rows with a hairline under each, a status chip column, sticky header. A tree shows its levels with continuous guide lines; a container row is banded with its progress. A grouped table splits its rows into separate `<tbody>` sections, each headed by a non-interactive band row (`<th scope="rowgroup">`) carrying a mono label and count. A primary table is its region's scroller; a secondary one never scrolls and ends in "Show all".
 - **Selection.** A 2px accent line on the left edge plus the tint; a selected container, a 2px accent frame. Focus is a 2px accent outline on every interactive element.
 - **Status.** A mono uppercase word in a hairline chip with a dot. The word is always there, and no two states share a dot shape (blocked is a square; skipped is hollow and struck). Done and decided show a check.
 - **One status language: fill says state, opacity says focus, and the lowest opacity wins.**
