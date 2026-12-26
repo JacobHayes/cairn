@@ -71,6 +71,8 @@ pub(crate) async fn stream(
     let watching = query::watching(&params)?;
     let subscription = api.service.subscribe(watching).await?;
     let (frames, body) = channel();
+    // SSE frame pump; terminates when the subscriber channel or response body closes.
+    #[allow(clippy::disallowed_methods)]
     tokio::spawn(pump(subscription, frames));
     Ok(Sse::new(body).into_response())
 }
@@ -214,6 +216,7 @@ impl Frames {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;

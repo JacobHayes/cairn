@@ -107,6 +107,7 @@ async fn end_streams_at_shutdown(
     let ending = EndsAtShutdown {
         body: body.into_data_stream(),
         stopping: Box::pin(async move {
+            // intentional-discard: sender drop means shutdown is already in progress
             let _ = stopped.wait_for(|stopped| *stopped).await;
         }),
     };
@@ -159,6 +160,7 @@ pub async fn serve_with_user_timeout(
     )
     .with_graceful_shutdown(async move {
         let mut stopped = stopped;
+        // intentional-discard: sender drop means shutdown is already in progress
         let _ = stopped.wait_for(|stopped| *stopped).await;
     })
     .into_future();
@@ -168,6 +170,7 @@ pub async fn serve_with_user_timeout(
         () = shutdown => {}
     }
     tracing::info!("stopping: waiting for requests in flight");
+    // intentional-discard: all shutdown receivers may already have dropped
     let _ = stopping.send(true);
     if let Ok(outcome) = tokio::time::timeout(SHUTDOWN_DRAIN_MAX, serving).await {
         return outcome;

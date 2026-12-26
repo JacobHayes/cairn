@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * Silent Error-Discard Guard for Rust Production Sources
+ *
+ * Catches unannotated `let _ = <fallible>;` and standalone `.ok();` in non-test
+ * Rust code under `crates/` unless preceded (within 4 comment lines) or suffixed
+ * by `// intentional-discard: <reason>`.
+ *
+ * Usage: node scripts/check-error-discards [--root <dir>] [--count]
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let repoRoot = path.resolve(__dirname, "..");
+let countOnly = false;
+
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--root" && process.argv[i + 1]) {
+    repoRoot = path.resolve(process.argv[++i]);
+  } else if (process.argv[i] === "--count") {
+    countOnly = true;
+  }
+}
+
+const CRATES_DIR = path.join(repoRoot, "crates");
+
+function walkProdRs(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      // Skip integration test crates, test directories, and build outputs.
+      if (entry.name === "tests" || entry.name === "target") continue;
+      out.push(...walkProdRs(full));
+    } else if (entry.isFile() && entry.name.endsWith(".rs") && entry.name !== "tests.rs") {
+      // Only scan files under a crate's `src/` directory.
+      const rel = path.relative(repoRoot, full).split(path.sep).join("/");
+      if (rel.includes("/src/")) out.push(rel);
+    }
+  }
+  return out;
+}
+
+function prodSource(filePath) {
+  const lines = fs.readFileSync(filePath, "utf8").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*#\[cfg\(test\)\]\s*$/.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && (/^\s*#\[/.test(lines[j]) || /^\s*$/.test(lines[j]))) j++;
+    if (/^\s*(?:pub\s+)?mod\s+/.test(lines[j] ?? "")) return lines.slice(0, i);
+  }
+  return lines;
+}
+
+function lineNumberAt(text, offset) {
+  return text.slice(0, offset).split("\n").length;
+}
+
+function hasAllowComment(lines, lineIdx, regex) {
+  for (let i = lineIdx; i >= Math.max(0, lineIdx - 4); i--) {
+    const t = lines[i].trim();
+    if (regex.test(lines[i])) return true;
+    if (i < lineIdx && t !== "" && !t.startsWith("//")) break;
+  }
+  return false;
+}
+
+function statementStart(code, endIdx) {
+  let depth = 0;
+  for (let i = endIdx - 1; i >= 0; i--) {
+    const ch = code[i];
+    if (ch === ")" || ch === "]" || ch === "}") depth++;
+    else if (ch === "(" || ch === "[" || ch === "{") {
+      if (depth === 0) return i + 1;
+      depth--;
+    } else if (ch === ";" && depth === 0) {
+      return i + 1;
+    }
+  }
+  return 0;
+}
+
+function enclosingFnPrefix(code, matchIndex) {
+  const before = code.slice(0, matchIndex);
+  const idx = before.lastIndexOf("\nfn ");
+  const pubIdx = before.lastIndexOf("\npub fn ");
+  const asyncIdx = before.lastIndexOf("\nasync fn ");
+  const pubAsyncIdx = before.lastIndexOf("\npub async fn ");
+  const pubCrateIdx = before.lastIndexOf("\npub(crate) fn ");
+  const pubCrateAsyncIdx = before.lastIndexOf("\npub(crate) async fn ");
+  const start = Math.max(0, idx, pubIdx, asyncIdx, pubAsyncIdx, pubCrateIdx, pubCrateAsyncIdx);
+  return code.slice(start, matchIndex);
+}
+
+function isStringWriteTarget(expr, code, matchIndex) {
+  const wm = /^(?:std::fmt::)?write(?:ln)?!\s*\(\s*(?:&mut\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*,/.exec(
+    expr,
+  );
+  if (!wm) return false;
+  const ident = wm[1];
+  const prefix = enclosingFnPrefix(code, matchIndex);
+  const decl = new RegExp(
+    `(?:let\\s+mut\\s+${ident}\\b[^;]*(?:String::(?:new|with_capacity|from)|format!\\s*\\()|\\b${ident}\\s*:\\s*&mut\\s+String\\b)`,
+  );
+  return decl.test(prefix);
+}
+
+function isChannelSend(expr) {
+  return /^(?:[a-zA-Z0-9_]+\.)*(?:[a-z0-9_]*_)?(?:tx|sender|channel|frames|updates|events)\s*\.\s*(?:try_)?send\s*\(/i.test(
+    expr,
+  );
+}
+
+const ALL_RS = walkProdRs(CRATES_DIR).sort();
+const LET_DISCARD_RE = /\blet\s+_\s*=\s*([^;]+);/g;
+const OK_END_RE = /\.ok\(\)\s*;/g;
+const INTENTIONAL_RE = /\/\/\s*intentional-discard\s*:\s*\S+/;
+
+const violations = [];
+
+for (const rel of ALL_RS) {
+  const abs = path.join(repoRoot, rel);
+  const lines = prodSource(abs);
+  const code = lines.map((l) => (l.trim().startsWith("//") ? "" : l)).join("\n");
+
+  for (const m of code.matchAll(LET_DISCARD_RE)) {
+    const expr = m[1].trim();
+    if (
+      /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(expr) ||
+      isStringWriteTarget(expr, code, m.index) ||
+      isChannelSend(expr) ||
+      /\brx\.await$/.test(expr) ||
+      /\?\s*$/.test(expr)
+    ) {
+      continue;
+    }
+    const ln = lineNumberAt(code, m.index);
+    if (hasAllowComment(lines, ln - 1, INTENTIONAL_RE)) continue;
+    violations.push(
+      `${rel}:${ln} [silent-error-discard] Handle/log fallible Results or annotate with \`// intentional-discard: <reason>\`.\n    ${lines[ln - 1].trim()}`,
+    );
+  }
+
+  for (const m of code.matchAll(OK_END_RE)) {
+    const start = statementStart(code, m.index);
+    const stmt = code.slice(start, m.index + m[0].length).trim();
+    if (/^(?:let\s+(?!_\s*=)|return\b|if\b|while\b|match\b)/.test(stmt)) continue;
+    if (/^[a-zA-Z0-9_.:]+\s*=\s*/.test(stmt)) continue;
+    const firstNonWs = code.slice(start).search(/\S/);
+    const ln = lineNumberAt(code, start + (firstNonWs < 0 ? 0 : firstNonWs));
+    if (hasAllowComment(lines, ln - 1, INTENTIONAL_RE)) continue;
+    violations.push(
+      `${rel}:${ln} [silent-ok-discard] Do not discard Results via standalone \`.ok();\`; handle errors or annotate with \`// intentional-discard: <reason>\`.\n    ${lines[ln - 1].trim()}`,
+    );
+  }
+}
+
+if (violations.length > 0) {
+  console.error(`[check-error-discards] FAILED: ${violations.length} violation(s):\n`);
+  for (const v of violations) console.error(`  - ${v}`);
+  process.exit(1);
+}
+
+if (countOnly) {
+  console.log(ALL_RS.length);
+} else {
+  console.log(`[check-error-discards] PASS: verified ${ALL_RS.length} Rust source files.`);
+}

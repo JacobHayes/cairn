@@ -187,6 +187,8 @@ async fn observed(
     let span = tracing::info_span!("tool", tool, patch_id = patch_id.as_deref());
     let started = Instant::now();
     let answer = if spec.writes.any() {
+        // Supervised: awaited immediately below; spawned so client disconnect does not abort a committed write.
+        #[allow(clippy::disallowed_methods)]
         let task = tokio::spawn(async move { tools.call(&actor, tool, arguments).await });
         task.await.unwrap_or_else(|error| {
             Err(ToolError::Failed {

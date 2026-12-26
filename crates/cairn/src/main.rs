@@ -188,6 +188,7 @@ fn stopped_by(error: &StartupError) -> String {
 /// Resolves on SIGINT or, on unix, SIGTERM.
 async fn stopped() {
     let interrupt = async {
+        // intentional-discard: failed ctrl_c handler registration still ends shutdown wait
         let _ = tokio::signal::ctrl_c().await;
     };
     #[cfg(unix)]

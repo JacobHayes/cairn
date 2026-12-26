@@ -236,6 +236,7 @@ pub(crate) fn run(connection: &Connection) -> Result<(), StoreError> {
                 )
             });
         if let Err(error) = applied {
+            // intentional-discard: best-effort rollback before returning migration error
             let _ = execute(connection, "ROLLBACK", Vec::new());
             return Err(StoreError::Backend(format!(
                 "migration {number}: {error:?}"

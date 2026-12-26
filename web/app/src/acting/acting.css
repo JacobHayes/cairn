@@ -1151,7 +1151,7 @@ button.list-sort {
 }
 
 .list-table [data-column="change"] .layer-word {
-  font-size: var(--text-small, 13px);
+  font-size: 13px;
   font-weight: 600;
 }
 

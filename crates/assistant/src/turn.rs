@@ -235,6 +235,8 @@ impl Assistant {
         };
         let this = self.clone();
         let user = actor.clone();
+        // Supervised: awaited immediately below with panic propagation; spawned so disconnect does not abort an in-flight turn.
+        #[allow(clippy::disallowed_methods)]
         let task = tokio::spawn(async move {
             let answer = this.run(&user, &target, &message).await;
             drop(running);
@@ -452,6 +454,8 @@ impl Assistant {
     ) -> Result<Result<Value, ToolError>, Ended> {
         let (tools, actor) = (self.tools.clone(), acting.clone());
         let (name, arguments) = (call.name.clone(), call.arguments.clone());
+        // Supervised: awaited with deadline timeout below; spawned so a late-completing write still records its receipt.
+        #[allow(clippy::disallowed_methods)]
         let mut running = tokio::spawn(async move { tools.call(&actor, &name, arguments).await });
         let answer = match tokio::time::timeout_at(deadline, &mut running).await {
             Ok(Ok(answer)) => answer,

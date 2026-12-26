@@ -18,7 +18,9 @@ ladder_require_tool wasm-bindgen wasm-bindgen --version
 ladder_require_tool vitest node_modules/.bin/vitest --version
 export CARGO_TERM_COLOR=never
 
-ladder_run "the engine's module build" mise run build:wasm
+if [ -z "${LADDER_WASM_BUILT:-}" ]; then
+  ladder_run "the engine's module build" mise run build:wasm
+fi
 
 for config in web/*/vitest.config.ts; do
   package=$(dirname "$config")

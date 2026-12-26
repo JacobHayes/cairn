@@ -139,6 +139,8 @@ async fn submit(
 pub(crate) async fn committed<T: Send + 'static>(
     write: impl Future<Output = T> + Send + 'static,
 ) -> Result<T, ApiError> {
+    // Supervised: awaited immediately and mapped to an internal API error; spawned so client disconnect does not cancel a write.
+    #[allow(clippy::disallowed_methods)]
     tokio::spawn(write).await.map_err(|error| {
         tracing::error!(%error, "a write task failed");
         ApiError::problem(ProblemCode::Internal, "the write task failed")

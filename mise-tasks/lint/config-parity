@@ -1,0 +1,4 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description="Verify server config struct fields match cairn.dev.toml and docs/running.md (scripts/check-config-parity); the lint step runs it too"
+cd "$(dirname "$0")/../.."
+exec node scripts/check-config-parity "$@"

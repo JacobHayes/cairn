@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/**
+ * Copy-Paste Duplication Lint (powered by `jscpd`)
+ *
+ * Scans `crates/` and `apps/web/src` (or `web/app/src`) for duplicated blocks
+ * (>= 25 lines, >= 150 tokens) and fails on any regression above the committed
+ * baseline ceiling so copy-paste bloat cannot accumulate silently.
+ *
+ * Usage: node scripts/check-duplication [--root <dir>] [--count]
+ */
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let repoRoot = path.resolve(__dirname, "..");
+let countOnly = false;
+
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--root" && process.argv[i + 1]) {
+    repoRoot = path.resolve(process.argv[++i]);
+  } else if (process.argv[i] === "--count") {
+    countOnly = true;
+  }
+}
+
+// Non-noisy thresholds + tight regression ceilings (ratchet down as legacy clones are removed).
+// Baseline measured at adoption: 4 clones, 0.05% (119 duplicated lines across 917 files).
+const MIN_LINES = 25;
+const MIN_TOKENS = 150;
+const MAX_CLONES = 4;
+const MAX_DUPLICATION_PCT = 0.10;
+
+function resolveJscpd() {
+  const localBin = path.join(repoRoot, "node_modules/.bin/jscpd");
+  if (fs.existsSync(localBin)) return { cmd: localBin, prefix: [] };
+  const globalCheck = spawnSync("jscpd", ["--version"], { stdio: "ignore" });
+  if (globalCheck.status === 0) return { cmd: "jscpd", prefix: [] };
+  return null;
+}
+
+const bin = resolveJscpd();
+if (!bin) {
+  console.error(
+    "[check-duplication] ERROR: `jscpd` is not installed. Run `mise deps` (or `npm ci`) first.",
+  );
+  process.exit(1);
+}
+
+const webSrcRel = fs.existsSync(path.join(repoRoot, "apps/web/src"))
+  ? "apps/web/src"
+  : "web/app/src";
+
+const targets = ["crates", webSrcRel]
+  .map((rel) => path.join(repoRoot, rel))
+  .filter((abs) => fs.existsSync(abs));
+
+if (targets.length === 0) {
+  console.error("[check-duplication] ERROR: no scan targets found.");
+  process.exit(1);
+}
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-jscpd-"));
+try {
+  const args = [
+    ...bin.prefix,
+    "--min-lines",
+    String(MIN_LINES),
+    "--min-tokens",
+    String(MIN_TOKENS),
+    "--silent",
+    "--reporters",
+    "json",
+    "--output",
+    tmpDir,
+    "--ignore",
+    "**/dist/**,**/node_modules/**,**/target/**,**/generated/**",
+    ...targets,
+  ];
+  const res = spawnSync(bin.cmd, args, { cwd: repoRoot, encoding: "utf8" });
+  const reportPath = path.join(tmpDir, "jscpd-report.json");
+  if (res.status !== 0 || !fs.existsSync(reportPath)) {
+    console.error("[check-duplication] ERROR: jscpd execution failed.");
+    if (res.stderr) console.error(res.stderr.trim());
+    process.exit(1);
+  }
+
+  const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  const total = report.statistics?.total ?? {
+    clones: 0,
+    percentage: 0,
+    sources: 0,
+    duplicatedLines: 0,
+  };
+  const clones = Array.isArray(report.duplicates) ? report.duplicates : [];
+  const pct = Number(total.percentage ?? 0);
+
+  if (clones.length > MAX_CLONES || pct > MAX_DUPLICATION_PCT) {
+    console.error(
+      `[check-duplication] FAILED: ${pct.toFixed(2)}% duplicated (${clones.length} clones, ${total.duplicatedLines} lines; ceiling <= ${MAX_DUPLICATION_PCT}% and <= ${MAX_CLONES} clones):\n`,
+    );
+    for (const d of clones) {
+      const a = `${path.relative(repoRoot, d.firstFile.name)}:${d.firstFile.start}-${d.firstFile.end}`;
+      const b = `${path.relative(repoRoot, d.secondFile.name)}:${d.secondFile.start}-${d.secondFile.end}`;
+      console.error(`  - [${d.format}] ${d.lines} lines (${d.tokens} tokens): ${a} <-> ${b}`);
+    }
+    process.exit(1);
+  }
+
+  if (countOnly) {
+    console.log(total.sources);
+  } else {
+    console.log(
+      `[check-duplication] PASS: ${pct.toFixed(2)}% duplicated (${clones.length}/${MAX_CLONES} clones across ${total.sources} files; min ${MIN_LINES} lines / ${MIN_TOKENS} tokens).`,
+    );
+  }
+} finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}

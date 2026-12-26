@@ -27,6 +27,7 @@ pub use turn::{
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::new(), |mut text, byte| {
+        // intentional-discard: fmt::Write for String is infallible
         let _ = write!(text, "{byte:02x}");
         text
     })

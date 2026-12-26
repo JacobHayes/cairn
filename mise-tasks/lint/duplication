@@ -1,0 +1,4 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description="Scan Rust and TypeScript/TSX sources for copy-paste duplication via jscpd (scripts/check-duplication); the lint step runs it too"
+cd "$(dirname "$0")/../.."
+exec node scripts/check-duplication "$@"

@@ -276,6 +276,7 @@ pub(crate) fn outside_references(
         .filter(|node| !inside.contains(&node.key))
     {
         dropping.hits.clear();
+        // intentional-discard: map_references populates dropping.hits; return value is unused
         let _ = node.map_references(&mut dropping);
         let named = dropping
             .hits

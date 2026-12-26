@@ -95,6 +95,8 @@ impl Server {
         )
         .into_make_service_with_connect_info::<SocketAddr>();
         let (stop, stopped) = oneshot::channel();
+        // Supervised: JoinHandle is owned by World and shut down via the oneshot channel.
+        #[allow(clippy::disallowed_methods)]
         let task = tokio::spawn(async move {
             axum::serve(listener, app)
                 .with_graceful_shutdown(async {

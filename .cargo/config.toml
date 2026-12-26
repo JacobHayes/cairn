@@ -5,3 +5,12 @@
 # journey loads: 2,200 a second with them, 22,000 without), and nothing reads them
 # (decisions/2026-10-21-the-store-is-sqlite-with-one-writer.md).
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
+
+# Fast parallel ELF linking with LLD on Linux (~2x faster incremental test/binary links).
+# Scoped strictly to Linux native targets (never wasm32). Override with `RUSTFLAGS=""` if
+# `lld` is unavailable on a custom Linux environment.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]

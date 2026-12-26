@@ -177,9 +177,12 @@ impl Transport {
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
             .await
             .map_err(failed("the handshake"))?;
+        // Hyper HTTP/1 connection driver; terminates when the request/response pair completes or drops.
+        #[allow(clippy::disallowed_methods)]
         tokio::spawn(async move {
             // The connection ends when the response is read or dropped; an error then is
             // the caller's to see through the response, not the driver's.
+            // intentional-discard: caller observes transport errors through the response
             let _ = connection.await;
         });
         sender

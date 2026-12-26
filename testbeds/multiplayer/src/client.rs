@@ -294,6 +294,8 @@ impl Client {
                     },
                     now: Timestamp::now(),
                 };
+                // Supervised: JoinHandle is stored and polled by the simulation driver.
+                #[allow(clippy::disallowed_methods)]
                 let attempt = tokio::spawn(async move {
                     let answer = match DomainPatch::new(patch, None) {
                         Err(_) => Err(Refused::Failed(ClientError::NotADomainPatch)),

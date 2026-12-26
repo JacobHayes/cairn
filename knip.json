@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
   "ignore": ["web/*/generated/**"],
-  "ignoreDependencies": ["openapi-typescript", "@design/.*"],
+  "ignoreDependencies": ["openapi-typescript", "@design/.*", "jscpd"],
   "workspaces": {
     ".": {},
     "web/app": { "entry": ["src/lint/run-css.ts", "playwright*.config.ts", "e2e/**/*.ts"] }

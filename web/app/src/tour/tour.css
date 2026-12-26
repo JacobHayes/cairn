@@ -9,7 +9,7 @@
 
 .tour-title {
   margin: 0;
-  font-size: var(--type-lg-size, 1.25rem);
+  font-size: 1.25rem;
   outline-offset: 2px;
 }
 

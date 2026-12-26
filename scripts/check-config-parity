@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * Server Config Parity Guard
+ *
+ * Ensures every field in Cairn's server config (`FileConfig` and `AssistantFile` in
+ * `crates/cairn/src/config/file.rs`, plus `Config` in `crates/cairn/src/config/mod.rs`)
+ * is documented in `cairn.dev.toml` (active or commented key/table), catches stale keys
+ * in `cairn.dev.toml`, and verifies every `CAIRN_*` env override in
+ * `crates/cairn/src/config/env.rs` is documented in `docs/running.md`.
+ *
+ * Zero external dependencies (plain Node.js stdlib).
+ * Usage: node scripts/check-config-parity [--root <dir>] [--count]
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let repoRoot = path.resolve(__dirname, "..");
+let countOnly = false;
+
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === "--root" && process.argv[i + 1]) {
+    repoRoot = path.resolve(process.argv[++i]);
+  } else if (process.argv[i] === "--count") {
+    countOnly = true;
+  }
+}
+
+// Derived fields on `pub struct Config` computed from other fields (not TOML keys).
+const DERIVED_CONFIG_FIELDS = new Set(["zone"]);
+
+function read(rel) {
+  return fs.readFileSync(path.join(repoRoot, rel), "utf8");
+}
+
+function extractStructFields(rsSrc, structName) {
+  const re = new RegExp(`pub(?:\\(crate\\))?\\s+struct\\s+${structName}\\s*\\{([\\s\\S]*?)\\n\\}`);
+  const m = re.exec(rsSrc);
+  if (!m) throw new Error(`Could not locate struct \`${structName}\``);
+  const fields = [];
+  for (const fm of m[1].matchAll(/^\s*pub\s+(\w+)\s*:/gm)) {
+    fields.push(fm[1]);
+  }
+  return fields;
+}
+
+function extractEnvVars(envRs) {
+  const prod = envRs.split(/^\s*#\[cfg\(test\)\]\s*$/m)[0] ?? envRs;
+  const vars = new Set();
+  for (const m of prod.matchAll(/"(CAIRN_[A-Z0-9_]+)"/g)) {
+    // Skip prefix-only constants like "CAIRN_" or "CAIRN_AUTH_"
+    if (m[1].endsWith("_")) continue;
+    vars.add(m[1]);
+  }
+  return vars;
+}
+
+function extractTomlSections(tomlSrc) {
+  const topLevel = new Set();
+  const tables = new Map();
+  let currentTable = null;
+
+  for (const rawLine of tomlSrc.split("\n")) {
+    const tableMatch = rawLine.match(/^\s*(?:#\s*)?\[\[?([a-z][a-z0-9_]*)\]\]?\s*(?:#.*)?$/);
+    if (tableMatch) {
+      currentTable = tableMatch[1];
+      topLevel.add(currentTable);
+      if (!tables.has(currentTable)) tables.set(currentTable, new Set());
+      continue;
+    }
+    const keyMatch = rawLine.match(/^\s*(?:#\s*)?([a-z][a-z0-9_]*)\s*=/);
+    if (keyMatch) {
+      if (currentTable === null) {
+        topLevel.add(keyMatch[1]);
+      } else {
+        tables.get(currentTable).add(keyMatch[1]);
+      }
+    }
+  }
+  return { topLevel, tables };
+}
+
+function main() {
+  const modRs = read("crates/cairn/src/config/mod.rs");
+  const fileRs = read("crates/cairn/src/config/file.rs");
+  const envRs = read("crates/cairn/src/config/env.rs");
+  const devToml = read("cairn.dev.toml");
+  const runningMd = read("docs/running.md");
+
+  const configFields = extractStructFields(modRs, "Config");
+  const fileFields = extractStructFields(fileRs, "FileConfig");
+  const assistantFields = extractStructFields(fileRs, "AssistantFile");
+  const envVars = extractEnvVars(envRs);
+  const { topLevel, tables } = extractTomlSections(devToml);
+
+  const fileFieldSet = new Set(fileFields);
+  const assistantFieldSet = new Set(assistantFields);
+  const errors = [];
+
+  for (const field of configFields) {
+    if (DERIVED_CONFIG_FIELDS.has(field)) continue;
+    if (!fileFieldSet.has(field)) {
+      errors.push(`[config-file-drift] Config.${field} is missing from FileConfig in crates/cairn/src/config/file.rs`);
+    }
+  }
+
+  for (const field of fileFields) {
+    if (!topLevel.has(field)) {
+      errors.push(
+        `[missing-dev-toml] FileConfig.${field} is undocumented in cairn.dev.toml (add an active or commented example)`,
+      );
+    }
+  }
+
+  for (const key of topLevel) {
+    if (!fileFieldSet.has(key)) {
+      errors.push(`[stale-dev-toml] cairn.dev.toml documents unknown top-level key \`${key}\` (not in FileConfig)`);
+    }
+  }
+
+  const assistantKeys = tables.get("assistant") ?? new Set();
+  for (const field of assistantFields) {
+    if (!assistantKeys.has(field)) {
+      errors.push(
+        `[missing-dev-toml] AssistantFile.${field} is undocumented under [assistant] in cairn.dev.toml`,
+      );
+    }
+  }
+  for (const key of assistantKeys) {
+    if (!assistantFieldSet.has(key)) {
+      errors.push(
+        `[stale-dev-toml] cairn.dev.toml documents unknown [assistant] key \`${key}\` (not in AssistantFile)`,
+      );
+    }
+  }
+
+  for (const envVar of envVars) {
+    if (!runningMd.includes(envVar)) {
+      errors.push(`[missing-env-doc] ${envVar} in crates/cairn/src/config/env.rs is undocumented in docs/running.md`);
+    }
+  }
+
+  if (errors.length > 0) {
+    console.error(`[check-config-parity] FAILED with ${errors.length} violation(s):\n`);
+    for (const e of errors) console.error(`  - ${e}`);
+    process.exit(1);
+  }
+
+  const totalChecked = fileFields.length + assistantFields.length + envVars.size;
+  if (countOnly) {
+    console.log(totalChecked);
+  } else {
+    console.log(
+      `[check-config-parity] PASS: ${fileFields.length} FileConfig fields, ${assistantFields.length} AssistantFile fields, and ${envVars.size} CAIRN_* env vars verified.`,
+    );
+  }
+}
+
+main();

@@ -70,6 +70,8 @@ jobs:
       CAIRN_WASM_PROFILE: wasm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ensure lld linker is installed
+        run: command -v ld.lld >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       # rust-cache hashes Cargo.lock and the members' manifests, not the root one that holds the
       # build profiles: a profile change must not exact-hit artifacts built with the old one.
@@ -172,5 +174,7 @@ jobs:
       RUSTUP_TOOLCHAIN: "1.100.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ensure lld linker is installed
+        run: command -v ld.lld >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: mise run sim

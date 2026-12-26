@@ -47,11 +47,10 @@ impl View {
             tracker: Tracker::new(),
             holds,
         };
-        Self {
-            client,
-            held,
-            task: tokio::spawn(follower.follow()),
-        }
+        // Supervised: JoinHandle is owned by Self and aborted on close().
+        #[allow(clippy::disallowed_methods)]
+        let task = tokio::spawn(follower.follow());
+        Self { client, held, task }
     }
 
     /// Stops following.

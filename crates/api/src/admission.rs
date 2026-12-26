@@ -58,6 +58,7 @@ async fn duration(request: Request, next: Next) -> Response {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;

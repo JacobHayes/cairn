@@ -284,6 +284,8 @@ impl GcpIapProvider {
             self.key_set_url.clone(),
             self.http.clone(),
         );
+        // Supervised: awaited immediately below; spawned so caller cancellation does not abort the shared key-set refresh.
+        #[allow(clippy::disallowed_methods)]
         let fetch = tokio::spawn(async move {
             let _fetching = fetching;
             let fetched = CoreJsonWebKeySet::fetch_async(&url, &http).await;

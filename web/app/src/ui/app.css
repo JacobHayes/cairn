@@ -1395,7 +1395,10 @@ button.failed-details {
   padding: 0 var(--space-1);
   border: 0;
   background: transparent;
-  font: 500 13px / 1.6 var(--font-mono);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.6;
+  font-family: var(--font-mono);
 }
 .chip-value {
   display: inline-flex;

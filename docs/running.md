@@ -30,6 +30,7 @@ database = "/var/lib/cairn/cairn.db"     # relative paths are relative to this f
 listen = "127.0.0.1:8080"
 public_url = "https://cairn.example.com/" # links, OAuth redirects, and the Host served
 timezone = "America/New_York"            # what "today" is, for everyone
+# admin_emails = ["admin@example.com"]   # optional: verified emails with deployment admin privileges
 
 [[auth]]                                 # one or more, asked in this order
 kind = "oidc"                            # or dev, builtin_oauth, tailscale, gcp_iap
@@ -58,8 +59,8 @@ each person is signed in as their Google account with no sign-in step of Cairn's
 Only Google accounts sign in: an Identity Platform (external) identity's email is its own
 provider's, not verified by Google, so Cairn refuses it rather than match it by email.
 
-The environment overrides `database`, `listen`, `public_url`, and `timezone` with
-`CAIRN_DATABASE`, `CAIRN_LISTEN`, `CAIRN_PUBLIC_URL`, and `CAIRN_TIMEZONE`, and supplies
+The environment overrides `database`, `listen`, `public_url`, `timezone`, and `admin_emails` with
+`CAIRN_DATABASE`, `CAIRN_LISTEN`, `CAIRN_PUBLIC_URL`, `CAIRN_TIMEZONE`, and `CAIRN_ADMIN_EMAILS` (comma-separated), and supplies
 secrets: `CAIRN_ASSISTANT_API_KEY`, and `CAIRN_AUTH_<NAME>_TOKEN` (dev) or
 `CAIRN_AUTH_<NAME>_CLIENT_SECRET` (OIDC, and `gcp_iap` with a `client_id`), `<NAME>` being
 the provider's name in capitals with `-` as `_`.

@@ -8,6 +8,8 @@
 // A file's tests sit in a module named for that file or for the step that runs them, so
 // the path often repeats a name (`notifier::notifier::`).
 #![allow(clippy::module_inception)]
+// Integration test harnesses freely spawn background servers and tickers.
+#![allow(clippy::disallowed_methods)]
 
 #[cfg(test)]
 mod support;

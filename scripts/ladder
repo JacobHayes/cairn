@@ -172,6 +172,7 @@ prepare() {
   done
   if [ -n "$needs_web" ]; then
     mise run build:web >>"$log" 2>&1 || { tail -n 30 "$log"; echo "build: FAILED in $((SECONDS - started))s: the web build; log: $log"; exit 1; }
+    export LADDER_WASM_BUILT=1
     built="the web build"
   fi
   if [ -n "$needs_tests" ]; then

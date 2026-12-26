@@ -266,10 +266,11 @@ fn compressed_page(page: &Asset) -> Companions {
     let mut brotli = Vec::new();
     {
         let mut writer = brotli::CompressorWriter::new(&mut brotli, 4096, 11, 22);
-        // Writing to a Vec cannot fail.
+        // intentional-discard: writing to an in-memory Vec cannot fail
         let _ = writer.write_all(&page.bytes);
     }
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    // intentional-discard: writing to an in-memory Vec cannot fail
     let _ = gzip.write_all(&page.bytes);
     Companions {
         brotli: Some(Cow::Owned(brotli)),

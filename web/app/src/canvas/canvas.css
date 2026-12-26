@@ -373,7 +373,10 @@
 .node-title {
   flex: 1 1 0;
   min-width: 0;
-  font: 600 var(--card-title-px) / var(--card-title-line-h) var(--font-body);
+  font-weight: 600;
+  font-size: var(--card-title-px);
+  line-height: var(--card-title-line-h);
+  font-family: var(--font-body);
 }
 
 /* The title is cut to the lines layout gave it (--title-lines, cards.ts), with an ellipsis, on the text's own box: a button cannot be a line-clamp box in every browser, so the button only holds it, and the row's box clips whatever a browser's wrap would add. */

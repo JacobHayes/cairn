@@ -340,6 +340,7 @@ fn remove_excluded(draft: &ProposalDraft, base: &Document, mutations: &mut Vec<M
             }
             Mutation::AddEdge { edge } => {
                 if let Some(mut holder) = current.nodes.get(&edge.node).cloned() {
+                    // intentional-discard: idempotent edge addition; whether already present is unused
                     let _ = add_requirement(&mut holder, &edge.requires);
                     assert!(
                         current.nodes.put(holder).is_ok(),

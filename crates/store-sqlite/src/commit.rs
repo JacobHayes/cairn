@@ -89,6 +89,7 @@ fn settle(connection: &Connection, faults: &Faults) -> Result<u64, SqlError> {
 /// rolled it back already, and a failed rollback leaves nothing to undo either way.
 pub(crate) fn rollback(connection: &Connection) {
     if !connection.is_autocommit() {
+        // intentional-discard: best-effort rollback after failed commit
         let _ = execute(connection, "ROLLBACK", Vec::new());
     }
 }

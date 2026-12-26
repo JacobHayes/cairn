@@ -1,0 +1,4 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description="Guard non-test Rust code against unannotated silent error discards (scripts/check-error-discards); the lint step runs it too"
+cd "$(dirname "$0")/../.."
+exec node scripts/check-error-discards "$@"

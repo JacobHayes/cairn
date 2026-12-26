@@ -44,6 +44,8 @@ pub fn init_logs() {
 pub fn install_metrics() -> Result<PrometheusHandle, BuildError> {
     let handle = PrometheusBuilder::new().install_recorder()?;
     let upkeep = handle.clone();
+    // Process-lifetime background upkeep loop for Prometheus histogram buckets; exits with runtime.
+    #[allow(clippy::disallowed_methods)]
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(METRICS_UPKEEP_INTERVAL);
         loop {
@@ -97,7 +99,7 @@ pub fn install_panic_policy() {
         PanicAction::Abort => {
             let location = info.location().map_or_default(ToString::to_string);
             tracing::error!(panic = %info, location, "a panic outside an engine call: aborting");
-            // Not `eprintln!`, which panics if standard error is closed.
+            // intentional-discard: not eprintln!, which panics if standard error is closed
             let _ = writeln!(std::io::stderr(), "cairn: {info}");
             std::process::abort();
         }

@@ -96,12 +96,15 @@ fn expand_inserted_includes(
     };
     let mut working = host.clone();
     for role in &planned.roles {
+        // intentional-discard: populating temporary working graph for tree ordering
         let _ = working.roles.put(role.clone());
     }
     for kind in &planned.kinds {
+        // intentional-discard: populating temporary working graph for tree ordering
         let _ = working.participation_kinds.put(kind.clone());
     }
     for node in &planned.nodes {
+        // intentional-discard: populating temporary working graph for tree ordering
         let _ = working.nodes.put(node.clone());
     }
     let tree = Tree::build(&working);

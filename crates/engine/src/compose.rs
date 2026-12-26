@@ -292,6 +292,7 @@ fn apply_planned(
         if let Payload::Group(group) = &mut cleared.payload {
             group.includes = None;
         }
+        // intentional-discard: replacing existing node in working copy; prior entry unused
         let _ = working.nodes.put(cleared);
     }
     records.push(GraphRecord::NodeField {
@@ -299,10 +300,12 @@ fn apply_planned(
         value: NodeFieldValue::Includes(None),
     });
     for role in planned.roles {
+        // intentional-discard: inserting planned role into working copy; prior entry unused
         let _ = working.roles.put(role.clone());
         records.push(GraphRecord::Role(role));
     }
     for kind in planned.kinds {
+        // intentional-discard: inserting planned kind into working copy; prior entry unused
         let _ = working.participation_kinds.put(kind.clone());
         records.push(GraphRecord::Kind(kind));
     }
@@ -311,6 +314,7 @@ fn apply_planned(
         if node.payload.includes().is_some() {
             nested.push(node.key.clone());
         }
+        // intentional-discard: inserting planned node into working copy; prior entry unused
         let _ = working.nodes.put(node.clone());
         records.push(GraphRecord::Node(node));
     }

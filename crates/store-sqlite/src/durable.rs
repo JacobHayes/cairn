@@ -24,6 +24,7 @@ impl Durability {
     /// not on disk (a constraint fails before the log is written). Every call errs from now
     /// on.
     pub fn fail_closed(&self, reason: &str) {
+        // intentional-discard: OnceLock preserves the first fail-closed reason
         let _ = self.failed.set(reason.to_owned());
     }
 

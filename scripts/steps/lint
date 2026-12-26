@@ -30,6 +30,7 @@ ladder_require_tool clippy cargo clippy --version
 ladder_require_tool node node --version
 ladder_require_tool cargo-machete cargo machete --version
 [ -x node_modules/.bin/knip ] || ladder_fail "tool missing: knip (run mise deps)"
+[ -x node_modules/.bin/jscpd ] || ladder_fail "tool missing: jscpd (run mise deps)"
 
 # PRACTICES, Code conventions (TypeScript): the strict typecheck over every web package's
 # sources and generated types, and eslint with the type-aware rules over the hand-written
@@ -54,6 +55,29 @@ fi
 typescript=dist/ladder/lint
 rm -rf "$typescript"
 mkdir -p "$typescript"
+
+# Run a read-only lint check in the background, buffering stdout, stderr, and exit status so
+# independent checks overlap with Cargo/ESLint/tsc and print deterministically in order.
+run_parallel_check() {
+  local id=$1
+  shift
+  {
+    local status=0
+    "$@" >"$typescript/$id.out" 2>"$typescript/$id.err" || status=$?
+    echo "$status" >"$typescript/$id.status"
+  } &
+}
+
+start_independent_checks() {
+  run_parallel_check pins node scripts/pins
+  run_parallel_check css mise-tasks/lint/css
+  run_parallel_check hygiene mise-tasks/lint/hygiene
+  run_parallel_check duplication mise-tasks/lint/duplication --count
+  run_parallel_check error-discards mise-tasks/lint/error-discards --count
+  run_parallel_check config-parity mise-tasks/lint/config-parity --count
+  run_parallel_check knip node_modules/.bin/knip --no-progress
+}
+
 {
   status=0
   node_modules/.bin/eslint "${eslint_fix[@]}" --max-warnings 0 --cache --cache-location dist/ladder/eslint-cache \
@@ -70,6 +94,9 @@ eslint_job=$!
   node_modules/.bin/tsc -p tsconfig.json --listFiles >"$typescript/tsc.out" 2>&1 || status=$?
   echo "$status" >"$typescript/tsc.status"
 } &
+if [ "$fixing" -eq 0 ]; then
+  start_independent_checks
+fi
 
 # `mise run check:fast` leaves out the Rust half (rustfmt, clippy, the wasm32 build, the patina
 # labels) when no Rust input changed (scripts/ladder passes LADDER_RUST=0); the full check
@@ -77,13 +104,15 @@ eslint_job=$!
 rust=${LADDER_RUST:-1}
 
 if [ "$rust" = 1 ]; then
+  # Read workspace metadata once and reuse it for both manifest checks.
+  cargo_meta=$(cargo metadata --no-deps --format-version 1 --locked)
   # Workspace members as "name<TAB>manifest path" lines.
   # shellcheck disable=SC2016 # the backticks are a JavaScript template literal
-  members=$(cargo metadata --no-deps --format-version 1 --locked | node -e '
+  members=$(node -e '
     let text = "";
     process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => {
       for (const item of JSON.parse(text).packages) console.log(`${item.name}\t${item.manifest_path}`);
-    });')
+    });' <<<"$cargo_meta")
 
   # Every crate inherits the workspace lints; one that opts out escapes all of them.
   inheriting=0
@@ -105,7 +134,7 @@ if [ "$rust" = 1 ]; then
   # `cargo test`; tests added to its source would silently never run. Fail if its source holds a
   # test, so the declaration is dropped with them.
   # shellcheck disable=SC2016 # the backticks are a JavaScript template literal
-  untested=$(cargo metadata --no-deps --format-version 1 --locked | node -e '
+  untested=$(node -e '
     const fs = require("fs");
     let text = "";
     process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => {
@@ -123,7 +152,7 @@ if [ "$rust" = 1 ]; then
         }
       }
       console.log(count);
-    });' 2>"$typescript/untested.err") || {
+    });' <<<"$cargo_meta" 2>"$typescript/untested.err") || {
     ladder_show <"$typescript/untested.err"
     ladder_fail "a target declaring test = false holds tests"
   }
@@ -167,6 +196,9 @@ if [ "$fixing" -eq 1 ]; then
   wait "$eslint_job" || true
   fixed=$(ladder_changed_files "$sums_before" "$(ladder_source_sums)")
   [ "$fixed" -eq 0 ] || ladder_show "$ladder_name: fixed $fixed files (commit them)"
+  # Now that all machine-applicable fixes are on disk, launch the independent read-only checks
+  # in parallel with the Rust verification pass below.
+  start_independent_checks
 fi
 
 if [ "$rust" = 1 ]; then
@@ -319,13 +351,16 @@ if [ "$rust" = 1 ]; then
   ladder_suite "wasm32-unknown-unknown build" 1 crates
 fi
 
-# The values written in more than one file because different tools read them (scripts/pins).
-pins_output=$(node scripts/pins 2>&1) || { ladder_show "$pins_output"; ladder_fail "a pinned value differs from its owner"; }
-ladder_suite "pins agree with their owners" "$pins_output" pins
-
-# The TypeScript checks started at the top. `--listFiles` names every file the typecheck read,
-# after any errors.
+# Collect the parallel TypeScript and read-only lint checks in deterministic order.
 wait
+
+[ "$(cat "$typescript/pins.status")" -eq 0 ] || {
+  ladder_show <"$typescript/pins.out"
+  ladder_show <"$typescript/pins.err"
+  ladder_fail "a pinned value differs from its owner"
+}
+ladder_suite "pins agree with their owners" "$(cat "$typescript/pins.out")" pins
+
 [ "$(cat "$typescript/tsc.status")" -eq 0 ] || {
   { grep -v "^/" "$typescript/tsc.out" || true; } | ladder_show
   ladder_fail "the TypeScript typecheck reported errors"
@@ -361,23 +396,45 @@ outside=$(node -e '
   ladder_fail "eslint lints files outside the TypeScript project (a twin sharing a module name, like x.ts and x.tsx, hides the other)"
 }
 
-# DESIGN, Layout (the frame): one scroller per region, and tokens for colour and radius, in the app's
-# CSS (`mise run lint:css`; its rules are web/app/src/lint/css.ts). It prints the files it checked.
-css_files=$(mise-tasks/lint/css 2>"$typescript/css.err") || {
+# DESIGN, Layout (the frame): one scroller per region, tokens for colour/radius, and AST-backed
+# var()/shorthand/class checks (`mise run lint:css`).
+[ "$(cat "$typescript/css.status")" -eq 0 ] || {
   ladder_show <"$typescript/css.err"
   ladder_fail "the CSS lint reported violations"
 }
-ladder_suite "css lint" "$css_files" files
+ladder_suite "css lint" "$(cat "$typescript/css.out")" files
 
-hygiene_files=$(mise-tasks/lint/hygiene 2>"$typescript/hygiene.err") || {
+[ "$(cat "$typescript/hygiene.status")" -eq 0 ] || {
   ladder_show <"$typescript/hygiene.err"
   ladder_fail "the repo hygiene check found forbidden internal or personal references"
 }
-ladder_suite "repo hygiene" "$hygiene_files" files
+ladder_suite "repo hygiene" "$(cat "$typescript/hygiene.out")" files
+
+[ "$(cat "$typescript/duplication.status")" -eq 0 ] || {
+  ladder_show <"$typescript/duplication.err"
+  ladder_fail "copy-paste duplication exceeded baseline ceiling"
+}
+ladder_suite "copy-paste duplication" "$(cat "$typescript/duplication.out")" files
+
+[ "$(cat "$typescript/error-discards.status")" -eq 0 ] || {
+  ladder_show <"$typescript/error-discards.err"
+  ladder_fail "unannotated silent error discard in Rust production code"
+}
+ladder_suite "silent error-discard guard" "$(cat "$typescript/error-discards.out")" files
+
+[ "$(cat "$typescript/config-parity.status")" -eq 0 ] || {
+  ladder_show <"$typescript/config-parity.err"
+  ladder_fail "server config parity check failed"
+}
+ladder_suite "server config parity" "$(cat "$typescript/config-parity.out")" keys
 
 # Files and exports nothing imports, and packages nothing uses (knip.json). The count is the
 # web sources it inspects: every TypeScript file under web/ except generated and built ones.
-ladder_run "dead TypeScript" node_modules/.bin/knip --no-progress
+[ "$(cat "$typescript/knip.status")" -eq 0 ] || {
+  ladder_show <"$typescript/knip.out"
+  ladder_show <"$typescript/knip.err"
+  ladder_fail "dead TypeScript failed"
+}
 knip_files=$(find web \( -name node_modules -o -name generated -o -name dist \) -prune \
   -o \( -name '*.ts' -o -name '*.tsx' \) -type f -print | wc -l)
 ladder_suite "dead TypeScript" "$knip_files" files
