@@ -23,6 +23,8 @@ import { Pending } from "../ui/Pending.tsx";
 import { EditViolationsProvider } from "../ui/Finding.tsx";
 import { Tip, TipLayer } from "../ui/Tip.tsx";
 import { FeedbackWidget } from "../feedback/FeedbackWidget.tsx";
+import { NotificationPrompt } from "../native/NotificationPrompt.tsx";
+import { ServerSwitcher } from "../native/ServerSwitcher.tsx";
 
 /** The screens, as links; the one the viewer is on is marked. */
 function Rail({ pathname }: { pathname: string }) {
@@ -42,6 +44,7 @@ function Rail({ pathname }: { pathname: string }) {
         </Link>
         <SyncChip />
       </div>
+      <ServerSwitcher />
       <nav aria-label="Screens">
         {screens.map(({ to, label, on }) => (
           <Link key={to} to={to} {...(on ? { "aria-current": "page" as const } : {})}>
@@ -88,6 +91,7 @@ export function Shell() {
           <Rail pathname={pathname} />
           <NamePrompt ask={ask} />
           <main className="workspace" data-screen={`${pathname}${search}`}>
+            <NotificationPrompt />
             <Tour />
             <div className="ws-body" inert={covered}>
               <LoadFailure screen={pathname}>

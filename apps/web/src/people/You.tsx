@@ -11,6 +11,7 @@ import { Badge, Button, Segmented } from "../ui/kit.tsx";
 import { THEME_CHOICES, useThemeChoice, type ThemeChoice } from "../ui/theme.ts";
 import { Failed } from "../ui/Failed.tsx";
 import { useTour } from "../tour/Tour.tsx";
+import { NativeSettings } from "../native/NativeSettings.tsx";
 import { identityLabel } from "./label.ts";
 
 function Logins({ caller }: { caller: Caller }) {
@@ -119,6 +120,7 @@ export function You() {
       </section>
       <ThemeControl />
       <TourControl />
+      <NativeSettings />
       <Licenses />
     </section>
   );
