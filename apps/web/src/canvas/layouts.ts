@@ -13,6 +13,8 @@ import { hintsOf, layOut, signature, type Elk, type Layout, type LayoutRequest }
 /** What lays out a request: the layout worker, or ELK in-thread in the unit tests. */
 export interface Layouter {
   layOut(request: LayoutRequest): Promise<Layout>;
+  /** Terminates any backing worker when a session is evicted or removed. */
+  terminate?(): void;
 }
 
 /** A graph of one node: laying it out is how ELK is made to let go of the graph before it. */
@@ -27,12 +29,18 @@ const RELEASE: LayoutRequest = { nodes: [{ key: "release", width: 1, height: 1 }
  * worker lays out a single node, which takes a few milliseconds and leaves it holding nothing.
  */
 export class LayoutWorker implements Layouter {
+  readonly #worker: Worker;
   readonly #elk: Elk;
   /** Layouts asked for and not yet answered. */
   #waiting = 0;
 
   constructor() {
-    this.#elk = new ELK({ workerFactory: () => new Worker(new URL("./layout-worker.ts", import.meta.url), { type: "module" }) });
+    this.#worker = new Worker(new URL("./layout-worker.ts", import.meta.url), { type: "module" });
+    this.#elk = new ELK({ workerFactory: () => this.#worker });
+  }
+
+  terminate(): void {
+    this.#worker.terminate();
   }
 
   layOut(request: LayoutRequest): Promise<Layout> {
@@ -67,6 +75,12 @@ export class Layouts {
 
   constructor(layouter: Layouter) {
     this.#layouter = layouter;
+  }
+
+  /** Releases cached layouts and terminates any backing worker. */
+  terminate(): void {
+    this.#views.clear();
+    this.#layouter.terminate?.();
   }
 
   /**

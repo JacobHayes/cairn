@@ -8,14 +8,15 @@ import {
   type HttpFailure,
   answerFailure,
   createCairnClient,
-  eventSourceTicks,
   networkFailure,
   rejectionOf,
   sendOver,
   type CairnClient,
+  type OpenTicks,
   type Patch,
   type PatchExtras,
   type PatchSubmitted,
+  type Tick,
 } from "@cairn/client";
 import { serverAssistant } from "./assistant.ts";
 import { serverFeedback } from "./feedback.ts";
@@ -144,9 +145,150 @@ async function putTourOver(client: CairnClient, write: TourWriteRequest): Promis
   return { ok: false, failure: answerFailure(response.status, error) };
 }
 
-/** The server at `origin`, with the build the page was loaded from (none on a page Vite's dev server served, which is never in skew). */
-export function serverHost(origin: string, build: string | undefined): Host {
-  const client: CairnClient = createCairnClient(origin);
+/**
+ * Authentication transport for a Cairn server connection. `headers()` may be async so future
+ * refreshing auth transports (for example IAP or OIDC) plug in without changing callers.
+ */
+export interface AuthTransport {
+  headers(): Promise<Record<string, string>> | Record<string, string>;
+  readonly credentials: RequestCredentials;
+}
+
+/** Browser/WebView cookie session auth. */
+export function cookieAuth(): AuthTransport {
+  return {
+    headers: () => ({}),
+    credentials: "include",
+  };
+}
+
+/** Static bearer token auth (for example a Cairn agent or personal access token). */
+export function bearerAuth(token: string): AuthTransport {
+  const authorization = `Bearer ${token}`;
+  return {
+    headers: () => ({ Authorization: authorization }),
+    credentials: "omit",
+  };
+}
+
+/** Required configuration for creating a Cairn HTTP + SSE server host. */
+export interface ServerHostConfig {
+  readonly baseUrl: string;
+  readonly fetch: typeof globalThis.fetch;
+  readonly auth: AuthTransport;
+  readonly build?: string | undefined;
+}
+
+/** Strips surrounding whitespace and trailing slashes; `""` means the page's own origin. */
+export function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.trim().replace(/\/+$/, "");
+}
+
+function parseSseFrame(frame: string): { event: string; data: string } | undefined {
+  let event = "message";
+  const dataLines: string[] = [];
+  for (const line of frame.split(/\r?\n/)) {
+    if (line === "" || line.startsWith(":")) {
+      continue;
+    }
+    if (line.startsWith("event:")) {
+      event = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+  return dataLines.length === 0 ? undefined : { event, data: dataLines.join("\n") };
+}
+
+async function readSseStream(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  onTick: (tick: Tick) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? "";
+      for (const raw of parts) {
+        const parsed = parseSseFrame(raw);
+        if (parsed?.event === "tick") {
+          onTick(JSON.parse(parsed.data) as Tick);
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+/**
+ * Streams `/api/events/stream` over `fetch` + `AuthTransport`, supporting bearer/async auth headers,
+ * custom native transports (such as `@tauri-apps/plugin-http`), and `AbortController` teardown.
+ */
+export function fetchTicks(base: string, fetchImpl: typeof globalThis.fetch, auth: AuthTransport): OpenTicks {
+  return (watching, handlers) => {
+    const controller = new AbortController();
+    const query = watching.map((name) => `domain=${encodeURIComponent(name)}`).join("&");
+    const run = async (): Promise<void> => {
+      try {
+        const authHeaders = await auth.headers();
+        const response = await fetchImpl(`${base}/api/events/stream?${query}`, {
+          method: "GET",
+          headers: { ...authHeaders, Accept: "text/event-stream" },
+          credentials: auth.credentials,
+          signal: controller.signal,
+        });
+        if (!response.ok || response.body === null) {
+          if (!controller.signal.aborted) {
+            handlers.dropped(true);
+          }
+          return;
+        }
+        handlers.opened();
+        await readSseStream(response.body, controller.signal, (tick) => {
+          handlers.tick(tick);
+        });
+        if (!controller.signal.aborted) {
+          handlers.dropped(true);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          handlers.dropped(true);
+        }
+      }
+    };
+    void run();
+    return () => {
+      controller.abort();
+    };
+  };
+}
+
+/** The server described by `config`, with optional web build digest for skew detection. */
+export function serverHost(config: ServerHostConfig): Host {
+  const origin = normalizeBaseUrl(config.baseUrl);
+  const { build } = config;
+  const client: CairnClient = createCairnClient(origin, undefined, {
+    credentials: config.auth.credentials,
+    fetch: config.fetch,
+  });
+  client.use({
+    async onRequest({ request }) {
+      const extra = await config.auth.headers();
+      for (const [key, value] of Object.entries(extra)) {
+        request.headers.set(key, value);
+      }
+      return request;
+    },
+  });
   return {
     capabilities: () => answered("the capabilities", () => client.GET("/api/capabilities")),
     journeys: (query) => answered("the journey index", () => client.GET("/api/journeys", { params: { query: indexParams(query) } })),
@@ -193,6 +335,6 @@ export function serverHost(origin: string, build: string | undefined): Host {
     assistant: serverAssistant(client),
     feedback: serverFeedback(client),
     agentTokens: serverAgentTokens(client),
-    openTicks: eventSourceTicks(origin),
+    openTicks: fetchTicks(origin, config.fetch, config.auth),
   };
 }

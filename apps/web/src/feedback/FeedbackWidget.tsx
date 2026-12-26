@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { pathTo } from "../address.ts";
+import { draftServerKey } from "../data/drafts.ts";
 import type { CreateFeedbackRequest, FeedbackCategory, FeedbackMode } from "../data/feedback.ts";
 import { useCaller, useSession } from "../data/react.ts";
 import { Button } from "../ui/kit.tsx";
@@ -30,9 +31,13 @@ interface DraftState {
   mode: FeedbackMode;
 }
 
+function feedbackDraftKey(): string {
+  return `${DRAFT_KEY}:${draftServerKey()}`;
+}
+
 function loadDraft(): DraftState {
   try {
-    const raw = sessionStorage.getItem(DRAFT_KEY);
+    const raw = sessionStorage.getItem(feedbackDraftKey());
     if (raw !== null) {
       const parsed = JSON.parse(raw) as Partial<DraftState>;
       const cat = parsed.category;
@@ -51,10 +56,11 @@ function loadDraft(): DraftState {
 
 function saveDraft(draft: DraftState): void {
   try {
+    const key = feedbackDraftKey();
     if (draft.comment.length === 0 && draft.category === "ux" && draft.mode === "page") {
-      sessionStorage.removeItem(DRAFT_KEY);
+      sessionStorage.removeItem(key);
     } else {
-      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      sessionStorage.setItem(key, JSON.stringify(draft));
     }
   } catch {
     // Ignore storage errors.

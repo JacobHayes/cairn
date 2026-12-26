@@ -14,10 +14,11 @@ import { BrowserRouter, Route, Routes } from "react-router";
 
 import { AddressContext, ADDRESSES, type AddressName } from "./address.ts";
 
-import { boot } from "./boot.ts";
+import { boot, pageBuild } from "./boot.ts";
 import { LayoutsContext } from "./canvas/hooks.ts";
 import { Layouts, LayoutWorker } from "./canvas/layouts.ts";
 import { SessionContext } from "./data/react.ts";
+import { cookieAuth } from "./data/server-host.ts";
 import type { Session } from "./data/session.ts";
 import { Home } from "./journeys/Home.tsx";
 import { JourneyIndex } from "./journeys/JourneyIndex.tsx";
@@ -96,7 +97,12 @@ if (container === null) {
   throw new Error("index.html has no #root");
 }
 const root = createRoot(container);
-boot().then(
+boot({
+  baseUrl: location.origin,
+  fetch: globalThis.fetch.bind(globalThis),
+  auth: cookieAuth(),
+  build: pageBuild(),
+}).then(
   (session) => {
     root.render(
       <StrictMode>

@@ -8,6 +8,34 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 
 /** What every draft's storage key starts with; the number changes whenever a kept draft's shape does (the forms keep the basis they opened at, a revision and a proposal's). */
 const PREFIX = "cairn:draft:2:";
+const DEFAULT_SERVER_KEY = "default";
+
+let activeServerKey = DEFAULT_SERVER_KEY;
+
+/** The active server scope currently isolating sessionStorage drafts. */
+export function draftServerKey(): string {
+  return activeServerKey;
+}
+
+/** Switches the active server scope for per-server sessionStorage draft isolation. */
+export function setDraftServerKey(key: string): void {
+  const next = key.trim() === "" ? DEFAULT_SERVER_KEY : key.trim();
+  if (next === activeServerKey) {
+    return;
+  }
+  activeServerKey = next;
+  for (const watcher of watchers) {
+    watcher();
+  }
+}
+
+function scopedPrefix(): string {
+  return `${PREFIX}${activeServerKey}:`;
+}
+
+function memoryKey(key: string): string {
+  return `${activeServerKey}:${key}`;
+}
 
 /** This tab's session storage, or none where the browser refuses it. */
 export function tabStorage(): Storage | undefined {
@@ -22,11 +50,12 @@ export function tabStorage(): Storage | undefined {
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the shape its draft was kept in
 export function readDraft<T>(key: string): T | undefined {
   let draft: unknown;
+  const held = memoryKey(key);
   try {
-    const text = tabStorage()?.getItem(PREFIX + key);
-    draft = text == null ? memoryOnly.get(key) : JSON.parse(text);
+    const text = tabStorage()?.getItem(scopedPrefix() + key);
+    draft = text == null ? memoryOnly.get(held) : JSON.parse(text);
   } catch {
-    draft = memoryOnly.get(key);
+    draft = memoryOnly.get(held);
   }
   return draft as T | undefined;
 }
@@ -37,16 +66,17 @@ const memoryOnly = new Map<string, unknown>();
 
 /** Keeps `value` under `key`, or forgets the draft when it is undefined (sent or abandoned). */
 export function writeDraft(key: string, value: unknown): void {
-  memoryOnly.delete(key);
+  const held = memoryKey(key);
+  memoryOnly.delete(held);
   try {
     if (value === undefined) {
-      tabStorage()?.removeItem(PREFIX + key);
+      tabStorage()?.removeItem(scopedPrefix() + key);
     } else {
-      tabStorage()?.setItem(PREFIX + key, JSON.stringify(value));
+      tabStorage()?.setItem(scopedPrefix() + key, JSON.stringify(value));
     }
   } catch {
     if (value !== undefined) {
-      memoryOnly.set(key, value);
+      memoryOnly.set(held, value);
     }
   }
   for (const watcher of watchers) {
@@ -57,12 +87,14 @@ export function writeDraft(key: string, value: unknown): void {
 /** The keys, after `prefix`, of the drafts this tab keeps whose key starts with it. */
 export function draftKeys(prefix: string): string[] {
   const storage = tabStorage();
-  const kept = new Set([...memoryOnly.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)));
+  const memScope = `${activeServerKey}:${prefix}`;
+  const kept = new Set([...memoryOnly.keys()].filter((key) => key.startsWith(memScope)).map((key) => key.slice(memScope.length)));
+  const storageScope = scopedPrefix() + prefix;
   try {
     for (let at = 0; at < (storage?.length ?? 0); at += 1) {
       const key = storage?.key(at);
-      if (key?.startsWith(PREFIX + prefix) === true) {
-        kept.add(key.slice(PREFIX.length + prefix.length));
+      if (key?.startsWith(storageScope) === true) {
+        kept.add(key.slice(storageScope.length));
       }
     }
   } catch {

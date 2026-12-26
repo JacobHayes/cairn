@@ -7,21 +7,37 @@ import { DeriveWorker, compileEngine } from "@cairn/wasm";
 import wasmUrl from "../../../web/wasm/dist/bindgen/cairn_wasm_bg.wasm?url";
 
 import { installTitleMeasure } from "./canvas/measure.ts";
-import { serverHost } from "./data/server-host.ts";
+import { serverHost, type ServerHostConfig } from "./data/server-host.ts";
 import { Session } from "./data/session.ts";
 
 const wasm = new URL(wasmUrl, import.meta.url);
+let compiledEngine: Promise<WebAssembly.Module> | undefined;
+
+function engineModule(): Promise<WebAssembly.Module> {
+  compiledEngine ??= compileEngine(wasm);
+  return compiledEngine;
+}
 
 /** ARCHITECTURE, Web UI: version skew. The build this page was loaded from, as the server stamped it; none on a page Vite's dev server served. */
-function build(): string | undefined {
+export function pageBuild(): string | undefined {
   return document.querySelector<HTMLMetaElement>('meta[name="cairn-build"]')?.content;
 }
 
-/** The tab's session over the server. */
-export async function boot(): Promise<Session> {
-  const module = compileEngine(wasm);
+/** Starts one Cairn session over `config` with its own WASM derive worker, terminated on `session.close()`. */
+export async function boot(config: ServerHostConfig): Promise<Session> {
   // Before any card is laid out: a card's size is counted from its title's width in the loaded face.
-  const [deriver] = await Promise.all([DeriveWorker.start(module), installTitleMeasure()]);
-  const host = serverHost(location.origin, build());
-  return Session.start({ host, deriver });
+  const [deriver] = await Promise.all([DeriveWorker.start(engineModule()), installTitleMeasure()]);
+  try {
+    const host = serverHost(config);
+    const session = await Session.start({ host, deriver });
+    const closeSession = session.close.bind(session);
+    session.close = () => {
+      closeSession();
+      deriver.terminate();
+    };
+    return session;
+  } catch (thrown) {
+    deriver.terminate();
+    throw thrown;
+  }
 }

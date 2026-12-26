@@ -3,7 +3,7 @@
 // screen reused for another journey or node.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { draftAt, draftKeys, moveDrafts, readDraft, writeDraft } from "./drafts.ts";
+import { draftAt, draftKeys, draftServerKey, moveDrafts, readDraft, setDraftServerKey, writeDraft } from "./drafts.ts";
 import { memoryStorage } from "./fake.test-support.ts";
 
 function storing(): void {
@@ -11,6 +11,7 @@ function storing(): void {
 }
 
 afterEach(() => {
+  setDraftServerKey("default");
   vi.unstubAllGlobals();
 });
 
@@ -90,5 +91,23 @@ describe("drafts moved with their editing session", () => {
     expect(readDraft("add-node:proposal:pr_x")).toEqual({ title: "New" });
     expect(readDraft("header:proposal:pr_x:route")).toEqual({ name: "Name" });
     expect(draftKeys("")).toEqual(["add-node:proposal:pr_x", "header:proposal:pr_x:route", "node-form:proposal:pr_x:n_kept", "node-form:proposal:pr_x:n_one", "node-form:route:ab:n_other"]);
+  });
+});
+
+describe("per-server draft isolation", () => {
+  it("isolates drafts across active server keys in both sessionStorage and memory fallback", () => {
+    storing();
+    setDraftServerKey("srv-alpha");
+    expect(draftServerKey()).toBe("srv-alpha");
+    writeDraft("title:j_a:n_x", "Alpha draft");
+
+    setDraftServerKey("srv-beta");
+    expect(readDraft("title:j_a:n_x")).toBeUndefined();
+    expect(draftKeys("")).toEqual([]);
+    writeDraft("title:j_a:n_x", "Beta draft");
+
+    setDraftServerKey("srv-alpha");
+    expect(readDraft("title:j_a:n_x")).toBe("Alpha draft");
+    expect(draftKeys("")).toEqual(["title:j_a:n_x"]);
   });
 });
