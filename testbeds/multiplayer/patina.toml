@@ -1,0 +1,37 @@
+# Patina configuration for the Cairn multiplayer testbed.
+# Evaluates Cairn's temporal/lifecycle rules (`dst/rules.yaml`) and scopes unmet
+# SDK sites per sweep target instead of bespoke bash allow-lists.
+
+[run]
+cpus = 4
+rules = "../../dst/rules.yaml"
+
+[machine.main]
+run = ["./target/release/cairn-multiplayer"]
+
+[sweep]
+allow-unmet = [
+  # A resubmission answered stale whose original committed between receipt lookup and load.
+  "service-duplicate-original-committed-meanwhile",
+  # The views refetch the journey document, never a derived read.
+  "service-derived-read-answered-from-memo",
+  # Proposals and the assistant are not driven by this testbed.
+  "service-proposal-*",
+  "assistant-*",
+  # Temporal event schemas not exercised by this domain-patch testbed.
+  "cairn.proposal.*",
+]
+
+[sweep.smoke]
+# Smoke sweep runs under --faults buggify with multi-thread scheduling.
+allow-unmet = []
+
+[sweep.net]
+# Network-faulted sweep runs under --faults net without buggify (so store-commit-* stall
+# buggify points and the commit-window races they force are covered by [sweep.smoke]).
+allow-unmet = [
+  "client-loses-response",
+  "store-commit-*",
+  "service-patch-lost-at-commit",
+  "service-resubmission-raced-original",
+]

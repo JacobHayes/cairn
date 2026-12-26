@@ -15,7 +15,7 @@ use cairn_schema::{
 };
 use cairn_store::{Commit, CommitError, Committed, EventQuery, PageSize};
 
-use crate::{Call, Service, ServiceError, consequence, load};
+use crate::{Call, Service, ServiceError, consequence, dst, load};
 
 /// A patch to a journey, a route, or the deployment (A17), with the note its
 /// events carry (J1). A patch to a proposal goes through the proposal's own operations,
@@ -147,6 +147,7 @@ impl Service {
     /// [`WriteError::Failed`] when the store fails or the engine panics.
     pub async fn patch(&self, call: &Call, submitted: &DomainPatch) -> Result<Written, WriteError> {
         let patch = submitted.patch();
+        dst::mark_patch_submitted(patch);
         if let Some(answer) = self.answer_from_receipt(patch).await? {
             patina_dst::reachable!("service-resubmission-answered-from-receipt");
             return answer;
@@ -168,6 +169,7 @@ impl Service {
         patch: &Patch,
         note: Option<Markdown>,
     ) -> Result<Written, WriteError> {
+        dst::mark_patch_submitted(patch);
         let today = self.settings.today(call.now);
         let domain = patch.target.domain();
         let loaded = load::records(&*self.store, patch).await?;
@@ -314,6 +316,7 @@ impl Service {
             return answer;
         }
         patina_dst::reachable!("service-stale-patch-completed-with-intervening");
+        dst::mark_patch_rejected(patch, &rejection);
         Err(WriteError::Rejected(rejection))
     }
 
@@ -328,11 +331,14 @@ impl Service {
         };
         let same = receipt.content_hash == patch.content_hash() || self.merged_as(patch).await?;
         Ok(Some(if same {
+            dst::mark_patch_answered_from_receipt(patch, &receipt);
             Ok(Written::AlreadyApplied { receipt })
         } else {
-            Err(WriteError::Rejected(Rejection::PatchIdReused {
+            let rejection = Rejection::PatchIdReused {
                 patch_id: patch.id.clone(),
-            }))
+            };
+            dst::mark_patch_rejected(patch, &rejection);
+            Err(WriteError::Rejected(rejection))
         }))
     }
 
@@ -407,16 +413,13 @@ impl Service {
             preconditions: loaded.preconditions(patch, applied.records()),
             change_set: applied.change_set().clone(),
         };
+        dst::mark_patch_commit_attempt(patch, applied.change_set().receipt.revision);
         match self.store.commit(commit).await {
             Ok(Committed::Applied {
                 receipt,
                 deployment,
             }) => {
-                assert_eq!(
-                    receipt,
-                    applied.change_set().receipt,
-                    "the store keeps the receipt"
-                );
+                dst::mark_patch_applied(patch, &receipt, &applied.change_set().receipt);
                 self.announce(
                     &patch.target,
                     &receipt,
@@ -431,10 +434,12 @@ impl Service {
             }
             Ok(Committed::AlreadyApplied(receipt)) => {
                 patina_dst::reachable!("service-resubmission-raced-original");
+                dst::mark_patch_answered_from_receipt(patch, &receipt);
                 Ok(Written::AlreadyApplied { receipt })
             }
             Err(CommitError::Rejected(rejection)) => {
                 patina_dst::reachable!("service-patch-lost-at-commit");
+                dst::mark_patch_rejected(patch, &rejection);
                 Err(WriteError::Rejected(rejection))
             }
             Err(CommitError::Failed(error)) => Err(error.into()),

@@ -39,7 +39,7 @@ rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt"
 # The simulation track's runner (PRACTICES, Simulation with patina), built from
 # source once at the same revision as the SDK git dependencies in Cargo.toml. Only
 # `mise run sim` uses it; the check ladder never does.
-"cargo:https://github.com/JacobHayes/patina" = { version = "rev:1dee57b448d57c390af26a9d5af5f2d3a8820cc8", crate = "cargo-patina", locked = true }
+"cargo:https://github.com/JacobHayes/patina" = { version = "rev:24322804c3433c928a2b53b4a65a65afe13c0f7e", crate = "patina-cli", locked = true }
 # RustSec advisories over every lock file: the full check's advisories step (deny.toml).
 cargo-deny = "0.22.3"
 # Dependencies a crate declares and never uses: the lint step's unused-dependency check

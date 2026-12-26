@@ -100,7 +100,7 @@ async fn run(options: &Options) -> Result<Outcome, Stop> {
     let server = world::Server::start().await?;
     let setup = world::set_up(&Client::new(world::SERVER, u32::MAX)).await?;
     server.arm();
-    patina_dst::lifecycle::setup_complete();
+    patina_dst::mark("setup-complete");
     let started = tokio::time::Instant::now();
 
     let mut views = Vec::new();
@@ -165,7 +165,7 @@ fn main() -> ExitCode {
 /// Announces a deliberate stop through the verdict channel, so the exit is attributed to
 /// the testbed rather than read as a patina refusal.
 fn abort(label: &str, detail: &str) -> ExitCode {
-    patina_dst::verdict(patina_dst::VerdictKind::AbortIntent, label, detail);
+    patina_dst::mark(&format!("multiplayer-abort: {label}: {detail}"));
     eprintln!("MULTIPLAYER_ABORT {label} {detail}");
     ExitCode::from(3)
 }

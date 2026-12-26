@@ -1,0 +1,49 @@
+# Patina configuration for the Cairn durability testbed.
+# Evaluates Cairn's temporal/lifecycle rules (`dst/rules.yaml`) and scopes unmet
+# SDK sites per sweep target instead of bespoke bash allow-lists.
+
+[run]
+rules = "../../dst/rules.yaml"
+
+[machine.main]
+run = ["./target/release/cairn-durability"]
+
+[sweep]
+allow-unmet = [
+  # Single-client testbed: concurrent multi-writer races live in testbeds/multiplayer.
+  "service-duplicate-original-committed-meanwhile",
+  "service-patch-lost-at-commit",
+  "service-resubmission-raced-original",
+  "service-stale-patch-completed-with-intervening",
+  # Derived-read memo and proposals are outside this plan.
+  "service-derived-read-answered-from-memo",
+  "service-proposal-*",
+  # Temporal event schemas not exercised by this single-client domain-patch plan.
+  "cairn.patch.rejected",
+  "cairn.proposal.*",
+]
+
+[sweep.smoke]
+# Smoke sweep exercises buggify + disk faults without machine crashes.
+allow-unmet = [
+  "durability-crash-*",
+  "durability-restart-*",
+  "durability-torn-*",
+]
+
+[sweep.crash]
+# Crash sweep focuses on crash-restart recovery without buggify or disk I/O errors.
+# Note: Patina's crash models (ext4-ordered / posix-strict) model block/sync durability
+# rather than sub-sector byte tearing, so `durability-torn-log-tail-discarded` is allowed unmet.
+allow-unmet = [
+  "durability-client-loses-acknowledgement",
+  "durability-failed-write-retried",
+  "durability-reopen-between-steps",
+  "durability-torn-log-tail-discarded",
+]
+
+[sweep.crash-errors]
+# Crash-under-errors sweep combines machine crashes, disk I/O errors, and buggify.
+allow-unmet = [
+  "durability-torn-log-tail-discarded",
+]

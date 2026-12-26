@@ -1,0 +1,99 @@
+# Patina temporal and lifecycle rule specification for Cairn.
+#
+# Evaluated by `patina run` / `patina sweep` via `[run] rules = "../../dst/rules.yaml"` in each
+# testbed's `patina.toml`.
+#
+# Design boundary:
+# - Single-event invariants live inline as `patina_dst::always!` (dual DST + production runtime
+#   enforcement via `patina-dst`'s native `enforce` feature enabled on binary crates).
+# - Coverage / reachability probes use `patina_dst::sometimes!` / `patina_dst::reachable!`.
+# - This manifest holds multi-event temporal and lifecycle invariants over structured events
+#   emitted by `crates/service/src/dst.rs`. The anti-vacuity unit test in `crates/service/src/dst.rs`
+#   keeps `events:` 1-to-1 with live non-test production callers in `crates/service/src/`.
+
+events:
+  cairn.patch.submitted:
+    patch_id: string
+    domain: string
+    base_rev: int
+
+  cairn.patch.commit_attempt:
+    patch_id: string
+    domain: string
+    base_rev: int
+    next_rev: int
+
+  cairn.patch.applied:
+    patch_id: string
+    domain: string
+    base_rev: int
+    new_rev: int
+
+  cairn.patch.answered_from_receipt:
+    patch_id: string
+    domain: string
+    new_rev: int
+
+  cairn.patch.rejected:
+    patch_id: string
+    domain: string
+    kind: string
+
+  cairn.proposal.created:
+    proposal_id: string
+    destination: string
+    patch_id: string
+
+  cairn.proposal.applied:
+    proposal_id: string
+    destination: string
+    patch_id: string
+    new_rev: int
+
+  cairn.proposal.discarded:
+    proposal_id: string
+    destination: string
+    patch_id: string
+
+rules:
+  # =========================================================================
+  # 1. Patch & Receipt Commit Ordering and Crash-Recovery Durability (H5, J2)
+  # =========================================================================
+  - id: patch-commit-attempt-after-submitted
+    description: A store commit is only attempted for a patch that was submitted for the same domain.
+    always: 'cairn.patch.commit_attempt{@patch_id:$p, @domain:$d} -> once(cairn.patch.submitted{@patch_id:$p, @domain:$d})'
+
+  - id: patch-applied-after-commit-attempt
+    description: A patch is only reported applied after a matching store commit attempt for that revision.
+    always: 'cairn.patch.applied{@patch_id:$p, @domain:$d, @new_rev:$r} -> once(cairn.patch.commit_attempt{@patch_id:$p, @domain:$d, @next_rev:$r})'
+
+  - id: patch-receipt-requires-prior-commit
+    description: Answering a resubmission from its receipt requires that the patch was previously applied or attempted to commit at that revision (including across crash-restart).
+    always: 'cairn.patch.answered_from_receipt{@patch_id:$p, @domain:$d, @new_rev:$r} -> (once(cairn.patch.applied{@patch_id:$p, @domain:$d, @new_rev:$r}) or once(cairn.patch.commit_attempt{@patch_id:$p, @domain:$d, @next_rev:$r}))'
+
+  - id: patch-rejected-after-submitted
+    description: A patch rejection only occurs for a patch that was submitted for that domain.
+    always: 'cairn.patch.rejected{@patch_id:$p, @domain:$d} -> once(cairn.patch.submitted{@patch_id:$p, @domain:$d})'
+
+  - id: patch-never-stale-after-applied
+    description: Once a patch has been applied, a resubmission of that patch id is answered from its receipt or rejected as reused, never rejected as stale.
+    never: 'cairn.patch.rejected{@patch_id:$p, @domain:$d, @kind:"stale"} and once(cairn.patch.applied{@patch_id:$p, @domain:$d})'
+
+  # =========================================================================
+  # 2. Proposal Lifecycle & Terminal Exclusivity (I6)
+  # =========================================================================
+  - id: proposal-applied-after-created
+    description: A proposal can only be applied to a destination after it was created for that destination.
+    always: 'cairn.proposal.applied{@proposal_id:$id, @destination:$d} -> once(cairn.proposal.created{@proposal_id:$id, @destination:$d})'
+
+  - id: proposal-discarded-after-created
+    description: A proposal can only be discarded after it was created for that destination.
+    always: 'cairn.proposal.discarded{@proposal_id:$id, @destination:$d} -> once(cairn.proposal.created{@proposal_id:$id, @destination:$d})'
+
+  - id: proposal-never-applied-after-discarded
+    description: A discarded proposal can never subsequently be applied.
+    never: 'cairn.proposal.applied{@proposal_id:$id, @destination:$d} and once(cairn.proposal.discarded{@proposal_id:$id, @destination:$d})'
+
+  - id: proposal-never-discarded-after-applied
+    description: An applied proposal can never subsequently be discarded.
+    never: 'cairn.proposal.discarded{@proposal_id:$id, @destination:$d} and once(cairn.proposal.applied{@proposal_id:$id, @destination:$d})'

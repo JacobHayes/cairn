@@ -26,8 +26,8 @@ use crate::patches;
 /// The server's address: an IP literal, since the shim resolves no names without a host
 /// table.
 pub const SERVER: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 7878));
-/// The database file, in the run's own virtual filesystem.
-const DATABASE: &str = "/multiplayer.db";
+/// The database file, in the run's writable working directory.
+const DATABASE: &str = "multiplayer.db";
 /// How long a graceful server shutdown may take once every client and view is done.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 /// Nodes in the shared journey: few, so edits to one node's title collide often.

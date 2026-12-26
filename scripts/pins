@@ -27,7 +27,6 @@ const testbeds = readdirSync("testbeds", { withFileTypes: true })
 
 // The patina revision: the SDK dependency in Cargo.toml owns it.
 const patina = match(cargo, /^patina-dst = \{[^}]*rev = "([0-9a-f]+)"/m);
-agree("the patina proptest revision", patina, "Cargo.toml", match(cargo, /^patina-dst-proptest = \{[^}]*rev = "([0-9a-f]+)"/m), "Cargo.toml");
 agree("the patina runner revision", patina, "Cargo.toml", match(mise, /patina" = \{[^}]*version = "rev:([0-9a-f]+)"/), "mise.toml");
 
 // The workspace's lints and rust-version, which a testbed (its own workspace) cannot inherit.

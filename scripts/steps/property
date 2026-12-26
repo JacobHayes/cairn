@@ -2,7 +2,7 @@
 # Step property: property tests (PROPTEST_CASES cases each, 64 by default; CI runs 256).
 # PRACTICES, The validation ladder; Property tests. Property tests are the tests in
 # `tests/integration/property_*.rs`, each inside `mod property`, run through
-# patina-dst-proptest from a fixed seed. They are modules of their crate's one integration
+# proptest. They are modules of their crate's one integration
 # test binary, selected by module path. One suite per property test file, counted from the
 # test names (`<file>::property::<test>`). The cost tests are the cost step's. The case count is
 # bounded locally and larger in CI: 256 on push and 4096 nightly.

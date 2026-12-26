@@ -405,8 +405,8 @@ dependencies = [
 
 [[package]]
 name = "patina-dst"
-version = "0.1.0"
-source = "git+https://github.com/JacobHayes/patina?rev=1dee57b448d57c390af26a9d5af5f2d3a8820cc8#1dee57b448d57c390af26a9d5af5f2d3a8820cc8"
+version = "0.21.0"
+source = "git+https://github.com/JacobHayes/patina?rev=24322804c3433c928a2b53b4a65a65afe13c0f7e#24322804c3433c928a2b53b4a65a65afe13c0f7e"
 
 [[package]]
 name = "pin-project-lite"

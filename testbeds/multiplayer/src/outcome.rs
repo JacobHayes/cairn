@@ -13,7 +13,6 @@ use cairn_schema::{
 };
 use cairn_service::Service;
 use cairn_store::{EventQuery, PageSize};
-use patina_dst::VerdictKind;
 
 use crate::Stop;
 use crate::client::{Ack, Report};
@@ -352,11 +351,11 @@ impl Outcome {
                 .map(|(_, detail)| detail.as_str())
                 .collect();
             if !broken.is_empty() {
-                patina_dst::verdict(VerdictKind::Violation, label, &broken.join("; "));
+                patina_dst::violation(label, &broken.join("; "));
             }
         }
         if violations.is_empty() {
-            patina_dst::verdict(VerdictKind::Pass, "multiplayer-outcome", &detail);
+            patina_dst::mark(&format!("multiplayer-outcome: {detail}"));
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE

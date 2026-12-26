@@ -8,7 +8,7 @@ mod property {
     use cairn_engine::testing::{arb_fold_ops, arb_graph, fold_outcomes, journey_id, resolve_fold};
     use cairn_engine::{Taken, fold};
     use cairn_schema::{Domain, JourneyStatus, Mutation, ReviewItem};
-    use patina_dst_proptest::prelude::*;
+    use proptest::prelude::*;
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(512))]

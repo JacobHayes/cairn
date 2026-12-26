@@ -25,6 +25,8 @@ mod plan;
 mod restart;
 mod world;
 
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -44,7 +46,7 @@ struct Options {
 
 fn parse_options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut options = Options {
-        directory: PathBuf::from("/cairn-durability"),
+        directory: PathBuf::from("cairn-durability"),
         steps: DEFAULT_STEPS,
         plan_seed: None,
         ack_before_commit: false,
@@ -109,12 +111,17 @@ async fn check(world: &World, when: &str) -> Result<Audit, Stop> {
     )))
 }
 
+/// Draws a seed from OS randomness (which Patina makes deterministic per run seed).
+fn random_seed() -> u64 {
+    RandomState::new().hash_one(0u64)
+}
+
 /// The ledger's plan, or a new one recorded as its first entry.
 fn plan_of(ledger: &mut Ledger, options: &Options) -> Result<Plan, Stop> {
     if let Some(Entry::Plan { seed, length }) = ledger.entries().first() {
         return Ok(Plan::generate(*seed, *length));
     }
-    let seed = options.plan_seed.unwrap_or_else(patina_dst::rng);
+    let seed = options.plan_seed.unwrap_or_else(random_seed);
     let recorded = ledger.append(Entry::Plan {
         seed,
         length: options.steps,
@@ -142,7 +149,7 @@ async fn run(options: &Options) -> Result<String, Stop> {
         let audit = check(&world, "after-restart").await?;
         resubmit = before.observe(&audit);
     }
-    patina_dst::lifecycle::setup_complete();
+    patina_dst::mark("setup-complete");
     let acknowledged = restart::acknowledged(&world);
     for index in 0..world.plan.steps.len() {
         if acknowledged.contains(&index) {
@@ -187,7 +194,7 @@ fn main() -> ExitCode {
     };
     match runtime.block_on(run(&options)) {
         Ok(detail) => {
-            patina_dst::verdict(patina_dst::VerdictKind::Pass, "durability-outcome", &detail);
+            patina_dst::mark(&format!("durability-outcome: {detail}"));
             eprintln!("DURABILITY_RESULT {detail}");
             ExitCode::SUCCESS
         }
@@ -207,15 +214,15 @@ fn main() -> ExitCode {
 /// that does not open after a crash fails.
 fn unavailable(detail: &str) -> ExitCode {
     let detail = format!("outcome=unavailable {detail}");
-    patina_dst::verdict(patina_dst::VerdictKind::Pass, "durability-outcome", &detail);
+    patina_dst::mark(&format!("durability-outcome: {detail}"));
     eprintln!("DURABILITY_RESULT {detail}");
     ExitCode::SUCCESS
 }
 
-/// Announces a deliberate stop through the verdict channel, so the exit is attributed to
+/// Announces a deliberate stop through Patina's mark channel, so the exit is attributed to
 /// the testbed rather than read as a patina refusal. Never exit code 2: patina reserves it.
 fn abort(label: &str, detail: &str) -> ExitCode {
-    patina_dst::verdict(patina_dst::VerdictKind::AbortIntent, label, detail);
+    patina_dst::mark(&format!("durability-abort: {label}: {detail}"));
     eprintln!("DURABILITY_ABORT {label} {detail}");
     ExitCode::from(3)
 }

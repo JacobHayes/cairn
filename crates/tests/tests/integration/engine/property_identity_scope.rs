@@ -11,7 +11,7 @@ mod property {
 
     use cairn_engine::Records;
     use cairn_schema::{Deployment, IdentityKey};
-    use patina_dst_proptest::prelude::*;
+    use proptest::prelude::*;
 
     const JOURNEYS: [&str; 2] = ["j_a", "j_b"];
 

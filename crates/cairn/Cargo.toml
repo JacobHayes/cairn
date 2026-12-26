@@ -41,6 +41,10 @@ jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
 mime_guess = { workspace = true, optional = true }
 metrics-exporter-prometheus.workspace = true
 openidconnect.workspace = true
+# Activates Patina's native runtime invariant enforcement (`enforce` feature) in the final
+# binary crate so `patina_dst::always!` invariants panic on violation in production while
+# recording into Patina's ledger under simulation.
+patina-dst = { workspace = true, features = ["enforce"] }
 # debug-embed: debug builds embed the web build too, rather than read it at run time from an
 # absolute path baked into the compile, which a cached compile can carry from another checkout.
 rust-embed = { workspace = true, features = ["debug-embed"] }
@@ -59,6 +63,10 @@ url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
+
+[package.metadata.cargo-machete]
+# Declared only to activate the `enforce` feature on `patina-dst` in the final binary crate.
+ignored = ["patina-dst"]
 
 [lints]
 workspace = true

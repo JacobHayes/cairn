@@ -152,7 +152,11 @@ impl Service {
             patina_dst::reachable!("service-proposal-create-resubmitted");
             return Ok(ProposalWritten::Existing { proposal: held });
         }
-        self.write_proposal(call, &patch, id, None).await
+        let written = self.write_proposal(call, &patch, id, None).await?;
+        if let ProposalWritten::Saved { receipt, .. } = &written {
+            crate::dst::mark_proposal_created(id, destination, &receipt.patch_id);
+        }
+        Ok(written)
     }
 
     /// I6, H5: replaces the proposal's content, against `base_revision`, its editing revision
@@ -210,7 +214,11 @@ impl Service {
         if let Some(answer) = self.saved_before(&patch).await? {
             return answer;
         }
-        self.write_proposal(call, &patch, id, None).await
+        let written = self.write_proposal(call, &patch, id, None).await?;
+        if let ProposalWritten::Saved { receipt, .. } = &written {
+            crate::dst::mark_proposal_discarded(id, destination, &receipt.patch_id);
+        }
+        Ok(written)
     }
 
     /// I6: the proposal with this id, with its destination, editing revision, and status, or
@@ -446,11 +454,16 @@ impl Service {
                 reviewed_revision,
             }),
         };
+        crate::dst::mark_patch_submitted(&patch);
         if let Some(answer) = self.answer_from_receipt(&patch).await? {
             patina_dst::reachable!("service-proposal-apply-answered-from-receipt");
             return answer;
         }
-        self.write(call, &patch, note).await
+        let written = self.write(call, &patch, note).await?;
+        if let Written::Applied { receipt, .. } = &written {
+            crate::dst::mark_proposal_applied(id, destination, &receipt.patch_id, receipt.revision);
+        }
+        Ok(written)
     }
 
     /// I6, H5: what moved in `destination` since `drafted`, when it is not `current`.
@@ -554,6 +567,7 @@ impl Service {
         &self,
         patch: &Patch,
     ) -> Result<Option<Result<ProposalWritten, WriteError>>, WriteError> {
+        crate::dst::mark_patch_submitted(patch);
         Ok(self.answer_from_receipt(patch).await?.map(|answer| {
             patina_dst::reachable!("service-proposal-patch-answered-from-receipt");
             answer.map(|written| ProposalWritten::AlreadySaved {

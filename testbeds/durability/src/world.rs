@@ -164,14 +164,17 @@ impl World {
                         lost = Some(written);
                         continue;
                     }
-                    if let Some(first) = lost.take() {
+                    let result = if let Some(first) = lost.take() {
                         judge_resent(&first, &written)?;
-                    }
+                        first
+                    } else {
+                        written
+                    };
                     if !self.ack_before_commit {
-                        let revision = written.receipt().revision.get();
+                        let revision = result.receipt().revision.get();
                         self.record(Entry::Ack { index, revision })?;
                     }
-                    return Ok(written);
+                    return Ok(result);
                 }
                 Err(refused @ (WriteError::Rejected(_) | WriteError::ProposalMissing(_))) => {
                     // The plan is valid by construction (its tests), so the service or the
@@ -242,7 +245,7 @@ fn judge_resent(first: &Written, again: &Written) -> Result<(), Stop> {
 /// Reports a broken invariant: a `violation` verdict, echoed as a `DURABILITY_VIOLATION`
 /// line.
 pub fn report_violation(label: &str, detail: &str) {
-    patina_dst::verdict(patina_dst::VerdictKind::Violation, label, detail);
+    patina_dst::violation(label, detail);
     eprintln!("DURABILITY_VIOLATION {label} {detail}");
 }
 

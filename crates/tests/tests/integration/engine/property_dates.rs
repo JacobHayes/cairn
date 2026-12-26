@@ -20,7 +20,7 @@ mod property {
         AnswerSpec, AnswerValue, Date, DateSource, Deployment, Direction, Instant, InstantPoint,
         NodeKey, NodeKind, Payload, Relevance, State,
     };
-    use patina_dst_proptest::prelude::*;
+    use proptest::prelude::*;
 
     fn derived(graph: &Graph) -> Derived {
         derive(graph, None, &derive_inputs(Deployment::default()))

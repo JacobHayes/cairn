@@ -44,12 +44,12 @@ url = "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/carg
 url_api = "https://api.github.com/repos/EmbarkStudios/cargo-deny/releases/assets/826474249"
 
 [[tools."cargo:https://github.com/JacobHayes/patina"]]
-version = "rev:1dee57b448d57c390af26a9d5af5f2d3a8820cc8"
+version = "rev:24322804c3433c928a2b53b4a65a65afe13c0f7e"
 backend = "cargo:https://github.com/JacobHayes/patina"
-specifiers = ["rev:1dee57b448d57c390af26a9d5af5f2d3a8820cc8"]
+specifiers = ["rev:24322804c3433c928a2b53b4a65a65afe13c0f7e"]
 
 [tools."cargo:https://github.com/JacobHayes/patina".options]
-crate = "cargo-patina"
+crate = "patina-cli"
 locked = "true"
 
 [[tools."github:WebAssembly/binaryen"]]
