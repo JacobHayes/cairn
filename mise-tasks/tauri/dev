@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the Cairn Tauri v2 desktop app in development mode"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+exec npm --prefix apps/tauri run dev -- "$@"

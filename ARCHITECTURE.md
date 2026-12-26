@@ -80,7 +80,8 @@ cairn/
     cairn/         the binary: CLI, config, composition root, embedded assets
     tests/         the library crates' integration tests, one test binary
   apps/
-    web/           React UI
+    web/           React UI (shared by the embedded server UI and the Tauri v2 shell)
+    tauri/         Tauri v2 native shell (Desktop, Android, iOS), in its own Cargo workspace
   web/
     client/        TypeScript client
     wasm/          wasm package and the derive worker
@@ -240,6 +241,10 @@ React (Vite) with the wasm engine. DESIGN owns how screens look; the PRD owns wh
 - **Screens** read engine projections and add no engine concept. A route's graph is derived as a journey on day 0.
 - **Addresses**: the path names the thing and mirrors the API; the query says how to look at it, written only off defaults. Every pattern is defined once: the pages agents link to in `crates/schema/src/address.rs`, generated for the app, and the rest in `apps/web/src/address.ts`; no redirects or aliases.
 - **One host**: the app always talks to the server's API; development and browser tests run against `cairn demo`.
+- **Multi-server & native shell (Tauri v2)**: `apps/web` decouples the serving origin from the active backend. Plain web sessions default to `location.origin`, while `apps/tauri/` wraps the same `apps/web` bundle for Desktop, Android, and iOS in a standalone Cargo workspace with zero default server domain (first launch opens `ConnectScreen`). Both Web and Tauri share the unified `ServerSwitcher`, unconditional per-server draft isolation, and a warm LRU `SessionPool` (cap 3) that cleanly terminates `DeriveWorker`, `LayoutWorker`, and SSE on eviction or removal. In Tauri mode, external links open in the OS browser (`tauri-plugin-opener`), and Rust-side concurrent SSE watchers (`apps/tauri/src-tauri/src/watchers.rs`) monitor all saved servers with notifications enabled (`tauri-plugin-notification`).
+  - Desktop: `mise run tauri:dev` / `mise run tauri:build` (on Linux, requires `webkit2gtk-4.1` and GTK3 system libraries).
+  - Android: `rustup target add aarch64-linux-android`, install Android SDK + NDK (`ANDROID_HOME`, `NDK_HOME`), then `mise run tauri:android init` and `mise run tauri:android dev` or `mise run tauri:android build`.
+  - iOS (macOS with Xcode): `npm --prefix apps/tauri run ios:init`, then `ios:dev` or `ios:build`.
 
 ## Generated artifacts
 

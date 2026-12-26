@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Run a Cairn Tauri v2 Android command (init, dev, or build)"
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+sub="${1:-build}"
+shift || true
+case "$sub" in
+  init|dev|build)
+    exec npm --prefix apps/tauri run "android:$sub" -- "$@"
+    ;;
+  *)
+    echo "usage: mise run tauri:android [init|dev|build] [args...]" >&2
+    exit 1
+    ;;
+esac

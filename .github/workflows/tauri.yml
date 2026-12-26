@@ -1,0 +1,157 @@
+# Tauri v2 Desktop (Linux, macOS, Windows) & Mobile (Android, unsigned iOS) CI and release workflow.
+name: tauri
+
+on:
+  pull_request:
+    paths:
+      - "apps/tauri/**"
+      - "apps/web/src/native/**"
+      - ".github/workflows/tauri.yml"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  desktop-check:
+    if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            lld \
+            patchelf \
+            libssl-dev \
+            pkg-config
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build web frontend
+        run: |
+          npm ci
+          mkdir -p apps/web/dist/build
+          touch apps/web/dist/build/index.html
+
+      - name: Check and test Tauri Rust crate
+        working-directory: apps/tauri/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  android-check:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Prepare frontendDist placeholder for cargo check
+        run: |
+          mkdir -p apps/web/dist/build
+          touch apps/web/dist/build/index.html
+
+      - name: Check Android Rust target
+        working-directory: apps/tauri/src-tauri
+        run: cargo check --lib --target aarch64-linux-android
+
+  ios-unsigned-check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Prepare frontendDist placeholder for unsigned iOS check
+        run: |
+          mkdir -p apps/web/dist/build
+          touch apps/web/dist/build/index.html
+
+      # Unsigned iOS library build check only until Apple signing certificates exist.
+      - name: Check unsigned iOS Rust target
+        working-directory: apps/tauri/src-tauri
+        run: cargo check --lib --target aarch64-apple-ios
+
+  release-desktop:
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    env:
+      MISE_DISABLE_TOOLS: "cargo:https://github.com/JacobHayes/patina"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            args: ""
+          - os: macos-latest
+            args: "--target aarch64-apple-darwin"
+          - os: windows-latest
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            lld \
+            patchelf \
+            libssl-dev \
+            pkg-config
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish Tauri desktop bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: "Cairn ${{ github.ref_name }}"
+          releaseBody: "Cairn desktop bundles built with Tauri v2."
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

@@ -5,6 +5,7 @@ node_modules
 dist
 *.wasm
 *.tsbuildinfo
+apps/tauri/src-tauri/gen
 # The development deployment's database (cairn.dev.toml, mise run serve).
 .cairn
 

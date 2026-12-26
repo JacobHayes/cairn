@@ -64,7 +64,7 @@ const TIME = "Wait for what the page shows (a web-first assertion, or settled in
 
 export default defineConfig(
   {
-    ignores: ["**/generated/**", "**/node_modules/**", "**/dist/**", "target/**", "eslint.config.js"],
+    ignores: ["**/generated/**", "**/node_modules/**", "**/dist/**", "target/**", "apps/tauri/src-tauri/target/**", "eslint.config.js"],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
