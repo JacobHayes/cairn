@@ -5,6 +5,6 @@
   "ignoreDependencies": ["openapi-typescript", "@design/.*", "jscpd"],
   "workspaces": {
     ".": {},
-    "web/app": { "entry": ["src/lint/run-css.ts", "playwright*.config.ts", "e2e/**/*.ts"] }
+    "apps/web": { "entry": ["src/lint/run-css.ts", "playwright*.config.ts", "e2e/**/*.ts"] }
   }
 }

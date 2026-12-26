@@ -35,7 +35,7 @@ exec 3>&1 >>"$LADDER_LOG" 2>&1
 printf '== %s ==\n' "$ladder_name"
 # Where the binary and its tests read the web build from: the ladder builds them with the
 # `cairn` crate's `web-dir` feature rather than embed it (crates/cairn/src/assets.rs).
-export CAIRN_WEB_DIR=$PWD/web/app/dist/build
+export CAIRN_WEB_DIR=$PWD/apps/web/dist/build
 
 # ladder_times: the tail of a step's line, the wall time its tests ran and its builds compiled
 # (", 38s tests, 90s build"), each only if the step had any.
@@ -102,7 +102,7 @@ ladder_fixing() {
 # Rust crates and testbeds, and the web packages), so two runs of it differ by the files that
 # changed in between.
 ladder_source_sums() {
-  find crates testbeds web \( -name node_modules -o -name target -o -name dist \) -prune -o \
+  find crates testbeds web apps \( -name node_modules -o -name target -o -name dist \) -prune -o \
     -type f \( -name '*.rs' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.css' \) -print0 |
     xargs -0 cksum | sort -k3
 }

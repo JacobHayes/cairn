@@ -1,6 +1,6 @@
 // Before the browser run: builds the binary the tests' demos run from (once; a no-op when it is
 // current) and names it, and the web build it serves, for e2e/test.ts. Under the ladder the web
-// build is the one it made (CAIRN_WEB_DIR); a run of its own serves web/app/dist/build.
+// build is the one it made (CAIRN_WEB_DIR); a run of its own serves apps/web/dist/build.
 import { resolve } from "node:path";
 
 import { demoBinary } from "../src/demo-server.test-support.ts";

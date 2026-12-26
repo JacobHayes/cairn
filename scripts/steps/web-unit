@@ -22,7 +22,8 @@ if [ -z "${LADDER_WASM_BUILT:-}" ]; then
   ladder_run "the engine's module build" mise run build:wasm
 fi
 
-for config in web/*/vitest.config.ts; do
+for config in web/*/vitest.config.ts apps/*/vitest.config.ts; do
+  [ -f "$config" ] || continue
   package=$(dirname "$config")
   report="$PWD/$package/dist/vitest.json"
   mkdir -p "$package/dist"

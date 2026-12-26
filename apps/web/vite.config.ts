@@ -25,7 +25,7 @@ const DESIGN = fileURLToPath(new URL("../../design", import.meta.url));
  * Vite resolve that URL, so it warns of nothing and the page's `?url` import (boot.ts) is the
  * same fingerprinted file.
  */
-const BINDGEN = fileURLToPath(new URL("../wasm/dist/bindgen", import.meta.url));
+const BINDGEN = fileURLToPath(new URL("../../web/wasm/dist/bindgen", import.meta.url));
 
 /**
  * The fonts are SIL OFL 1.1, which asks that the license travel with them: the build carries

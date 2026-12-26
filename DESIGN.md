@@ -36,7 +36,7 @@ Screen code uses tokens only: no raw hex, no radius above `--radius-lg`, no own 
 - **Dark theme.** Follows the OS, forced by `data-theme` on the root. The same ramp in darker steps, borders lightened to keep contrast.
 - **Neutrals** are steps of one cool ramp. A role takes a step, never a hex of its own.
 - **Status colours** are set as text. The brand colour is quiet identity, never state.
-- **Contrast floors** in both themes are enforced by `web/app/src/ui/tokens.test.ts`.
+- **Contrast floors** in both themes are enforced by `apps/web/src/ui/tokens.test.ts`.
 - **Ordered values** use the ramp; binary or ordinal attributes use shape, a ring or a label, not saturation.
 - **Shape.** Panels and cards are square; buttons and inputs slightly rounded; only status dots are round.
 - **Borders** are 1px; 2px only for marks of selection and the current place (accent line, active nav marker, active segment, current menu item) and the proposal layer's change edge.

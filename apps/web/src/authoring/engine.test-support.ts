@@ -107,7 +107,7 @@ let loaded: Promise<Engine> | undefined;
 
 /** The engine alone, loaded once per test file, for the tests that need no journey. */
 export function wasmEngine(): Promise<Engine> {
-  loaded ??= compileEngine(readFileSync(new URL("../../../wasm/dist/bindgen/cairn_wasm_bg.wasm", import.meta.url))).then(loadEngine);
+  loaded ??= compileEngine(readFileSync(new URL("../../../../web/wasm/dist/bindgen/cairn_wasm_bg.wasm", import.meta.url))).then(loadEngine);
   return loaded;
 }
 

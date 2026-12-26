@@ -1,7 +1,4 @@
 #!/usr/bin/env -S bash -euo pipefail
-#MISE description="Lint the app's CSS: one scroller per region, no vh heights, tokens for colour and radius, and AST-backed var()/shorthand/class checks; the lint step runs it too"
+#MISE description="Lint the app's CSS: one scroller per region, no vh heights, tokens for colour and radius, and AST-backed var()/shorthand/class checks (apps/web/src/lint/css.ts); the lint step runs it too"
 cd "$(dirname "$0")/../.."
-if [ -f apps/web/src/lint/run-css.ts ]; then
-  exec node apps/web/src/lint/run-css.ts
-fi
-exec node web/app/src/lint/run-css.ts
+exec node apps/web/src/lint/run-css.ts

@@ -15,7 +15,7 @@ experimental = true
 [deps.npm]
 auto = true
 run = "npm ci"
-sources = ["package.json", "package-lock.json", "web/*/package.json"]
+sources = ["package.json", "package-lock.json", "web/*/package.json", "apps/*/package.json"]
 outputs = ["node_modules/"]
 
 # The browser the browser tests drive, at the revision the locked Playwright names; it lives in

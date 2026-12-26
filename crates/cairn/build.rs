@@ -31,7 +31,7 @@ use std::path::Path;
 mod version;
 
 /// The web build the binary embeds, relative to this crate.
-const WEB_BUILD: &str = "../../web/app/dist/build";
+const WEB_BUILD: &str = "../../apps/web/dist/build";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     write_fixtures()?;

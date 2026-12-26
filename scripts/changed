@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 const rustInputs = /^(crates|testbeds|fixtures|schema|openapi|instructions)\/|^(Cargo\.toml|Cargo\.lock|clippy\.toml)$/;
 // And of the web side: the web packages, the design they import, and the fixtures the
 // browser tests walk.
-const webInputs = /^(web|design|fixtures)\/|^(package\.json|package-lock\.json|tsconfig\.json|eslint\.config\.js)$/;
+const webInputs = /^(web|apps|design|fixtures)\/|^(package\.json|package-lock\.json|tsconfig\.json|eslint\.config\.js)$/;
 // The integration step's inputs: the directories of the crates its tests build and run (the
 // test binary's and the cairn binary's, with everything they depend on, from `cargo metadata`,
 // so a crate that gains or loses a dependency moves in or out with no list kept here), and the

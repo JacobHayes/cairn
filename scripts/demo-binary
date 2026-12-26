@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the binary that `cairn demo` runs from and prints its path. The browser tests and the
-# web unit tests each start their own demo from it (web/app/src/demo-server.test-support.ts), so
+# web unit tests each start their own demo from it (apps/web/src/demo-server.test-support.ts), so
 # every test begins on the fixtures as seeded. It is the binary the ladder's one build of the
 # test binaries links (scripts/ladder-tests), by the same command, so in the ladder this is a
 # no-op: a build of `-p cairn` resolves features differently, compiling the crates again and

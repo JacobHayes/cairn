@@ -2,10 +2,10 @@
 # Step browser: end-to-end tests of the app against `cairn demo` (Playwright in Chromium, one
 # suite per web package with a playwright.config.ts).
 # PRACTICES, The validation ladder. The binary serves the app's build
-# (web/app/dist/build/): its own tests that start it (`mod binary` in
+# (apps/web/dist/build/): its own tests that start it (`mod binary` in
 # crates/cairn/tests/integration/binary.rs, so `binary::binary::`) are a suite here, and each of
 # the app's tests starts a `cairn demo` of its own, the same binary over the fixtures in memory
-# (web/app/e2e/test.ts). A suite that runs no test, or any test that fails or is skipped, fails
+# (apps/web/e2e/test.ts). A suite that runs no test, or any test that fails or is skipped, fails
 # the step. The browsers are Playwright's own, pinned with @playwright/test:
 # `npx playwright install chromium` once per machine.
 set -euo pipefail
@@ -54,7 +54,8 @@ run_playwright() {
   ladder_suite "$label: $package" "$passed" tests
 }
 
-for config in web/*/playwright.config.ts; do
+for config in web/*/playwright.config.ts apps/*/playwright.config.ts; do
+  [ -f "$config" ] || continue
   run_playwright "$(dirname "$config")" playwright.config.ts "end-to-end tests" "${projects[@]}"
 done
 

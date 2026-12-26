@@ -70,8 +70,8 @@ export default defineConfig(
   ...tseslint.configs.strictTypeChecked,
   {
     // Every browser spec takes `test` from e2e/test.ts, which checks the invariants every page must hold after each test.
-    files: ["web/app/e2e/**/*.ts"],
-    ignores: ["web/app/e2e/test.ts"],
+    files: ["apps/web/e2e/**/*.ts"],
+    ignores: ["apps/web/e2e/test.ts"],
     plugins: { e2e: { rules: { "settled-reads": settledReads } } },
     rules: {
       "no-restricted-imports": ["error", { paths: [{ name: "@playwright/test", importNames: ["test"], message: "Import test from ./test.ts: it checks the invariants every page must hold after every test." }] }],
@@ -87,7 +87,7 @@ export default defineConfig(
   },
   {
     // The invariants every page holds after each test are checked on whatever state it is in, settled or not.
-    files: ["web/app/e2e/containment.ts", "web/app/e2e/structure.ts", "web/app/e2e/internal-ids.ts", "web/app/e2e/tips.ts"],
+    files: ["apps/web/e2e/containment.ts", "apps/web/e2e/structure.ts", "apps/web/e2e/internal-ids.ts", "apps/web/e2e/tips.ts"],
     rules: { "e2e/settled-reads": "off" },
   },
   {

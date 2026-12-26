@@ -1,5 +1,5 @@
 //! The web build (ARCHITECTURE, Build, run, deploy): the app's Vite build, with the wasm
-//! module, built by `mise run build:web` before `cargo build` into `web/app/dist/build/`
+//! module, built by `mise run build:web` before `cargo build` into `apps/web/dist/build/`
 //! (never checked in) and embedded with `rust-embed`, or, with the `web-dir` feature (the
 //! check ladder's test builds), read once at startup from the folder `CAIRN_WEB_DIR` names,
 //! so a web change does not recompile the crate. Each file is
@@ -8,7 +8,7 @@
 //! that screen.
 //!
 //! The web build holds each compressible file twice more, as `<file>.br` and `<file>.gz`,
-//! compressed once when the app is built (web/app/vite.config.ts), and a request is
+//! compressed once when the app is built (apps/web/vite.config.ts), and a request is
 //! answered with the form its `Accept-Encoding` prefers (brotli, then gzip, else the file
 //! itself). Those companions are not served at their own paths. The page alone is
 //! compressed at startup, as it is stamped with the build's digest then.
@@ -32,13 +32,13 @@ use sha2::{Digest as _, Sha256};
 /// The app's page.
 pub const INDEX: &str = "index.html";
 
-/// The web build, embedded from `web/app/dist/build/` in every build, debug ones included
+/// The web build, embedded from `apps/web/dist/build/` in every build, debug ones included
 /// (rust-embed's `debug-embed`): a debug build that read the folder at run time would read
 /// it from the absolute path it was compiled at, and a compile restored from the build cache
 /// may have been made in another checkout.
 #[cfg(not(feature = "web-dir"))]
 #[derive(rust_embed::RustEmbed)]
-#[folder = "../../web/app/dist/build/"]
+#[folder = "../../apps/web/dist/build/"]
 #[allow_missing = true]
 struct WebBuild;
 
@@ -218,7 +218,7 @@ pub fn router(assets: &[Asset], build: &str) -> Result<Router, WebBuildMissing> 
 }
 
 /// The page with `build` in a `<meta name="cairn-build">` before `</head>`, where the page
-/// reads the build it was loaded from (web/app/src/boot.ts).
+/// reads the build it was loaded from (apps/web/src/boot.ts).
 fn stamped(page: &Asset, build: &str) -> Result<Asset, WebBuildMissing> {
     let (head, rest) = std::str::from_utf8(&page.bytes)
         .ok()

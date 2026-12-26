@@ -365,7 +365,7 @@ ladder_suite "pins agree with their owners" "$(cat "$typescript/pins.out")" pins
   { grep -v "^/" "$typescript/tsc.out" || true; } | ladder_show
   ladder_fail "the TypeScript typecheck reported errors"
 }
-typed=$(grep -c "^$PWD/web/" "$typescript/tsc.out" || true)
+typed=$(grep -cE "^$PWD/(web|apps)/" "$typescript/tsc.out" || true)
 ladder_suite "TypeScript typecheck" "$typed" files
 [ "$(cat "$typescript/eslint.status")" -eq 0 ] || {
   ladder_show <"$typescript/eslint.err"
@@ -397,7 +397,7 @@ outside=$(node -e '
 }
 
 # DESIGN, Layout (the frame): one scroller per region, tokens for colour/radius, and AST-backed
-# var()/shorthand/class checks (`mise run lint:css`).
+# var()/shorthand/class checks (`mise run lint:css`; its rules are apps/web/src/lint/css.ts).
 [ "$(cat "$typescript/css.status")" -eq 0 ] || {
   ladder_show <"$typescript/css.err"
   ladder_fail "the CSS lint reported violations"
@@ -429,13 +429,13 @@ ladder_suite "silent error-discard guard" "$(cat "$typescript/error-discards.out
 ladder_suite "server config parity" "$(cat "$typescript/config-parity.out")" keys
 
 # Files and exports nothing imports, and packages nothing uses (knip.json). The count is the
-# web sources it inspects: every TypeScript file under web/ except generated and built ones.
+# web sources it inspects: every TypeScript file under web/ and apps/ except generated and built ones.
 [ "$(cat "$typescript/knip.status")" -eq 0 ] || {
   ladder_show <"$typescript/knip.out"
   ladder_show <"$typescript/knip.err"
   ladder_fail "dead TypeScript failed"
 }
-knip_files=$(find web \( -name node_modules -o -name generated -o -name dist \) -prune \
+knip_files=$(find web apps \( -name node_modules -o -name generated -o -name dist \) -prune \
   -o \( -name '*.ts' -o -name '*.tsx' \) -type f -print | wc -l)
 ladder_suite "dead TypeScript" "$knip_files" files
 

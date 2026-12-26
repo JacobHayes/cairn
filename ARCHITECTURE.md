@@ -79,8 +79,9 @@ cairn/
     assistant/     chat-completions client and tool loop
     cairn/         the binary: CLI, config, composition root, embedded assets
     tests/         the library crates' integration tests, one test binary
+  apps/
+    web/           React UI
   web/
-    app/           React UI
     client/        TypeScript client
     wasm/          wasm package and the derive worker
   instructions/    the shipped agent guide
@@ -110,7 +111,7 @@ flowchart LR
     store_sqlite --> cairn
     engine --> wasm
     wasm --> web_wasm[web/wasm]
-    web_wasm --> web_app[web/app]
+    web_wasm --> web_app[apps/web]
 ```
 
 ## Engine
@@ -237,7 +238,7 @@ React (Vite) with the wasm engine. DESIGN owns how screens look; the PRD owns wh
 - **Version skew**: the server stamps a digest of its web build on the page and every response; a tab whose stamp differs stops writing until reload.
 - **Canvas**: React Flow with ELK layered layout in a worker, hinted by the view's previous positions. Collapse, Filter, and search are part of the level request, never tab-side filters. Positions are never stored.
 - **Screens** read engine projections and add no engine concept. A route's graph is derived as a journey on day 0.
-- **Addresses**: the path names the thing and mirrors the API; the query says how to look at it, written only off defaults. Every pattern is defined once: the pages agents link to in `crates/schema/src/address.rs`, generated for the app, and the rest in `web/app/src/address.ts`; no redirects or aliases.
+- **Addresses**: the path names the thing and mirrors the API; the query says how to look at it, written only off defaults. Every pattern is defined once: the pages agents link to in `crates/schema/src/address.rs`, generated for the app, and the rest in `apps/web/src/address.ts`; no redirects or aliases.
 - **One host**: the app always talks to the server's API; development and browser tests run against `cairn demo`.
 
 ## Generated artifacts

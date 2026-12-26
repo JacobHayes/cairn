@@ -8,7 +8,7 @@
 // served-text check in the integration tests reads. The text read is what a person sees, so a
 // key or digest is matched in any case: a screen that capitalises with CSS still shows it.
 import { textOf, type Snapshot } from "./snapshot.ts";
-import { DOCUMENT_NAME_PATTERN, KEY_PREFIXES, REQUIREMENT_ID_PATTERN, SLUG_PATTERN } from "../../client/generated/rules.ts";
+import { DOCUMENT_NAME_PATTERN, KEY_PREFIXES, REQUIREMENT_ID_PATTERN, SLUG_PATTERN } from "../../../web/client/generated/rules.ts";
 
 /** The slug pattern without its anchors, to find a slug inside text. */
 const SLUG_WORD = SLUG_PATTERN.slice(1, -1);

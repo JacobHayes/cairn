@@ -6,7 +6,7 @@
 // Domain-free: the words are filler, not a use case.
 import { expect, type Page } from "@playwright/test";
 
-import { TITLE_BYTES_MAX } from "../../client/generated/rules.ts";
+import { TITLE_BYTES_MAX } from "../../../web/client/generated/rules.ts";
 import { publishProposal, startJourney, journeyName } from "./around.ts";
 import { addIdentity } from "./around.ts";
 import { daysAfter } from "./acting.ts";

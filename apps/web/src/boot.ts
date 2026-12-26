@@ -4,7 +4,7 @@
 // from, which the server's documents must carry (version skew).
 import { DeriveWorker, compileEngine } from "@cairn/wasm";
 
-import wasmUrl from "../../wasm/dist/bindgen/cairn_wasm_bg.wasm?url";
+import wasmUrl from "../../../web/wasm/dist/bindgen/cairn_wasm_bg.wasm?url";
 
 import { installTitleMeasure } from "./canvas/measure.ts";
 import { serverHost } from "./data/server-host.ts";

@@ -92,7 +92,7 @@ Limits are named constants, each with the reason for its value in its doc commen
 - **Persisted types are mapped exhaustively in every backend**, with no `..`, `Default`, or catch-all, so a new field or variant does not compile until every backend maps it.
 - **API and MCP tests** run in process: every endpoint and tool once, every rejection shape once.
 - **Browser tests** are only for what a browser catches: real layout, scroll, focus, gestures, wiring across modules, live updates, sign-in, the shipped binary. One test per write path, never per rule. Every test and screenshot runs the shared structural checks.
-- **Browser tests wait on events, never on time**: web-first assertions or a settled page. Fixed waits fail the lint. Every picture goes through `capture` in `web/app/e2e/invariants.ts`, which runs the structural checks on that state.
+- **Browser tests wait on events, never on time**: web-first assertions or a settled page. Fixed waits fail the lint. Every picture goes through `capture` in `apps/web/e2e/invariants.ts`, which runs the structural checks on that state.
 - **Actor tests drive time with a `SimulatedClock`** and async work with controlled promises, never real or faked timers.
 
 ### Simulation with patina

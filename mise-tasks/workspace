@@ -9,7 +9,7 @@ cd "$src"
 dst=../cairn-ws/${1:?usage: mise run workspace <name> [revision]}
 mkdir -p ../cairn-ws
 jj workspace add --revision "${2:-main}" "$dst"
-for p in target node_modules web/{app,client,wasm}/node_modules web/{wasm,client,app}/dist; do
+for p in target node_modules web/{client,wasm}/node_modules apps/web/node_modules web/{wasm,client}/dist apps/web/dist; do
   if [ -e "$src/$p" ] && [ ! -e "$dst/$p" ]; then
     cp -c -pR "$src/$p" "$dst/$p" 2>/dev/null || cp -pR --reflink=auto "$src/$p" "$dst/$p"
   fi

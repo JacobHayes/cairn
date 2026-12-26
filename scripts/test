@@ -14,7 +14,7 @@
 #     build:web` first.
 #   - Vitest, in each web package: the files whose path contains a filter, or, where no file
 #     does, the tests whose name matches one.
-#   - Playwright (web/app/e2e), in Chromium: a spec a filter names (`canvas`, `canvas.spec.ts`)
+#   - Playwright (apps/web/e2e), in Chromium: a spec a filter names (`canvas`, `canvas.spec.ts`)
 #     whole, and a spec whose test titles contain a filter, only those tests. The module is
 #     bound (build:wasm: cargo decides, and the bindings are rebound only if it changed) and the
 #     web build is made first if stale; each test starts a `cairn demo` of its own from the
@@ -45,7 +45,8 @@ names=$(for filter in "${filters[@]}"; do escape "${filter##* > }"; done | paste
 needles=()
 for filter in "${filters[@]}"; do needles+=(-e "${filter##* > }"); done
 built=
-for config in web/*/vitest.config.ts; do
+for config in web/*/vitest.config.ts apps/*/vitest.config.ts; do
+  [ -f "$config" ] || continue
   package=$(dirname "$config")
   mapfile -t files < <(find "$package/src" \( -name '*.test.ts' -o -name '*.test.tsx' \) | sort)
   # The files whose path contains a filter; where none does, the files naming a test that
@@ -95,7 +96,7 @@ playwright=$PWD/node_modules/.bin/playwright
 shopt -s nullglob
 targets=()
 specs=()
-for file in web/app/e2e/*.spec.ts; do
+for file in apps/web/e2e/*.spec.ts; do
   spec=${file##*/}
   spec=${spec%.spec.ts}
   named=
@@ -128,21 +129,21 @@ if [ ${#specs[@]} -gt 0 ]; then
   # than it (what make would do). Directories count, so a file removed from one does too, and
   # so do the manifests, for a dependency that changed. The binary comes from the ladder's one
   # build of the test binaries (scripts/ladder-tests), which the Rust tests below then reuse.
-  build=web/app/dist/build/index.html
+  build=apps/web/dist/build/index.html
   # The generated paths (ARCHITECTURE owns the list) feed the bundle too: the client's types
   # and rule tables and the module's bindings.
   mapfile -t generated < <(scripts/generated-paths)
-  if [ ! -f "$build" ] || [ -n "$(find web/app/src web/app/index.html web/app/vite.config.ts web/app/package.json \
+  if [ ! -f "$build" ] || [ -n "$(find apps/web/src apps/web/index.html apps/web/vite.config.ts apps/web/package.json \
     web/client/src web/client/package.json web/wasm/src web/wasm/package.json web/wasm/dist/bindgen design \
     "${generated[@]}" package-lock.json -newer "$build" -print -quit)" ]; then
     ladder_run "the app's web build" mise-tasks/build/web
   fi
   ladder_run "the build of the binary" "$ladder_timed" build cargo test --locked --quiet --workspace --all-features --tests --no-run
-  report=$PWD/web/app/dist/playwright.json
+  report=$PWD/apps/web/dist/playwright.json
   rm -f "$report"
   status=0
   # The demos Playwright's tests start must not hold the terminal (descriptor 3) open.
-  output=$(cd web/app && PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
+  output=$(cd apps/web && PLAYWRIGHT_JSON_OUTPUT_NAME="$report" \
     "$ladder_timed" tests "$PWD/../../scripts/playwright" test --reporter=dot,json --project=chromium --pass-with-no-tests "${targets[@]}" 3>&- 2>&1) || status=$?
   printf '%s\n' "$output"
   [ -f "$report" ] || { ladder_show "$output"; ladder_fail "Playwright wrote no report for ${specs[*]}"; }

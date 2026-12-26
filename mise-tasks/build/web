@@ -1,7 +1,7 @@
 #!/usr/bin/env -S bash -euo pipefail
-#MISE description="Build the web app: the app's Vite build into web/app/dist/build/ for the binary to embed; installs the packages and builds the engine's module first"
+#MISE description="Build the web app: the app's Vite build into apps/web/dist/build/ for the binary to embed; installs the packages and builds the engine's module first"
 #MISE depends=["build:wasm"]
 # ARCHITECTURE, Build, run, deploy: the web build is made before `cargo build` and embedded
 # with rust-embed (crates/cairn/src/assets.rs). A build output, never checked in.
-(cd web/app && ../../scripts/timed build ../../node_modules/.bin/vite build --config vite.config.ts)
-[ -f web/app/dist/build/index.html ] || { echo "build:web: the build wrote no index.html" >&2; exit 1; }
+(cd apps/web && ../../scripts/timed build ../../node_modules/.bin/vite build --config vite.config.ts)
+[ -f apps/web/dist/build/index.html ] || { echo "build:web: the build wrote no index.html" >&2; exit 1; }
