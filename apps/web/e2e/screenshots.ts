@@ -349,8 +349,9 @@ export async function walkStates(
 ): Promise<string[]> {
   const on = FIXTURE_SUBJECT;
   await holdToday(page, WALK_TODAY);
-  await open(page, "/");
+  // Before the page is open: it would hear of these writes only when the stream tells it, which a settled page does not wait for.
   await makeClosedProposals(page);
+  await open(page, "/");
   const failed: string[] = [];
   for (const address of Object.keys(SCREENS) as AddressName[]) {
     for (const state of statesFor(address, phone)) {
