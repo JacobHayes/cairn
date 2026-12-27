@@ -439,52 +439,11 @@ fn remove_in_graph(graph: &mut Graph, key: &GraphKey) {
         GraphKey::NodeField { .. } | GraphKey::RetiredKey(_) => {
             panic!("{key:?} is never removed: a field is written, a retired key is kept")
         }
-        state => remove_state(graph, state),
-    }
-}
-
-fn remove_state(graph: &mut Graph, key: &GraphKey) {
-    let state = &mut graph.state;
-    match key {
-        GraphKey::NodeState(node) => {
-            state.nodes.remove(node);
-        }
-        GraphKey::Tick { node, item } => {
-            if let Some(ticked) = state.ticks.get_mut(node) {
-                ticked.remove(item);
-                if ticked.is_empty() {
-                    state.ticks.remove(node);
-                }
+        state => {
+            if !graph.state.remove_key(state) {
+                unreachable!("handled by remove_in_graph");
             }
         }
-        GraphKey::Answer(node) => {
-            state.answers.remove(node);
-            state.rationales.remove(node);
-        }
-        GraphKey::RoleFill(role) => {
-            state.role_fills.remove(role);
-        }
-        GraphKey::Pin(node) => {
-            state.pins.remove(node);
-        }
-        GraphKey::Snooze(node) => {
-            state.snoozes.remove(node);
-        }
-        GraphKey::Overrides(node) => {
-            state.overrides.remove(node);
-        }
-        GraphKey::Annotation { annotation, .. } => {
-            state.annotations.remove(annotation);
-        }
-        GraphKey::Node(_)
-        | GraphKey::NodeField { .. }
-        | GraphKey::Edge(_)
-        | GraphKey::Role(_)
-        | GraphKey::Kind(_)
-        | GraphKey::DefaultOwner
-        | GraphKey::Participation { .. }
-        | GraphKey::Resource { .. }
-        | GraphKey::RetiredKey(_) => unreachable!("handled by remove_in_graph"),
     }
 }
 

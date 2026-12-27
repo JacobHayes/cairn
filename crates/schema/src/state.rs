@@ -13,6 +13,7 @@ use crate::id::{IdentityKey, NodeKey, RoleKey, Slug};
 use crate::limits::{Limit, LimitExceeded};
 use crate::node::{AnswerType, IdentitySet, NodeKind};
 use crate::number::{Days, Revision};
+use crate::record::GraphKey;
 use crate::text::{Markdown, Reason};
 use crate::when::When;
 use jiff::civil::Date;
@@ -537,6 +538,54 @@ impl JourneyState {
             && self.snoozes.is_empty()
             && self.overrides.is_empty()
             && self.annotations.is_empty()
+    }
+
+    /// Removes the state record addressed by `key`, if `key` addresses journey state.
+    /// Returns `true` when `key` is a state key, `false` for graph-structure or retired-key
+    /// variants.
+    pub fn remove_key(&mut self, key: &GraphKey) -> bool {
+        match key {
+            GraphKey::NodeState(node) => {
+                self.nodes.remove(node);
+            }
+            GraphKey::Tick { node, item } => {
+                if let Some(ticked) = self.ticks.get_mut(node) {
+                    ticked.remove(item);
+                    if ticked.is_empty() {
+                        self.ticks.remove(node);
+                    }
+                }
+            }
+            GraphKey::Answer(node) => {
+                self.answers.remove(node);
+                self.rationales.remove(node);
+            }
+            GraphKey::RoleFill(role) => {
+                self.role_fills.remove(role);
+            }
+            GraphKey::Pin(node) => {
+                self.pins.remove(node);
+            }
+            GraphKey::Snooze(node) => {
+                self.snoozes.remove(node);
+            }
+            GraphKey::Overrides(node) => {
+                self.overrides.remove(node);
+            }
+            GraphKey::Annotation { annotation, .. } => {
+                self.annotations.remove(annotation);
+            }
+            GraphKey::Node(_)
+            | GraphKey::NodeField { .. }
+            | GraphKey::Edge(_)
+            | GraphKey::Role(_)
+            | GraphKey::Kind(_)
+            | GraphKey::DefaultOwner
+            | GraphKey::Participation { .. }
+            | GraphKey::Resource { .. }
+            | GraphKey::RetiredKey(_) => return false,
+        }
+        true
     }
 }
 

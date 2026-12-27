@@ -27,12 +27,11 @@ for (let i = 2; i < process.argv.length; i++) {
   }
 }
 
-// Non-noisy thresholds + tight regression ceilings (ratchet down as legacy clones are removed).
-// Baseline measured at adoption: 4 clones, 0.05% (119 duplicated lines across 917 files).
+// Non-noisy thresholds + zero-duplication ceiling.
 const MIN_LINES = 25;
 const MIN_TOKENS = 150;
-const MAX_CLONES = 4;
-const MAX_DUPLICATION_PCT = 0.10;
+const MAX_CLONES = 0;
+const MAX_DUPLICATION_PCT = 0.00;
 
 function resolveJscpd() {
   const localBin = path.join(repoRoot, "node_modules/.bin/jscpd");

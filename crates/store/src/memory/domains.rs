@@ -515,74 +515,29 @@ fn remove_graph_key(graph: &mut Graph, key: &GraphKey) -> Result<(), StoreError>
                 put_node(graph, changed)?;
             }
         }
-        GraphKey::RetiredKey(_)
-        | GraphKey::NodeState(_)
+        GraphKey::RetiredKey(retired) => match retired {
+            RetiredKey::Node(node) => {
+                graph.retired_keys.nodes.remove(node);
+            }
+            RetiredKey::Role(role) => {
+                graph.retired_keys.roles.remove(role);
+            }
+            RetiredKey::Kind(kind) => {
+                graph.retired_keys.kinds.remove(kind);
+            }
+        },
+        GraphKey::NodeState(_)
         | GraphKey::Tick { .. }
         | GraphKey::Answer(_)
         | GraphKey::RoleFill(_)
         | GraphKey::Pin(_)
         | GraphKey::Snooze(_)
         | GraphKey::Overrides(_)
-        | GraphKey::Annotation { .. } => remove_state_key(graph, key),
+        | GraphKey::Annotation { .. } => {
+            graph.state.remove_key(key);
+        }
     }
     Ok(())
-}
-
-fn remove_state_key(graph: &mut Graph, key: &GraphKey) {
-    let state = &mut graph.state;
-    match key {
-        GraphKey::RetiredKey(RetiredKey::Node(node)) => {
-            graph.retired_keys.nodes.remove(node);
-        }
-        GraphKey::RetiredKey(RetiredKey::Role(role)) => {
-            graph.retired_keys.roles.remove(role);
-        }
-        GraphKey::RetiredKey(RetiredKey::Kind(kind)) => {
-            graph.retired_keys.kinds.remove(kind);
-        }
-        GraphKey::NodeState(node) => {
-            state.nodes.remove(node);
-        }
-        GraphKey::Tick { node, item } => {
-            if let Some(ticked) = state.ticks.get_mut(node) {
-                ticked.remove(item);
-                if ticked.is_empty() {
-                    state.ticks.remove(node);
-                }
-            }
-        }
-        GraphKey::Answer(node) => {
-            state.answers.remove(node);
-            state.rationales.remove(node);
-        }
-        GraphKey::RoleFill(role) => {
-            state.role_fills.remove(role);
-        }
-        GraphKey::Pin(node) => {
-            state.pins.remove(node);
-        }
-        GraphKey::Snooze(node) => {
-            state.snoozes.remove(node);
-        }
-        GraphKey::Overrides(node) => {
-            state.overrides.remove(node);
-        }
-        GraphKey::Annotation {
-            annotation,
-            node: _,
-        } => {
-            state.annotations.remove(annotation);
-        }
-        // Content keys are handled by remove_graph_key.
-        GraphKey::Node(_)
-        | GraphKey::NodeField { .. }
-        | GraphKey::Edge(_)
-        | GraphKey::Role(_)
-        | GraphKey::Kind(_)
-        | GraphKey::DefaultOwner
-        | GraphKey::Participation { .. }
-        | GraphKey::Resource { .. } => {}
-    }
 }
 
 /// A whole node's removal: the node, the edges into it, and everything on it.
