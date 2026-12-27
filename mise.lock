@@ -227,4 +227,4 @@ specifiers = ["1.100.1"]
 [tools.rust.options]
 components = "clippy,rustfmt"
 profile = "minimal"
-targets = "wasm32-unknown-unknown"
+targets = "wasm32-unknown-unknown,x86_64-unknown-none"

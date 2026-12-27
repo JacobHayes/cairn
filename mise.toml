@@ -29,7 +29,9 @@ sources = ["package-lock.json"]
 
 [tools]
 node = "26.15.1"
-rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt", targets = "wasm32-unknown-unknown" }
+# Targets: wasm32 for the engine's web module; x86_64-unknown-none for patina, whose build
+# compiles a part that runs without an operating system.
+rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt", targets = "wasm32-unknown-unknown,x86_64-unknown-none" }
 # The wasm tool, as prebuilt release binaries: `mise run build:wasm` binds crates/wasm with
 # it. Its version must equal the `wasm-bindgen` crate version pinned in Cargo.toml.
 "github:wasm-bindgen/wasm-bindgen" = "0.2.130"
