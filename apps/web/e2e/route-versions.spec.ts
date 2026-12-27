@@ -6,7 +6,7 @@ import { expect, test } from "./test.ts";
 
 import { openRoute, publishProposal, startEditing, versionSelect } from "./around.ts";
 import { addNode, formField, nodeForm, section } from "./authoring.ts";
-import { goWithin, nodeCard, open } from "./shell.ts";
+import { fitGraph, goWithin, nodeCard, open } from "./shell.ts";
 
 test("C17, C14: applying a route's edit proposal publishes the next version, which shows the change", async ({ page }) => {
   await open(page, "/routes/vendor-evaluation/proposals/pr_route_plan_review");
@@ -41,6 +41,8 @@ test("A12, C17: Edit, add a node, and the address becomes a proposal's with the 
   await expect(page).toHaveURL(new RegExp(`/routes/vendor-evaluation/proposals/[^/]+/nodes/${added}.*edit=on`));
   await expect(nodeCard(page, added)).toHaveAttribute("data-diff", "added");
   await expect(page.getByTestId("apply-proposal")).toContainText("Publish version 2");
+  // The proposal opens framed on the added node; the cards picked next are outside that frame.
+  await fitGraph(page);
   // A requirement drawn on the canvas goes into the same proposal.
   await nodeCard(page, "n_meeting_date").getByTestId("card-open").click();
   await (await section(page, "connections")).getByRole("button", { name: "Draw it on the canvas" }).click();
@@ -95,6 +97,7 @@ test("A12: input typed and not yet saved when the route's first edit starts its 
   await expect(page).toHaveURL(new RegExp(`/routes/vendor-evaluation/proposals/[^/]+/nodes/${added}`));
   await expect(nodeCard(page, added)).toHaveAttribute("data-diff", "added");
   await expect(page.getByTestId("apply-proposal")).toHaveAttribute("data-blockers", /editing/);
+  await fitGraph(page);
   await nodeCard(page, "n_kickoff").getByTestId("card-open").click();
   await expect(formField(page, "title").getByRole("textbox")).toHaveValue("Kick off, typed before the proposal");
   await nodeForm(page).getByRole("button", { name: "Discard changes" }).click();
@@ -158,6 +161,7 @@ test("A12: Publish waits for a resource form or a role form holding input not ye
   await expect(page.getByTestId("role-form").getByLabel("role label")).toBeFocused();
   // Done leaves edit mode with the node still open, as the header's Done editing does.
   await page.getByTestId("role-form").getByRole("button", { name: "Cancel" }).click();
+  await fitGraph(page);
   await nodeCard(page, "n_kickoff").getByTestId("card-open").click();
   await page.getByTestId("edit-done").click();
   await expect(page).toHaveURL(/\/proposals\/pr_route_plan_review\/nodes\/n_kickoff(?!.*edit=on)/);

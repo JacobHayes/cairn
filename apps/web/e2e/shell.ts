@@ -245,6 +245,15 @@ export async function readable(page: Page): Promise<void> {
   await page.setViewportSize({ width: 3200, height: 2000 });
 }
 
+/** The graph of the page as it stands, fitted: the opening fit can land before the canvas has its size, and a picture of the graph reads at the fitted zoom. A card outside the canvas is reached this way before a click: Playwright would scroll the canvas to it, and React Flow puts that scroll back, sometimes between the press and the release. */
+export async function fitGraph(page: Page): Promise<void> {
+  await expect(page.getByTestId("node-card").first()).toBeVisible();
+  await page.waitForFunction(() => document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform !== "translate(0px, 0px) scale(1)");
+  // The canvas's own button, not the F key: a typed key makes the next programmatic focus a keyboard one, which shows a tip a touch screen's would not.
+  await page.getByRole("button", { name: "Fit the whole graph" }).click();
+  await settled(page);
+}
+
 /** Node `node`'s card on the journey's canvas. */
 export function nodeCard(page: Page, node: string) {
   return page.locator(`[data-testid="node-card"][data-node="${node}"]`);

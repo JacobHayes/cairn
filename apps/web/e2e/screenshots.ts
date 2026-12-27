@@ -24,7 +24,7 @@ import { formField, openEditing, openForm, saveForm } from "./authoring.ts";
 import { lineBetween, pointOn } from "./canvas.ts";
 import { section } from "./detail.ts";
 import { openTip } from "./tips.ts";
-import { holdToday, nodeCard, nodePanel, open, openAt, openSheet, ownJourney, openFromCanvas, reachCard, settled, whenSettled } from "./shell.ts";
+import { holdToday, nodeCard, nodePanel, open, openAt, openSheet, ownJourney, fitGraph, openFromCanvas, reachCard, settled, whenSettled } from "./shell.ts";
 
 /** What the walk reaches states of: the journey and the route it opens, a node both have, a condition line both have, an identity, and two open proposals. */
 export interface Subject {
@@ -83,15 +83,6 @@ export interface State {
 /** The journey screen `view` of `journey`, with `node` open beside it when given. */
 export async function journeyAt(page: Page, journey: string, view: string, node?: string): Promise<void> {
   await openAt(page, journey, view, node === undefined ? {} : { node });
-}
-
-/** The graph of the page as it stands, fitted: the opening fit can land before the canvas has its size, and a picture of the graph reads at the fitted zoom. */
-export async function fitGraph(page: Page): Promise<void> {
-  await expect(page.getByTestId("node-card").first()).toBeVisible();
-  await page.waitForFunction(() => document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform !== "translate(0px, 0px) scale(1)");
-  // The canvas's own button, not the F key: a typed key makes the next programmatic focus a keyboard one, which shows a tip a touch screen's would not.
-  await page.getByRole("button", { name: "Fit the whole graph" }).click();
-  await settled(page);
 }
 
 /** The graph fitted where the canvas shows its controls: a phone's sheet can cover them over a graph nobody sees. */
