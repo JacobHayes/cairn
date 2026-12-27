@@ -181,6 +181,27 @@ export function activeServer(): SavedServer | undefined {
   return storedServers().find((server) => server.id === id);
 }
 
+let pageServer: string | undefined;
+
+/** Records the server this tab shows: the saved selection is shared, and another tab may have changed it. */
+export function setPageServer(url: string): void {
+  pageServer = url;
+}
+
+/**
+ * The address that opens in-app `path` in any browser: on the server this tab shows, since the page
+ * itself may be the native shell's (`tauri://localhost`) or served by another server.
+ */
+export function pageUrl(path: string): string {
+  return `${pageServer ?? globalThis.location.origin}${path}`;
+}
+
+/** `pageUrl` of the page being shown. */
+export function currentPageUrl(): string {
+  const { pathname, search, hash } = globalThis.location;
+  return pageUrl(`${pathname}${search}${hash}`);
+}
+
 /**
  * Resolves the initial server on startup:
  * - In Tauri mode: returns the previously active saved server, or `undefined` (zero default domain).

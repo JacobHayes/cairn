@@ -17,9 +17,11 @@ import {
   authForServer,
   isExternalHref,
   isTauri,
+  pageUrl,
   removeServer,
   resolveInitialServer,
   selectActiveServer,
+  setPageServer,
   serverDisplayName,
   storedServers,
   updateServerProfile,
@@ -80,6 +82,13 @@ describe("multi-server persistence and initial resolution", () => {
     removeServer(first.id);
     expect(storedServers().map((s) => s.id)).toEqual([second.id]);
     expect(activeServer()).toBeUndefined();
+  });
+
+  it("addresses pages on the server this tab shows, whatever another tab selects", () => {
+    vi.stubGlobal("location", { origin: "tauri://localhost" });
+    setPageServer("https://cairn.example.com");
+    selectActiveServer(upsertServer({ url: "https://other.example.com" }).id);
+    expect(pageUrl("/journeys/j_one")).toBe("https://cairn.example.com/journeys/j_one");
   });
 
   it("distinguishes external http(s) links from in-app routes", () => {

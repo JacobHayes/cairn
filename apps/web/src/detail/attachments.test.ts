@@ -1,11 +1,9 @@
-// G1, G2: a note or link's content; G3: a rendered draft's copy
-// text; J4: history pages joined where a patch spans two.
+// G1, G2: a note or link's content; J4: history pages joined where a patch spans two.
 import type { Schema } from "@cairn/client";
 import { describe, expect, it } from "vitest";
 
 import { contentOf, newAttachmentKey, withContent } from "./Attachments.tsx";
 import { Reads, appended } from "./History.tsx";
-import { journeyUrl } from "./Resources.tsx";
 
 describe("annotations (G1, G2)", () => {
   const link: Schema<"AnnotationBody"> = { key: "a_one", node: "n_a", title: "Draft", reference: "https://example.org/r" };
@@ -25,12 +23,6 @@ describe("annotations (G1, G2)", () => {
     const key = newAttachmentKey();
     expect(key).toMatch(/^a_[a-z0-9][a-z0-9_-]*$/);
     expect(key).not.toBe(newAttachmentKey());
-  });
-});
-
-describe("message drafts (G3)", () => {
-  it("links to the journey's address on this origin", () => {
-    expect(journeyUrl("j_one", "https://cairn.example")).toBe("https://cairn.example/journeys/j_one");
   });
 });
 

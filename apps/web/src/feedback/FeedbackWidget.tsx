@@ -6,6 +6,7 @@ import { pathTo } from "../address.ts";
 import { draftServerKey } from "../data/drafts.ts";
 import type { CreateFeedbackRequest, FeedbackCategory, FeedbackMode } from "../data/feedback.ts";
 import { useCaller, useSession } from "../data/react.ts";
+import { currentPageUrl } from "../native/runtime.ts";
 import { Button } from "../ui/kit.tsx";
 import { Tip } from "../ui/Tip.tsx";
 import { overlayOpen, typing } from "../ui/typing.ts";
@@ -369,7 +370,7 @@ function buildPayload(pagePath: string, draft: DraftState, pinned: readonly Pinn
   const first = elements[0];
   return {
     route_path: pagePath,
-    page_url: window.location.href,
+    page_url: currentPageUrl(),
     mode: elements.length > 0 ? "element" : "page",
     category: draft.category,
     comment: draft.comment.trim(),

@@ -34,6 +34,7 @@ import {
   removeServer,
   resolveInitialServer,
   selectActiveServer,
+  setPageServer,
   storedServers,
   type SavedServer,
 } from "./native/runtime.ts";
@@ -133,6 +134,7 @@ function useWarmServer(
       return undefined;
     }
     setDraftServerKey(active.id);
+    setPageServer(active.url);
     let cancelled = false;
     let stopNotifications: (() => void) | undefined;
 
@@ -167,6 +169,7 @@ function useServerShellState(pool: SessionPool) {
     const initial = resolveInitialServer(location.origin);
     if (initial !== undefined) {
       setDraftServerKey(initial.id);
+      setPageServer(initial.url);
     }
     return initial;
   });
@@ -180,6 +183,7 @@ function useServerShellState(pool: SessionPool) {
 
   const switchServer = useCallback((server: SavedServer) => {
     setDraftServerKey(server.id);
+    setPageServer(server.url);
     selectActiveServer(server.id);
     setConnectError(undefined);
     setManaging(false);

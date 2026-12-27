@@ -9,6 +9,7 @@ import type { Deriver } from "../data/host.ts";
 import { PROJECTION, valueOf, type ReadSource } from "../data/keyed-read.ts";
 import { useKeyedRead, useSession } from "../data/react.ts";
 import { journeyPath } from "../journeys/address.ts";
+import { pageUrl } from "../native/runtime.ts";
 import { CopyButton } from "../ui/CopyButton.tsx";
 import { Failed } from "../ui/Failed.tsx";
 import { LinkRow } from "../ui/LinkRow.tsx";
@@ -24,15 +25,10 @@ type Resource = Schema<"Resource">;
 /** G3: the text a segment shows and a rendered draft copies as: a missing placeholder is the engine's marker. */
 const shown = (segment: RenderedDraft["segments"][number]): string => ("text" in segment ? segment.text : segment.missing.text);
 
-/** The page's link to the journey (`{{journey.url}}`): its address on this origin (the journey, which opens on its Summary). */
-export function journeyUrl(journey: string, origin: string): string {
-  return `${origin}${journeyPath({ journey }, "summary")}`;
-}
-
-/** A message draft rendered in the derive worker. */
+/** A message draft rendered in the derive worker; its `{{journey.url}}` opens the journey on its Summary. */
 const DRAFT: ReadSource<{ deriver: Deriver; slot: string; journeyId: string; node: string; resource: string }, RenderedDraft> = {
   policy: PROJECTION,
-  read: ({ deriver, slot, journeyId, node, resource }) => deriver.renderDraft(slot, { key: node, resource, url: journeyUrl(journeyId, location.origin) }),
+  read: ({ deriver, slot, journeyId, node, resource }) => deriver.renderDraft(slot, { key: node, resource, url: pageUrl(journeyPath({ journey: journeyId }, "summary")) }),
 };
 
 function MessageDraft({ view, node, resource }: { view: Ready; node: string; resource: string }) {

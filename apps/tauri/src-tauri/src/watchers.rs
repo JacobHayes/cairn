@@ -110,13 +110,15 @@ fn spawn_watcher(
         let mut tracker = TickTracker::default();
         let mut backoff = INITIAL_BACKOFF;
         loop {
-            match watch_once(&app, &client, &config, &mut tracker).await {
-                Ok(()) => backoff = INITIAL_BACKOFF,
-                Err(()) => {
-                    tokio::time::sleep(backoff).await;
-                    backoff = (backoff * 2).min(MAX_BACKOFF);
-                }
+            // A stream that ended normally waits too: a proxy's own page can answer 200 and end at once.
+            if watch_once(&app, &client, &config, &mut tracker)
+                .await
+                .is_ok()
+            {
+                backoff = INITIAL_BACKOFF;
             }
+            tokio::time::sleep(backoff).await;
+            backoff = (backoff * 2).min(MAX_BACKOFF);
         }
     })
 }

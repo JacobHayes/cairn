@@ -20,6 +20,7 @@ import type { OperationId } from "../data/edit-command.ts";
 import { useSession } from "../data/react.ts";
 import { newPatchId } from "../data/writes.ts";
 import { journeyPath } from "../journeys/address.ts";
+import { pageUrl } from "../native/runtime.ts";
 import { BreakDown } from "../proposals/Entries.tsx";
 import { Menu } from "../screens/Menu.tsx";
 import { useInsertEntry } from "../insert/entry.ts";
@@ -150,7 +151,7 @@ function runnersOf({ view, detail, write, form, onRename, onCopied, insertHere }
   const reason = (kind: "skip" | "mark-done" | "keep" | "include" | "bypass") => () => { form.openForm(kind, ""); };
   // The view the person is on goes with them (the graph draws the node whatever it hides); the copied link is the node's own address.
   const graph = graphViewFrom(new URLSearchParams(search));
-  const link = `${globalThis.location.origin}${journeyPath({ journey, node: key }, "graph")}`;
+  const link = pageUrl(journeyPath({ journey, node: key }, "graph"));
   return {
     snooze: () => { form.openForm("snooze", snoozeStart(view, key)); },
     skip: reason("skip"),

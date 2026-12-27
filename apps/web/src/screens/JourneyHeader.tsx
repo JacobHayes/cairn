@@ -15,6 +15,7 @@ import { screenSwitched, unavailableScreens, type Screen } from "../journeys/add
 import { useJourneyTarget } from "../journeys/useJourneyTarget.ts";
 import { useInsertEntry } from "../insert/entry.ts";
 import { useSuggested } from "../journeys/suggested.ts";
+import { currentPageUrl } from "../native/runtime.ts";
 import { OpenProposalsItem } from "../proposals/DestinationProposals.tsx";
 import { JOURNEY_OFFERS } from "../journeys/view.ts";
 import { useLayer } from "../proposals/layer.ts";
@@ -82,7 +83,7 @@ function StatusItems({ ready, write, onDelete, close }: { ready: Ready; write: S
 
 /** Copies the page's address; where the browser has no clipboard (an insecure page) or refuses it, offers it to copy by hand. */
 function copyLink(): void {
-  const href = globalThis.location.href;
+  const href = currentPageUrl();
   const clipboard = (globalThis.navigator as { clipboard?: Clipboard }).clipboard;
   const byHand = () => {
     globalThis.prompt("Copy the link", href);

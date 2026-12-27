@@ -1,6 +1,6 @@
 // Unified server/profile switcher rendered in the app rail for both Web and Tauri.
 // Preserves each server's session/auth so switching between saved Cairn deployments is one click.
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import { useCaller, useDeployment } from "../data/react.ts";
 import { identityLabel } from "../people/label.ts";
@@ -35,11 +35,14 @@ function useSyncCallerProfile(activeId: string | undefined): { userName?: string
 }
 
 function SwitcherMenu({
+  under,
   servers,
   activeId,
   onSwitch,
   onManage,
 }: {
+  /** The trigger's bottom edge in the viewport, which the menu opens below. */
+  under: number;
   servers: readonly SavedServer[];
   activeId: string;
   onSwitch: (server: SavedServer) => void;
@@ -48,6 +51,7 @@ function SwitcherMenu({
   return (
     <div
       className="native-switcher-menu panel popover-body stack"
+      style={{ "--under": `${String(under)}px` } as CSSProperties}
       role="menu"
       aria-label="Switch Cairn server"
       data-overhang=""
@@ -88,33 +92,42 @@ function SwitcherMenu({
   );
 }
 
-export function ServerSwitcher() {
-  const shell = useContext(NativeShellContext);
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const { userName, userEmail } = useSyncCallerProfile(shell?.active.id);
-
+/** Calls `close` when the person leaves the open menu in `wrap`: a press outside it, Escape, or a resize, which moves its trigger. */
+function useDismissal(open: boolean, wrap: RefObject<HTMLDivElement | null>, close: () => void): void {
   useEffect(() => {
     if (!open) {
       return undefined;
     }
     const onPointerDown = (event: MouseEvent): void => {
-      if (wrapRef.current !== null && event.target instanceof Node && !wrapRef.current.contains(event.target)) {
-        setOpen(false);
+      if (wrap.current !== null && event.target instanceof Node && !wrap.current.contains(event.target)) {
+        close();
       }
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
-        setOpen(false);
+        close();
       }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", close);
     };
-  }, [open]);
+  }, [open, wrap, close]);
+}
+
+export function ServerSwitcher() {
+  const shell = useContext(NativeShellContext);
+  /** Where the open menu hangs from; none while it is closed. */
+  const [under, setUnder] = useState<number | undefined>(undefined);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const { userName, userEmail } = useSyncCallerProfile(shell?.active.id);
+
+  const close = useCallback(() => { setUnder(undefined); }, []);
+  useDismissal(under !== undefined, wrapRef, close);
 
   const servers = storedServers();
   if (shell === undefined || (!isTauri() && servers.length <= 1)) {
@@ -127,30 +140,33 @@ export function ServerSwitcher() {
       <button
         type="button"
         className="native-switcher-trigger"
-        aria-expanded={open}
+        aria-expanded={under !== undefined}
         aria-haspopup="menu"
-        onClick={() => { setOpen((prev) => !prev); }}
+        onClick={(event) => {
+          setUnder(under === undefined ? event.currentTarget.getBoundingClientRect().bottom : undefined);
+        }}
         data-testid="native-switcher-trigger"
       >
         <span className="native-switcher-name">{serverDisplayName(shell.active)}</span>
         {activeAccount === undefined ? null : <span className="native-switcher-user">{activeAccount}</span>}
       </button>
-      {open ? (
+      {under === undefined ? null : (
         <SwitcherMenu
+          under={under}
           servers={servers}
           activeId={shell.active.id}
           onSwitch={(server) => {
-            setOpen(false);
+            close();
             if (server.id !== shell.active.id) {
               shell.switchServer(server);
             }
           }}
           onManage={() => {
-            setOpen(false);
+            close();
             shell.manageServers();
           }}
         />
-      ) : null}
+      )}
     </div>
   );
 }

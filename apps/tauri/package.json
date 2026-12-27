@@ -12,7 +12,6 @@
     "android:dev": "npx --yes @tauri-apps/cli@^2 android dev",
     "android:build": "npx --yes @tauri-apps/cli@^2 android build",
     "ios:init": "npx --yes @tauri-apps/cli@^2 ios init",
-    "ios:dev": "npx --yes @tauri-apps/cli@^2 ios dev",
-    "ios:build": "npx --yes @tauri-apps/cli@^2 ios build"
+    "ios:dev": "npx --yes @tauri-apps/cli@^2 ios dev"
   }
 }

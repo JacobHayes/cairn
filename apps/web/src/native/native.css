@@ -95,10 +95,12 @@
   position: fixed;
   z-index: 40;
   left: var(--space-3);
-  top: 88px;
+  top: calc(var(--under) + var(--space-1));
   width: min(320px, calc(100vw - var(--space-5)));
-  max-height: calc(100dvh - 104px);
+  max-height: calc(100dvh - var(--under) - var(--space-1) - var(--space-3) - env(safe-area-inset-bottom, 0px));
   padding: var(--space-3);
+  /* The scrolling body's background is only its edge shadows. */
+  background-color: var(--color-surface);
   box-shadow: var(--shadow-md);
 }
 

@@ -1,0 +1,70 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description="Build the Cairn Tauri v2 iOS app into dist/ios: a signed .ipa with the signing variables set, else an unsigned archive; with --simulator, an unsigned .app for the iOS Simulator (an Apple silicon Mac with Xcode, XcodeGen, CocoaPods and jq)"
+# usage: mise run tauri:ios [--simulator]
+# Signing is the builder's own, so none of it is in the repository:
+#   CAIRN_IOS_TEAM_ID        the Apple developer team
+#   CAIRN_IOS_PROFILE        the name of an installed provisioning profile that covers the bundle id
+#   CAIRN_IOS_CERTIFICATE    the signing identity (default "Apple Distribution")
+#   CAIRN_IOS_EXPORT_METHOD  Xcode's export method (default release-testing, for registered devices)
+#   CAIRN_IOS_BUNDLE_ID      the bundle id, when the profile does not cover tauri.conf.json's
+# The identity must be in an unlocked keychain on the search list. CAIRN_VERSION (vX.Y.Z) is the
+# version shown, and CAIRN_IOS_BUILD the build number (default the time, so every build is newer).
+cd "$(dirname "$0")/../.."
+[ "$(uname -sm)" = "Darwin arm64" ] || { echo "tauri:ios: needs an Apple silicon Mac with Xcode" >&2; exit 1; }
+simulator=
+case "${1:-}" in
+  "") ;;
+  --simulator) simulator=1 ;;
+  *) echo "usage: mise run tauri:ios [--simulator]" >&2; exit 2 ;;
+esac
+team=${CAIRN_IOS_TEAM_ID:-} profile=${CAIRN_IOS_PROFILE:-}
+if [ -n "$team$profile" ] && { [ -z "$team" ] || [ -z "$profile" ]; }; then
+  echo "tauri:ios: signing needs both CAIRN_IOS_TEAM_ID and CAIRN_IOS_PROFILE" >&2
+  exit 1
+fi
+version=${CAIRN_VERSION:-}
+config=$(jq -n --arg id "${CAIRN_IOS_BUNDLE_ID:-}" --arg version "${version#v}" --arg build "${CAIRN_IOS_BUILD:-$(date +%s)}" '
+  {bundle: {iOS: {bundleVersion: $build}}}
+  + (if $id == "" then {} else {identifier: $id} end)
+  + (if $version == "" then {} else {version: $version} end)')
+tauri() { npm --prefix apps/tauri run tauri -- "$@"; }
+src=apps/tauri/src-tauri
+out=$PWD/dist/ios
+rm -rf "$out"
+mkdir -p "$out"
+
+# The Xcode project is generated (gen/ is not checked in), afresh each time so it follows the config.
+rm -rf "$src/gen/apple"
+tauri ios init --ci --config "$config"
+# init puts Tauri's own icon in the project. An iOS icon is opaque: its corners take the icon's colour.
+tauri icon "$PWD/$src/icons/icon.svg" --ios-color "#214f7c" --output "$out/icons"
+cp "$out"/icons/ios/*.png "$src/gen/apple/Assets.xcassets/AppIcon.appiconset/"
+rm -r "$out/icons"
+
+if [ -n "$simulator" ]; then
+  tauri ios build --ci --no-sign --target aarch64-sim --config "$config"
+  apps=("$src"/gen/apple/build/arm64-sim/*.app)
+  mv "${apps[0]}" "$out/Cairn.app"
+  echo "$out/Cairn.app"
+  exit 0
+fi
+tauri ios build --ci --no-sign --archive-only --config "$config"
+archives=("$src"/gen/apple/build/*.xcarchive)
+mv "${archives[0]}" "$out/Cairn.xcarchive"
+if [ -z "$profile" ]; then
+  echo "$out/Cairn.xcarchive (unsigned)"
+  exit 0
+fi
+
+# Signed at export, so the Xcode project holds no team, identity or profile.
+app=("$out"/Cairn.xcarchive/Products/Applications/*.app)
+bundle_id=$(plutil -extract CFBundleIdentifier raw "${app[0]}/Info.plist")
+jq -n --arg method "${CAIRN_IOS_EXPORT_METHOD:-release-testing}" --arg team "$team" --arg id "$bundle_id" \
+  --arg profile "$profile" --arg certificate "${CAIRN_IOS_CERTIFICATE:-Apple Distribution}" '
+  {method: $method, teamID: $team, signingStyle: "manual", signingCertificate: $certificate,
+   provisioningProfiles: {($id): $profile}, manageAppVersionAndBuildNumber: false}' |
+  plutil -convert xml1 -o "$out/ExportOptions.plist" -
+xcodebuild -exportArchive -archivePath "$out/Cairn.xcarchive" -exportPath "$out" -exportOptionsPlist "$out/ExportOptions.plist"
+ipas=("$out"/*.ipa)
+mv "${ipas[0]}" "$out/Cairn.ipa"
+echo "$out/Cairn.ipa"

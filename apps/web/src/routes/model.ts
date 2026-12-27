@@ -4,6 +4,7 @@
 import type { Schema } from "@cairn/client";
 
 import type { JourneySummary, RouteRead } from "../data/reads.ts";
+import { isTauri } from "../native/runtime.ts";
 import { plural } from "../ui/words.ts";
 
 /** One journey on a version, as route detail lists it. */
@@ -40,9 +41,29 @@ export function exportName(route: string, version: number): string {
   return `${route}-v${String(version)}.yaml`;
 }
 
-/** Hands the browser `text` to save as `name`. */
-export function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/yaml" }));
+/** Hands over `text` to save as `name`: through the share sheet in the native shell on a phone or tablet, whose web view saves no downloads, else as the browser's download. False when the person closed the sheet without choosing. */
+export async function download(name: string, text: string): Promise<boolean> {
+  const file = new File([text], name, { type: "application/yaml" });
+  // An iPad calls itself a Macintosh, which has no touch screen.
+  if (isTauri() && navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Macintosh/.test(navigator.userAgent)) {
+    if (!("canShare" in navigator) || !navigator.canShare({ files: [file] })) {
+      throw new Error("this device does not let the app share files.");
+    }
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (thrown) {
+      if (thrown instanceof DOMException && thrown.name === "AbortError") {
+        return false;
+      }
+      // The sheet opens only soon after a tap, and the file was too long in coming.
+      if (thrown instanceof DOMException && thrown.name === "NotAllowedError") {
+        throw new Error("the file took a while. It is ready now: export it again.", { cause: thrown });
+      }
+      throw thrown;
+    }
+  }
+  const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -50,6 +71,7 @@ export function download(name: string, text: string): void {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 0);
+  return true;
 }
 
 /** How many active journeys each route has: counted from the journeys' own lineage, never derived. */
