@@ -8,6 +8,9 @@
 #   4. smoke sweep: buggify + multi-thread scheduling (`--target smoke`) with
 #      `patina.toml` enforcing `dst/rules.yaml` and per-target `allow-unmet`;
 #   5. net sweep: network-faulted sweep (`--target net`) under `--faults net`.
+#
+# Each sweep has enough seeds that missing an oracle it requires is rarer than one night in
+# 1,000; the rarest (a resubmission answered from its receipt, leg 5) holds in about 13% of runs.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -41,18 +44,18 @@ for seed in 1 2; do
 done
 say "leg 3 passed: recorded runs replay identically"
 
-patina sweep --config patina.toml --target smoke --seeds 1..17 \
+patina sweep --config patina.toml --target smoke --seeds 1..64 \
   --faults buggify --out "$out/smoke" \
   >"$out/smoke.log" 2>&1 || {
   cat "$out/smoke.log" >&2
   fail "smoke sweep failed"
 }
-say "leg 4 passed: smoke sweep (16 seeds, buggify, rules.yaml + allow-unmet)"
+say "leg 4 passed: smoke sweep (64 seeds, buggify, rules.yaml + allow-unmet)"
 
-patina sweep --config patina.toml --target net --seeds 1..9 \
+patina sweep --config patina.toml --target net --seeds 1..100 \
   --faults net --out "$out/net" \
   >"$out/net.log" 2>&1 || {
   cat "$out/net.log" >&2
   fail "net sweep failed"
 }
-say "leg 5 passed: net sweep (8 seeds, net faults, rules.yaml + allow-unmet)"
+say "leg 5 passed: net sweep (100 seeds, net faults, rules.yaml + allow-unmet)"

@@ -33,17 +33,12 @@ allow-unmet = [
 
 [sweep.crash]
 # Crash sweep focuses on crash-restart recovery without buggify or disk I/O errors.
-# Note: Patina's crash models (ext4-ordered / posix-strict) model block/sync durability
-# rather than sub-sector byte tearing, so `durability-torn-log-tail-discarded` is allowed unmet.
 allow-unmet = [
   "durability-client-loses-acknowledgement",
   "durability-failed-write-retried",
   "durability-reopen-between-steps",
-  "durability-torn-log-tail-discarded",
 ]
 
 [sweep.crash-errors]
 # Crash-under-errors sweep combines machine crashes, disk I/O errors, and buggify.
-allow-unmet = [
-  "durability-torn-log-tail-discarded",
-]
+allow-unmet = []

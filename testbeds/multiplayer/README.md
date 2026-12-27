@@ -96,7 +96,7 @@ one out, so the network sweep is explicit (`decisions/2026-10-18-patina-campaign
 ## Limits and choices
 
 - One agent, four HTTP clients, eight patches each, three nodes: enough contention for every
-  oracle within 16 generations, and short enough to stay under patina's trace event limit.
+  oracle in a short sweep, and short enough to stay under patina's trace event limit.
 - The long faults are rationed per run (four waits, one stall): each long stall surfaces
   nearly every patch drafted during it, so more add nothing.
 - The catch-up deadline covers the network as well as coalescing; under the sweep's faults

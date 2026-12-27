@@ -7,8 +7,14 @@
 #   3. determinism: a crash-restart run replays identically under `patina replay`;
 #   4. smoke sweep: buggify + disk faults with `patina.toml` (`--target smoke`) enforcing
 #      `dst/rules.yaml` and per-target `allow-unmet` coverage scoping;
-#   5. crash sweep: crash-restart sweep (`--target crash`) under `--faults crash`;
-#   6. crash under errors: crash-restart combined with disk faults (`--target crash-errors`).
+#   5. crash sweep: one run per crash point of each seed (`--target crash`), so every point
+#      of a commit is hit whatever a seed draws; every run must reopen its store and complete;
+#   6. crash under errors: crash-restart combined with disk faults (`--target crash-errors`),
+#      also crashing during recovery.
+#
+# A sweep over drawn faults has enough seeds that missing an oracle it requires is rarer than
+# one night in 1,000; the rarest (an interrupted commit that landed, leg 6) holds in about 3%
+# of runs.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -40,7 +46,7 @@ patina replay "$out/replay-run" >"$out/replay.log" 2>&1 || {
 }
 say "leg 3 passed: crash-restart run replays identically"
 
-patina sweep --config patina.toml --target smoke --seeds 1..65 \
+patina sweep --config patina.toml --target smoke --seeds 1..64 \
   --faults buggify,disk --out "$out/smoke" \
   >"$out/smoke.log" 2>&1 || {
   cat "$out/smoke.log" >&2
@@ -48,18 +54,20 @@ patina sweep --config patina.toml --target smoke --seeds 1..65 \
 }
 say "leg 4 passed: smoke sweep (64 seeds, buggify+disk, rules.yaml + allow-unmet)"
 
-patina sweep --config patina.toml --target crash --seeds 1..33 \
-  --faults crash --out "$out/crash" \
+patina sweep --config patina.toml --target crash --seeds 1..2 \
+  --crash-points --out "$out/crash" \
+  -- ./target/release/cairn-durability --must-complete \
   >"$out/crash.log" 2>&1 || {
   cat "$out/crash.log" >&2
   fail "crash sweep failed"
 }
-say "leg 5 passed: crash sweep (32 seeds, crash-restart, rules.yaml + allow-unmet)"
+rm -rf "$out/crash" # a few GiB, and nothing to look into once it passed
+say "leg 5 passed: crash sweep (2 seeds, every crash point, rules.yaml + allow-unmet)"
 
-patina sweep --config patina.toml --target crash-errors --seeds 1..33 \
+patina sweep --config patina.toml --target crash-errors --seeds 1..400 \
   --faults crash,disk,buggify --out "$out/crash-errors" \
   >"$out/crash-errors.log" 2>&1 || {
   cat "$out/crash-errors.log" >&2
   fail "crash-errors sweep failed"
 }
-say "leg 6 passed: crash-errors sweep (32 seeds, crash+disk+buggify, rules.yaml + allow-unmet)"
+say "leg 6 passed: crash-errors sweep (400 seeds, crash+disk+buggify, rules.yaml + allow-unmet)"

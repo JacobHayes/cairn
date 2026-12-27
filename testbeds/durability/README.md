@@ -33,42 +33,28 @@ runs its unit tests, but never simulates it.
   is a `violation` verdict and the run exits 1.
 - `restart.rs`: in an incarnation that starts on an existing ledger, before the store
   opens it notes the step in flight, its last commit point, and whether SQLite's
-  write-ahead log ends inside a frame; after the restart audit it fires the crash oracles and checks
+  write-ahead log holds a partly written frame; after the restart audit it fires the crash oracles and checks
   that the step in flight, resubmitted, is answered from its receipt exactly when it
   landed.
 
-Arguments: `--dir`, `--steps`, `--plan-seed`, `--bug ack-before-commit` (the planted
+Arguments: `--dir`, `--steps`, `--plan-seed`, `--must-complete`, `--bug ack-before-commit` (the planted
 client bug). A run ends with a `pass` verdict
 whose detail is echoed as `DURABILITY_RESULT outcome=complete ...`, or `outcome=unavailable`
 when the store did not open on an erroring disk or failed closed (the server would exit and
 be restarted).
 
 ```
-cargo patina build . --output target/patina/cairn-durability
-cargo patina run target/patina/cairn-durability \
-  --seed 1 --fs-crash-at sync:40 --fs-torn-granularity byte
+cargo build --release --locked
+patina run --config patina.toml --seed 1 --faults crash
 mise run sim     # every leg of sim.sh, from the repository root
 ```
 
 ## sim.sh
 
-1. rustfmt, clippy, unit tests.
-2. Build and audit: the audit finds no unsupported symbol, so no run names an allowance.
-3. A crash-restart run recorded twice is byte-identical and replays its verdict.
-4. Smoke campaign: 128 generations of buggify, fs errors and short I/O (bands at 100 per
-   mille of their default), and swarm. Every generation passes, and every oracle fires but
-   a named out-of-reach list (two writers in flight, proposals, imports, derived reads, and
-   a failed write retried, which now fires here).
-5. Crash sweep: crash-restart after every 11th write and sync, whole-block and byte
-   tearing, seeds 1 and 2 (112 runs). Every run restarts and completes with the invariants
-   holding, and the crash oracles fire: a crash between a commit's state rows and its
-   events, an interrupted commit lost whole, one that had landed, a restart recovering
-   acknowledged commits.
-6. The same sweep with fs errors at 5 per mille: no invariant breaks. A run whose store
-   fails closed ends `unavailable`, as one whose store does not open does. The testbed does
-   not judge a failed sync itself: that path is pinned by the store's deterministic test
-   (the store finding below), and a run whose store fails closed ends without an audit.
-The patina limitations in Findings are not checked here: they exercise pinned patina, not Cairn (`decisions/2026-10-17-simulation-runs-no-known-gap-checks.md`).
+Its comments say what each leg checks, and `patina.toml` which oracles each sweep may leave
+unmet. In the leg that crashes under disk errors, a run whose store fails closed ends
+`unavailable`, as one whose store does not open does. The testbed does not judge a failed
+sync itself: that path is pinned by the store's deterministic test (the store finding below).
 
 No check here depends on one seed's outcome: a seed reproduces a run on one binary only.
 
@@ -86,11 +72,6 @@ Each finding is recorded in `decisions/`, linked at the end of its item.
   which injects the failure in place of the `COMMIT`; the testbed does not judge sync
   failures. Recorded in
   [`decisions/2026-10-21-the-store-is-sqlite-with-one-writer.md`](../../decisions/2026-10-21-the-store-is-sqlite-with-one-writer.md).
-- **Patina: no crash in campaigns.** A campaign never draws a crash, so the crash oracles
-  carry constant labels (out of the link-time table) and the sweep gates them. Byte tearing
-  leaves part of a write-ahead log frame and the torn-tail oracle fires, so leg 5 requires it. Recorded
-  in
-  [`decisions/2026-10-07-patina-a-campaign-draws-no-crash-and-no-crash-leaves-part.md`](../../decisions/2026-10-07-patina-a-campaign-draws-no-crash-and-no-crash-leaves-part.md).
 - **SQLite: a `SIGBUS` in the log index, and fail-closed on every write fault.** With SQLite's default VFS, two campaign generations died of `SIGBUS` writing the
   write-ahead log's index into a memory-mapped `-shm` file. The cause is patina's: the shim
   loads a newly mapped file with one fault-injected read and sizes the mapping to what that

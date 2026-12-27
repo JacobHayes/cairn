@@ -15,6 +15,7 @@
 //! Arguments: `--dir PATH` (the data directory; default `/cairn-durability`, which exists
 //! only in patina's in-memory filesystem, so a native run passes one), `--steps N` (the
 //! plan's length, default 24), `--plan-seed N` (default: drawn from the run's seed),
+//! `--must-complete` (a store that does not open, or fails closed, fails the run),
 //! `--bug ack-before-commit` (the planted
 //! client bug: a step is recorded as acknowledged before it is submitted, which only a crash
 //! between the two can expose).
@@ -41,6 +42,7 @@ struct Options {
     directory: PathBuf,
     steps: usize,
     plan_seed: Option<u64>,
+    must_complete: bool,
     ack_before_commit: bool,
 }
 
@@ -49,6 +51,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Result<Options, Stri
         directory: PathBuf::from("cairn-durability"),
         steps: DEFAULT_STEPS,
         plan_seed: None,
+        must_complete: false,
         ack_before_commit: false,
     };
     while let Some(flag) = args.next() {
@@ -66,6 +69,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Result<Options, Stri
                     .map_err(|error| format!("--plan-seed: {error}"))?;
                 options.plan_seed = Some(seed);
             }
+            "--must-complete" => options.must_complete = true,
             "--bug" => match value()?.as_str() {
                 "ack-before-commit" => options.ack_before_commit = true,
                 other => return Err(format!("unknown bug {other}")),
@@ -200,6 +204,9 @@ fn main() -> ExitCode {
         }
         Err(Stop::Abort { label, detail }) => abort(label, &detail),
         Err(Stop::Violated) => ExitCode::FAILURE,
+        Err(Stop::Unavailable(detail)) if options.must_complete => {
+            abort("durability-run-completes", &detail)
+        }
         Err(Stop::Unavailable(detail)) => unavailable(&detail),
         Err(Stop::Liveness(detail)) => {
             eprintln!("DURABILITY_FAILURE {detail}");
@@ -210,8 +217,8 @@ fn main() -> ExitCode {
 
 /// A store that did not open: under injected I/O errors and short reads, an honest answer
 /// with nothing committed to judge, so the run passes as `unavailable`. The crash sweep
-/// injects neither and requires every run to complete (`sim.sh`), which is where a store
-/// that does not open after a crash fails.
+/// injects neither and passes `--must-complete` (`sim.sh`), which is where a store that does
+/// not open after a crash fails.
 fn unavailable(detail: &str) -> ExitCode {
     let detail = format!("outcome=unavailable {detail}");
     patina_dst::mark(&format!("durability-outcome: {detail}"));

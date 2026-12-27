@@ -4,11 +4,8 @@
 //! must discard (SQLite's frame-level atomicity: a frame cut short, or one whose checksum
 //! does not follow from the frames before it, ends recovery).
 //!
-//! The coverage oracles here fire only in a restarted incarnation, which only a crash-restart
-//! makes, and `cargo patina campaign` draws no crash
-//! (decisions/2026-10-07-patina-a-campaign-draws-no-crash-and-no-crash-leaves-part.md). Their
-//! labels are constants rather than literals, so they stay out of the link-time site table a
-//! campaign gates on; the crash sweep in `sim.sh` gates on them instead.
+//! The coverage oracles here fire only in a restarted incarnation, so only the sweeps that
+//! crash the machine require them (`patina.toml`).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,13 +15,6 @@ use cairn_service::Written;
 use crate::audit::Audit;
 use crate::ledger::{Entry, Ledger, read_if_present};
 use crate::world::{Stop, World, database, report_violation};
-
-/// The crash sweep's oracles (`sim.sh` requires each to fire).
-pub const RECOVERED: &str = "durability-restart-recovered-commits";
-pub const INTERRUPTED_LOST: &str = "durability-crash-interrupted-commit-lost";
-pub const INTERRUPTED_LANDED: &str = "durability-crash-interrupted-commit-landed";
-pub const BETWEEN_STATE_AND_EVENTS: &str = "durability-crash-between-state-and-events";
-pub const TORN_TAIL_DISCARDED: &str = "durability-torn-log-tail-discarded";
 
 /// The write-ahead log's header length.
 const LOG_HEADER_LENGTH: usize = 32;
@@ -73,14 +63,17 @@ impl Before {
     /// Fires the restart oracles once the restart audit has passed, and answers the step
     /// in flight with whether its commit landed.
     pub fn observe(&self, audit: &Audit) -> Option<(usize, bool)> {
-        patina_dst::sometimes!(!audit.committed.is_empty(), RECOVERED);
-        patina_dst::sometimes!(self.torn_tail, TORN_TAIL_DISCARDED);
+        patina_dst::sometimes!(
+            !audit.committed.is_empty(),
+            "durability-restart-recovered-commits"
+        );
+        patina_dst::sometimes!(self.torn_tail, "durability-torn-log-tail-discarded");
         let in_flight = self.in_flight?;
         let landed = audit.committed.contains(&in_flight);
-        patina_dst::sometimes!(!landed, INTERRUPTED_LOST);
-        patina_dst::sometimes!(landed, INTERRUPTED_LANDED);
+        patina_dst::sometimes!(!landed, "durability-crash-interrupted-commit-lost");
+        patina_dst::sometimes!(landed, "durability-crash-interrupted-commit-landed");
         let between = self.last_point.as_deref() == Some("BetweenStateAndEvents");
-        patina_dst::sometimes!(between, BETWEEN_STATE_AND_EVENTS);
+        patina_dst::sometimes!(between, "durability-crash-between-state-and-events");
         eprintln!(
             "DURABILITY_RESTART in_flight={in_flight} landed={landed} last_point={} torn_tail={} log_bytes={} ledger_torn_bytes={}",
             self.last_point.as_deref().unwrap_or("none"),
@@ -92,10 +85,13 @@ impl Before {
     }
 }
 
-/// Whether a write-ahead log ends partway through its header or a frame. The header names
-/// the page size (bytes 8 to 11, big-endian), and every frame is its header and one page. A
-/// coverage oracle only: after a checkpoint SQLite writes the log again from its start
-/// without shortening the file, so a frame torn there leaves the length whole.
+/// Whether a write-ahead log holds a frame only part of which was written. The header names
+/// the page size (bytes 8 to 11, big-endian), and every frame is its header and one page.
+/// SQLite writes a frame's page before its header, so a crash between the two leaves the log
+/// a whole number of frames long with a blank header, whose page number, 0, no written frame
+/// has; a shortened write leaves it ending inside its header or a frame. A coverage oracle
+/// only: after a checkpoint SQLite writes the log again from its start without shortening the
+/// file, so a frame torn there still has its old header.
 fn torn(log: &[u8]) -> bool {
     if log.is_empty() {
         return false;
@@ -103,11 +99,14 @@ fn torn(log: &[u8]) -> bool {
     let page = log
         .get(8..12)
         .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok());
-    let (Some(page), Some(frames)) = (page, log.len().checked_sub(LOG_HEADER_LENGTH)) else {
+    let (Some(page), Some(frames)) = (page, log.get(LOG_HEADER_LENGTH..)) else {
         return true;
     };
     let page = usize::try_from(u32::from_be_bytes(page)).unwrap_or(usize::MAX);
-    frames % (FRAME_HEADER_LENGTH + page) != 0
+    let length = FRAME_HEADER_LENGTH.saturating_add(page);
+    frames
+        .chunks(length)
+        .any(|frame| frame.len() < length || frame.starts_with(&[0; 4]))
 }
 
 /// The steps the ledger records as acknowledged.
@@ -147,17 +146,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_log_is_torn_when_it_ends_inside_its_header_or_a_frame() {
+    fn a_log_is_torn_when_part_of_its_header_or_a_frame_is_missing() {
         let mut header = vec![0u8; LOG_HEADER_LENGTH];
         header[8..12].copy_from_slice(&512u32.to_be_bytes());
         let mut whole = header.clone();
         whole.extend_from_slice(&[7u8; FRAME_HEADER_LENGTH + 512]);
-        let cases: [(&[u8], bool); 5] = [
+        let mut page_alone = whole.clone();
+        page_alone.extend_from_slice(&[0u8; FRAME_HEADER_LENGTH]);
+        page_alone.extend_from_slice(&[7u8; 512]);
+        let cases: [(&[u8], bool); 6] = [
             (&[], false),
             (&header, false),
             (&header[..10], true),
             (&whole, false),
             (&whole[..whole.len() - 1], true),
+            (&page_alone, true),
         ];
         for (log, expected) in cases {
             assert_eq!(torn(log), expected, "{} bytes", log.len());

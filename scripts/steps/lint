@@ -294,19 +294,9 @@ if [ "$rust" = 1 ]; then
   ladder_suite "testbed rustfmt and clippy" "$testbeds" testbeds
 
   # PRACTICES, Simulation with patina: every `sometimes!`, `reachable!`, `always!`, and
-  # `buggify!` site carries a literal kebab-case label. A campaign gates the literal labels
-  # declared at link time, so a label built at run time is not seen; and the testbeds' sim.sh
-  # scripts word-split and grep labels, so a spaced label would break them. The
-  # exception: the durability testbed's crash oracles, whose kebab-case labels are constants
-  # so a campaign, which draws no crash, does not declare them (decisions/2026-10-07-patina-a-campaign-draws-no-crash-and-no-crash-leaves-part.md).
-  label_exceptions=(
-    testbeds/durability/src/restart.rs
-  )
-  for exception in "${label_exceptions[@]}"; do
-    [ -f "$exception" ] || ladder_fail "the label exception $exception no longer exists"
-  done
-  mapfile -t sources < <(find crates testbeds -name '*.rs' -not -path '*/target/*' | sort |
-    grep -vxF -f <(printf '%s\n' "${label_exceptions[@]}"))
+  # `buggify!` site carries a literal kebab-case label, the form the testbeds' patina.toml
+  # patterns match.
+  mapfile -t sources < <(find crates testbeds -name '*.rs' -not -path '*/target/*' | sort)
   # shellcheck disable=SC2016 # the backticks are a JavaScript template literal
   labels=$(node -e '
     const fs = require("fs");
