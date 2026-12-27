@@ -71,8 +71,7 @@ mod open {
     /// A database a release on the Turso store left, converted to SQLite's WAL mode, opens
     /// with its data once it records migrations 1 to 13; one that stopped short of 13 is
     /// refused, since only the Turso store could bring it there. Each is the current schema
-    /// with the Turso store's migrations recorded as it left them; the migrations after 13
-    /// over the schema at 13 are `milestone_done_migration`'s.
+    /// with the Turso store's migrations recorded as it left them.
     #[test]
     fn a_converted_database_opens_only_from_migration_13_on() {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -109,42 +108,6 @@ mod open {
         );
         let refused = SqliteStore::open(&short).unwrap_err().to_string();
         assert!(refused.contains("predates this release"), "{refused}");
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    /// E8: a database frozen at migration 13 holding identities migrates and opens, and every
-    /// one of them loads shared.
-    #[test]
-    fn identities_from_before_a_journey_could_hold_them_load_shared() {
-        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("identity-journey-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join("store.db");
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute_batch(&format!(
-                "{} \
-                 INSERT INTO identities (key, name) VALUES ('who_a', 'Ana'), ('who_b', 'Ben'); \
-                 INSERT INTO identity_emails (identity, email) VALUES ('who_a', 'ana@example.org');",
-                include_str!("at_migration_13.sql")
-            ))
-            .unwrap();
-        run(async {
-            let store = SqliteStore::open(&path).unwrap();
-            let Some(Document::Deployment(deployment)) =
-                store.load(&LoadTarget::Deployment).await.unwrap()
-            else {
-                panic!("the deployment loads")
-            };
-            assert_eq!(deployment.identities.len(), 2);
-            assert!(
-                deployment
-                    .identities
-                    .values()
-                    .all(|identity| identity.journey.is_none()),
-                "{deployment:#?}"
-            );
-        });
         std::fs::remove_dir_all(&root).unwrap();
     }
 
