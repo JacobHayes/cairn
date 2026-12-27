@@ -7,7 +7,7 @@ import type { LineKind } from "./model.ts";
 /** A date relationship as the canvas draws it for the selected node: a dashed line ending in an open arrowhead. */
 export function DateSample() {
   return (
-    <svg className="line-sample line-sample-dates" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true">
+    <svg className="line-sample" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true">
       <path d="M2 7 H40" stroke="currentColor" fill="none" strokeDasharray={DATED} />
       <path d="M34 2.500 L41 7 L34 11.500" stroke="currentColor" fill="none" />
     </svg>

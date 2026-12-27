@@ -18,8 +18,6 @@ export type LineData = {
   /** Where ELK routed it, from source to target. */
   route: Point[] | undefined;
   overlay: CanvasOverlay | undefined;
-  /** Its requirement is finished: the line has nothing left to wait on. */
-  satisfied: boolean;
   /** A filter fades it. */
   faded: boolean;
 };
@@ -116,8 +114,8 @@ export function EdgeLine({ id, data, selected }: EdgeProps<LineEdge>) {
   if (data === undefined || data.route === undefined || data.route.length < 2) {
     return null;
   }
-  const { line, route, overlay, satisfied, faded } = data;
-  const look = lineLook(line, { overlay, satisfied, faded });
+  const { line, route, overlay, faded } = data;
+  const look = lineLook(line, { overlay, faded });
   const end = route.at(-1);
   const before = route.at(-2);
   const classes = [...look.classes, selected === true ? "line-selected" : ""].filter(Boolean).join(" ");

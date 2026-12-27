@@ -135,7 +135,7 @@ function usePassKey(onPass: (() => void) | undefined): void {
 /** The card: the focus node's inspector panel, with its place in the pass and Pass on the frame's top edge. */
 function PassCard({ view, card, place, by, onPass }: { view: Ready; card: NodeRow; place: string; by: string | undefined; onPass: () => void }) {
   return (
-    <div className="pass-frame stack" data-testid="triage-card" data-node={card.key} data-kind={card.kind}>
+    <div className="stack" data-testid="triage-card" data-node={card.key} data-kind={card.kind}>
       <span className="pass-edge row">
         <span className="row">
           <span className="muted small" data-testid="card-position">
@@ -226,7 +226,7 @@ export function TriageBody({ view, state, selected, onCard }: { view: Ready; sta
         </div>
       ) : null}
       {wide ? null : (
-        <details className="fold" data-testid="pass-fold">
+        <details data-testid="pass-fold">
           <summary>This pass</summary>
           {rail}
         </details>

@@ -63,7 +63,7 @@ function Meta({ view, detail }: { view: Ready; detail: NodeDetail }) {
   const { caller } = useCaller();
   const owner =
     derived.unassigned === true && write.writable ? (
-      <OwnerSelect key="assign" view={view} write={write} node={node.key} placeholder="Assign" className="assign-owner" testId="assign-owner" />
+      <OwnerSelect key="assign" view={view} write={write} node={node.key} placeholder="Assign" testId="assign-owner" />
     ) : (
       ownerWords(view, ownersOf(view, node.key), caller?.identities)
     );

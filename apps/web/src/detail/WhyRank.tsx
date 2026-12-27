@@ -63,7 +63,7 @@ export function Estimate({ view, detail, live }: { view: Ready; detail: NodeDeta
   }
   const link = feeder === undefined ? null : <NodeLink view={view} node={feeder} />;
   return (
-    <div className="date-row" data-testid="estimate" data-fed={fedBy ?? undefined}>
+    <div data-testid="estimate" data-fed={fedBy ?? undefined}>
       {days == null ? (
         <>No estimate unless {link} sets one</>
       ) : (
@@ -199,7 +199,7 @@ export function EffortBody({
     <>
       <Estimate view={view} detail={detail} live={live} />
       {hasWeight ? (
-        <div className="date-row" data-testid="node-weight">
+        <div data-testid="node-weight">
           <span className="date-label">Weight</span> <strong>{String(node.weight)}</strong>
         </div>
       ) : null}

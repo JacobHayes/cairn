@@ -40,7 +40,7 @@ export function PassRail({ view, order, pass, onNewPass }: { view: Ready; order:
   const passed = order.filter((key) => pass.passed.includes(key));
   const waiting = order.filter((key) => !pass.passed.includes(key));
   return (
-    <section className="stack pass-rail" aria-label="This pass" data-testid="pass-rail">
+    <section className="stack" aria-label="This pass" data-testid="pass-rail">
       <Group view={view} title="Up next" keys={waiting.slice(1)} testId="up-next" pass={pass} />
       <Group view={view} title="Passed" keys={passed} testId="passed" />
       <Group view={view} title="Done in this pass" keys={doneThisPass(pass, (key) => finished(view, key))} testId="done-this-pass" />

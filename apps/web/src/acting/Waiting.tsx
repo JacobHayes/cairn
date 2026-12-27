@@ -3,14 +3,11 @@
 // it is on the acting frontier. Continue with everything turns the walkthrough off and keeps
 // the pass.
 
-import { OWNER_KIND } from "@cairn/client";
-
 import { useProjected } from "../canvas/hooks.ts";
 import { valueOf } from "../data/keyed-read.ts";
 import { namer, viaText } from "../detail/explain.ts";
 import { kindWord, type Ready, titleOf } from "../detail/model.ts";
 import { useNodeAddresses } from "../journeys/address.ts";
-import { useMineOf } from "../journeys/mine.ts";
 import { SNOOZE_NODE_TAIL, snoozeEndWords } from "../status/snooze.ts";
 import { dateWords } from "../status/when.ts";
 import { Badge, Button } from "../ui/kit.tsx";
@@ -20,11 +17,11 @@ import type { NodeRow } from "./why.ts";
 import { NodeLink } from "../detail/parts.tsx";
 import { Words } from "../ui/Words.tsx";
 
-function UnblockerLine({ view, unblocker, row, yours }: { view: Ready; unblocker: Unblocker; row: NodeRow | undefined; yours: boolean }) {
+function UnblockerLine({ view, unblocker, row }: { view: Ready; unblocker: Unblocker; row: NodeRow | undefined }) {
   const addresses = useNodeAddresses();
   const name = namer(view);
   return (
-    <li className="stack unblocker" data-testid="unblocker" data-node={unblocker.node} data-kind={unblocker.kind}>
+    <li className="stack" data-testid="unblocker" data-node={unblocker.node} data-kind={unblocker.kind}>
       <span>
         <Badge tone={unblocker.kind === "milestone" ? "warn" : "plain"}>{kindWord(unblocker.kind, unblocker.stage)}</Badge> <NodeLink view={view} node={unblocker.node} />{" "}
         <span className="muted small">
@@ -32,22 +29,20 @@ function UnblockerLine({ view, unblocker, row, yours }: { view: Ready; unblocker
           {unblocker.through === undefined ? "" : ` of ${titleOf(view, unblocker.through)}, which holds it`})
         </span>
       </span>
-      {row === undefined ? null : <RowActions view={view} row={row} to={addresses.open(unblocker.node)} yours={yours} />}
+      {row === undefined ? null : <RowActions view={view} row={row} to={addresses.open(unblocker.node)} />}
     </li>
   );
 }
 
 export function WaitingDecisions({ view, onContinue }: { view: Ready; onContinue: () => void }) {
   const summary = valueOf(useProjected(view, { projection: "status_summary" }));
-  const mine = useMineOf(view.journey.header.id);
   const next = valueOf(useProjected(view, { projection: "next" }));
   const rows = new Map((next?.items ?? []).map((row) => [row.key, row]));
   const proceed = <Button onClick={onContinue}>Continue with everything →</Button>;
-  if (summary === undefined || mine.status !== "ready") {
+  if (summary === undefined) {
     return null;
   }
   const waiting = waitingDecisions(view, summary);
-  const owned = new Set(mine.entries.filter((entry) => entry.kinds.includes(OWNER_KIND.key)).map((entry) => entry.node));
   if (waiting.length === 0) {
     return (
       <div className="callout stack" data-testid="no-decisions">
@@ -72,7 +67,7 @@ export function WaitingDecisions({ view, onContinue }: { view: Ready; onContinue
             </span>
             <ul className="detail-list stack">
               {each.unblockers.map((unblocker) => (
-                <UnblockerLine key={unblocker.node} view={view} unblocker={unblocker} row={rows.get(unblocker.node)} yours={owned.has(unblocker.node)} />
+                <UnblockerLine key={unblocker.node} view={view} unblocker={unblocker} row={rows.get(unblocker.node)} />
               ))}
             </ul>
           </li>

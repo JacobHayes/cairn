@@ -82,7 +82,7 @@ export function EvidenceForm({
     shown.current?.scrollIntoView({ block: "nearest" });
   }, []);
   return (
-    <div className="stack row-more" data-testid="done-evidence" ref={shown}>
+    <div className="stack" data-testid="done-evidence" ref={shown}>
       {ticks ? <UntickedList titles={unticked} /> : null}
       {needs.artifact ? (
         <label className="stack">

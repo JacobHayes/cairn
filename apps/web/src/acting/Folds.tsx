@@ -40,7 +40,7 @@ function useFlagged(view: Ready, flag: ListFlag, drawn: ReadonlySet<string> | un
 
 function Fold({ testId, title, count, children }: { testId: string; title: string; count: number; children: ReactNode }) {
   return (
-    <details className="fold node-panel" data-testid={testId} data-count={count}>
+    <details className="node-panel" data-testid={testId} data-count={count}>
       <summary className="node-panel-head">
         {title} <span className="fold-count">{count}</span>
       </summary>
@@ -66,7 +66,7 @@ function AddNote({ write, node }: { write: NodeWrite; node: string }) {
   const text = form.draft.value;
   const note: Mutation = { op: "add_annotation", annotation: { key: newAttachmentKey(), node, note: text.trim() } };
   return (
-    <span className="stack fold-form">
+    <span className="stack">
       <textarea aria-label="Note" placeholder="What was done, in a note" value={text} onChange={(event) => { form.change(event.target.value); }} />
       <span className="row">
         <Button

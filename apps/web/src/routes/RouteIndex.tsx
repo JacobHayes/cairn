@@ -124,7 +124,7 @@ export function RouteIndex() {
     return active.view.status === "failed" ? { kind: "failed" } : { kind: "reading" };
   };
   return (
-    <section className="stack index-page" aria-label="Routes" data-testid="routes" data-rows-page tabIndex={-1}>
+    <section className="stack" aria-label="Routes" data-testid="routes" data-rows-page tabIndex={-1}>
       <IndexHead
         title="Routes"
         action={

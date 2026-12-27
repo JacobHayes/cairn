@@ -83,7 +83,7 @@ describe("IncludesFactView (A21)", () => {
         />
       </MemoryRouter>,
     );
-    expect(markup).toContain("callout-warn");
+    expect(markup).toContain('data-testid="includes-warning"');
     expect(markup).toContain("Security review is retired, so no journey can start from this route until the include changes.");
   });
 
@@ -93,7 +93,7 @@ describe("IncludesFactView (A21)", () => {
         <IncludesFactView routeId="security-review" routes={[]} />
       </MemoryRouter>,
     );
-    expect(markup).toContain("callout-warn");
+    expect(markup).toContain('data-testid="includes-warning"');
     expect(markup).toContain("The included route was deleted, so no journey can start from this route until the include changes.");
   });
 });

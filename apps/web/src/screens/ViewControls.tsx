@@ -128,7 +128,6 @@ function DepthMenu({ subject, screen, badge }: { subject: ViewSubject; screen: S
       tip={tip(`How deep ${subject.journey === undefined ? "the route" : "the journey"} is drawn: each step draws down to its kind, 1 to 4${fading ? ". The rest is faded, not hidden" : ""}`, badge)}
       testId="depth-button"
       role="dialog"
-      className="view-control"
       trigger={
         <Dotted badge={badge} testId="depth-badge">
           Depth: {STEP_WORDS[step]} ▾
@@ -196,7 +195,7 @@ function FilterMenu({ subject, screen, badges }: { subject: ViewSubject; screen:
       tip={badges?.filter === undefined || badges.filter.count === 0 ? undefined : badges.filter.words}
       testId="filter-button"
       role="dialog"
-      className={filterChanged(state.filter) ? "view-control menu-pressed" : "view-control"}
+      className={filterChanged(state.filter) ? "menu-pressed" : ""}
       trigger={
         <Dotted badge={badges?.filter} testId="filter-badge">
           Filter ▾
@@ -354,8 +353,7 @@ function PhoneControls({ subject, screen, badges, end }: { subject: ViewSubject;
         testId="controls-button"
         tour="controls"
         role="dialog"
-        className="view-control"
-        trigger={
+          trigger={
           <Dotted badge={total} testId="controls-badge">
             Controls ▾
           </Dotted>
@@ -404,7 +402,7 @@ export function ViewBar({ subject, screen, end, badges }: { subject: ViewSubject
   const { journey } = subject;
   const chips = filterChips(state, (key) => (journey === undefined ? key : identityName(journey, key))).map((chip) => ({ id: chip.id, label: chip.label, without: `${pathname}${withViewState(search, chip.without)}` }));
   return (
-    <div className="view-bar stack">
+    <div className="stack">
       <ViewControls subject={subject} screen={screen} end={end} badges={badges} />
       <ActiveFilters filters={chips} />
     </div>

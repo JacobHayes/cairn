@@ -25,7 +25,7 @@ import { Tip } from "../ui/Tip.tsx";
  */
 function AssignInline({ view, write, node }: { view: Ready; write: NodeWrite; node: string }) {
   return (
-    <span className="row-assign-slot">
+    <span>
       <span className="row-owner row-unassigned">{NO_OWNER}</span>
       <OwnerSelect view={view} write={write} node={node} placeholder="Assign" className="row-assign" testId="assign" />
     </span>
@@ -38,7 +38,7 @@ function AssignInline({ view, write, node }: { view: Ready; write: NodeWrite; no
  * is unowned. With `column` the screen has an Owner column that already says who (the inspector
  * assigns), so the row says nothing of the owner.
  */
-export function RowActions({ view, row, to, owner = true, column = false, yours = false }: { view: Ready; row: NodeRow; to: string; owner?: boolean; column?: boolean; yours?: boolean }): ReactNode {
+export function RowActions({ view, row, to, owner = true, column = false }: { view: Ready; row: NodeRow; to: string; owner?: boolean; column?: boolean }): ReactNode {
   const navigate = useNavigate();
   const { caller } = useCaller();
   const write = useNodeWrite(view, `acts:${row.key}`, row.key);
@@ -60,7 +60,7 @@ export function RowActions({ view, row, to, owner = true, column = false, yours 
           <AssignInline view={view} write={write} node={row.key} />
         ) : !owner ? null : (
           <Tip tip={owners} kind="cut">
-            <span className={yours ? "row-owner" : "row-owner row-owner-other"}>{owners}</span>
+            <span className="row-owner">{owners}</span>
           </Tip>
         )}
         <span className="row-act">

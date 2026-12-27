@@ -19,7 +19,7 @@ export function ChangeList({ context }: { context: ChangesContext }) {
   return (
     <div className="stack">
       {mutations.length === 0 ? <p className="muted small">No changes yet.</p> : null}
-      <ol className="plain-list stack proposal-changes" data-testid="changes">
+      <ol className="plain-list stack" data-testid="changes">
         {mutations.map((mutation, index) => {
           const node = subjectOf(mutation);
           return (

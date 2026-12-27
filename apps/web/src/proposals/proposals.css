@@ -10,12 +10,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The apply row closes the proposal card and the item editor: set off by a hairline, in the panel. */
-.panel-actions {
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-4);
-}
-
 /* C14: the proposal layer. The band is the one line the layer adds under a destination's header. */
 .layer-band {
   display: flex;

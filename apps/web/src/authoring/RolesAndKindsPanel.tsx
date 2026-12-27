@@ -83,7 +83,7 @@ function RoleIncludesField({
   return (
     <div className="stack" data-testid="role-includes">
       <span className="small muted">Includes</span>
-      <span className="row chips-row">
+      <span className="row">
         {includes.map((key) => {
           const found = slots.find((each) => each.key === key);
           const label = found === undefined ? key : named(found);

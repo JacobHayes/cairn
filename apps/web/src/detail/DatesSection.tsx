@@ -51,13 +51,13 @@ function BoundFact({ view, node, bound }: { view: Ready; node: string; bound: Bo
 function BoundWhy({ view, node, label, bound, said = false }: { view: Ready; node: string; label: string; bound: Bound | null | undefined; said?: boolean }) {
   if (bound == null) {
     return said ? null : (
-      <div className="date-row" data-testid="date-why" data-label={label} data-origin="none">
+      <div data-testid="date-why" data-label={label} data-origin="none">
         <span className="date-label">{label}</span> <span className="muted small">no date reaches it</span>
       </div>
     );
   }
   return (
-    <div className="date-row" data-testid="date-why" data-label={label} data-origin={boundOrigin(bound, node)}>
+    <div data-testid="date-why" data-label={label} data-origin={boundOrigin(bound, node)}>
       <span className="date-label">{label}</span> {said ? null : <BoundFact view={view} node={node} bound={bound} />}
       <ChainView view={view} chain={bound.chain} />
     </div>
@@ -155,11 +155,11 @@ function LiveDatesBody({
   return (
     <>
       {dates.due == null ? (
-        <div className="date-row" data-testid="date" data-label="Due" data-origin="none">
+        <div data-testid="date" data-label="Due" data-origin="none">
           <span className="date-label">Due</span> <span className="muted small">no date reaches it</span>
         </div>
       ) : (
-        <div className="date-row" data-testid="date" data-label="Due" data-origin={boundOrigin(dates.due, key)}>
+        <div data-testid="date" data-label="Due" data-origin={boundOrigin(dates.due, key)}>
           <span className="date-label">Due</span> <BoundFact view={view} node={key} bound={dates.due} />
         </div>
       )}

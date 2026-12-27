@@ -94,7 +94,7 @@ function Workspace({ head, body, inspector, fills, layer }: { head: ReactNode; b
   const { screen } = useScreen();
   return (
     <>
-      <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode}>
+      <div className="ws-fill journey-frame" data-testid="route-frame" data-screen={screen} data-layer={layer?.mode}>
         <div className="ws-head stack journey-head">{head}</div>
         <div className={fills ? "ws-canvas journey-body" : "journey-body journey-scroll stack"}>{body}</div>
       </div>
@@ -286,7 +286,7 @@ function LayerBody({ id, shown, route, selected, edge, write, imports }: { id: s
   if (shown === undefined || route === undefined) {
     return (
       <>
-        <div className="ws-fill journey-frame route-frame" data-testid="route-frame" data-screen="layer" data-layer={layer?.mode}>
+        <div className="ws-fill journey-frame" data-testid="route-frame" data-screen="layer" data-layer={layer?.mode}>
           <div className="ws-head stack journey-head">
             <ProposalHeading />
             <Band />

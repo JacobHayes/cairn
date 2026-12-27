@@ -88,7 +88,7 @@ export function JourneyIndex() {
     setAnchor(undefined);
   };
   return (
-    <section className="stack index-page" aria-label="Journeys" data-rows-page tabIndex={-1}>
+    <section className="stack" aria-label="Journeys" data-rows-page tabIndex={-1}>
       <IndexHead
         title="Journeys"
         action={

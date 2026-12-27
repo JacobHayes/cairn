@@ -21,7 +21,7 @@ export function WhenInput({ label, value, zone, testid, onChange }: { label: str
   const day = wall?.day ?? value;
   const time = wall?.time ?? "";
   return (
-    <span className="row row-end when-input">
+    <span className="row row-end">
       <Input
         label={label}
         type="date"

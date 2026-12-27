@@ -126,7 +126,7 @@ function Lead({ ready, model, note }: { ready: Ready; model: SummaryModel; note:
         </p>
       )}
       {line === undefined ? null : (
-        <p className="summary-milestone" data-testid="summary-milestone" data-role={line.role} data-node={line.key}>
+        <p data-testid="summary-milestone" data-role={line.role} data-node={line.key}>
           {line.role === "final" ? (active ? "Final milestone" : "Planned final milestone") : "Next milestone"}: <Link to={nodeAddress(journey, line.key)}>{line.title}</Link>, <MilestoneWhen ready={ready} line={line} />
         </p>
       )}
@@ -271,7 +271,7 @@ function Waiting({ ready, error }: { ready: Ready; error: string | undefined }) 
   if (isEmpty(ready)) {
     return (
       <div className="summary" data-testid="summary" data-status={status} tabIndex={-1}>
-        <div className="summary-grid summary-grid-empty">
+        <div className="summary-grid">
           <div className="summary-main stack">
             <Unplanned ready={ready} />
           </div>

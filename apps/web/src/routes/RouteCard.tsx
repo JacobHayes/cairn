@@ -60,7 +60,7 @@ export function VersionCard({ read, version, stages }: { read: RouteRead; versio
   const today = useToday();
   const older = version < latestVersion(read.route);
   return (
-    <aside className="detail-panel panel stack version-card" aria-label={`Version ${String(version)}`} data-testid="version-card" data-version={version}>
+    <aside className="detail-panel panel stack" aria-label={`Version ${String(version)}`} data-testid="version-card" data-version={version}>
       <div className="stack detail-lead">
         <h2>Version {version}</h2>
         {row === undefined ? null : <span className="muted small">Published {dateWords(row.publishedAt.slice(0, 10), today)}</span>}

@@ -31,9 +31,9 @@ export interface LineLook {
  * lit by an overlay in the colour of its direction, and faded to the one level when an overlay
  * dims what it does not light (or, with no overlay, when `faded`: both its cards are unlit).
  */
-export function lineLook(line: Line, options: { overlay?: CanvasOverlay | undefined; satisfied?: boolean; faded?: boolean } = {}): LineLook {
-  const { overlay, satisfied = false, faded = false } = options;
-  const classes = ["line", `line-${line.kind}`, satisfied ? "line-satisfied" : "line-waiting"];
+export function lineLook(line: Line, options: { overlay?: CanvasOverlay | undefined; faded?: boolean } = {}): LineLook {
+  const { overlay, faded = false } = options;
+  const classes = ["line", `line-${line.kind}`];
   const lit = overlay?.lines[line.id];
   if (lit !== undefined) {
     classes.push(`line-lit-${lit}`);

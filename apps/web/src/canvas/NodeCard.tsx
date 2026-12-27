@@ -299,13 +299,13 @@ function Hanging({ data }: { data: CardData }) {
   return (
     <>
       {rank === undefined || rank > RANK_TAG_COUNT ? null : (
-        <span className="node-rank rank-tag" data-overhang="" data-testid="card-rank" aria-label={`ranked ${String(rank)}`}>
+        <span className="rank-tag" data-overhang="" data-testid="card-rank" aria-label={`ranked ${String(rank)}`}>
           {rank}
         </span>
       )}
       {mark === undefined || mark.quiet === true ? null : (
         <Tip tip={mark.contributor === true ? CONTRIBUTOR_WORDS : mark.note}>
-          <span className={`node-mark hang-tag top node-mark-${mark.tone}`} data-overhang="" data-testid="card-mark" data-status={mark.label} data-contributor={mark.contributor === true ? "" : undefined}>
+          <span className={`hang-tag top node-mark-${mark.tone}`} data-overhang="" data-testid="card-mark" data-status={mark.label} data-contributor={mark.contributor === true ? "" : undefined}>
             {mark.contributor === true ? <span className="node-mark-dot" aria-hidden="true" /> : null}
             {mark.label}
           </span>
@@ -313,7 +313,7 @@ function Hanging({ data }: { data: CardData }) {
       )}
       {lens === undefined ? null : (
         <Tip tip={lens.chip.title}>
-          <span className={`node-lens hang-tag bottom lens-tier-${String(lens.tier)}`} data-overhang="" data-testid="card-lens" data-lens={lens.name}>
+          <span className={`hang-tag bottom lens-tier-${String(lens.tier)}`} data-overhang="" data-testid="card-lens" data-lens={lens.name}>
             {lens.chip.text}
           </span>
         </Tip>

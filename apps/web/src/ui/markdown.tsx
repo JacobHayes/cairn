@@ -154,7 +154,7 @@ function renderBlock(token: Token, depth: number, key: number): ReactNode {
       return null;
     case "heading": {
       const heading = token as Tokens.Heading;
-      return <p key={key} className="markdown-heading"><strong>{renderInline(heading.tokens, heading.text)}</strong></p>;
+      return <p key={key}><strong>{renderInline(heading.tokens, heading.text)}</strong></p>;
     }
     case "code":
       return <pre key={key}><code>{(token as Tokens.Code).text}</code></pre>;

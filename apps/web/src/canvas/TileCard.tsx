@@ -87,7 +87,7 @@ function TileBlock({ card, pieces, layout, finding, onSelect }: { card: Card; pi
         </span>
       ) : null}
       {layout.fact && pieces.fact !== undefined ? (
-        <span className="node-tile-line node-tile-fact" data-testid="tile-fact">
+        <span className="node-tile-line" data-testid="tile-fact">
           {pieces.fact}
         </span>
       ) : null}

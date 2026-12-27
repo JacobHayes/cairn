@@ -130,13 +130,6 @@
   white-space: nowrap;
 }
 
-.journey-chips {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 /* The view's controls: Depth, Frontier, Filter, Search. State is a fixed-size badge on
    the control, never text, so no control changes width. */
 .view-controls {
@@ -217,12 +210,6 @@
   font: 600 var(--type-label-size) / 16px var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-
-.chip-count {
-  margin-left: var(--space-1);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
 }
 
 .chip {

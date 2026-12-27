@@ -43,7 +43,7 @@ export function Failed({ what, verb = "read", said, error, retry = false, childr
       <Button ghost className="failed-details" aria-expanded={shown} onClick={() => { setShown(!shown); }}>
         Details
       </Button>
-      {shown ? <code className="failed-message" data-testid="failed-message"> {message}</code> : null}
+      {shown ? <code data-testid="failed-message"> {message}</code> : null}
     </>
   );
 }

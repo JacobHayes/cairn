@@ -57,7 +57,7 @@ export function LinkedDateRow({ node, link, relationship, words }: { node: React
   const pointing = usePointRow({ kind: "date", id: relationship });
   return (
     <li data-node={link} {...pointing}>
-      <span className="linked-date-node">{node}</span>
+      <span>{node}</span>
       <span className="linked-date-words">{words}</span>
     </li>
   );

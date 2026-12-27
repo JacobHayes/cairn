@@ -324,7 +324,7 @@ function IdentitiesPage({ deployment, rows }: { deployment: Deployment; rows: Id
     </Link>
   );
   return (
-    <section className="stack index-page" aria-label="Identities" data-testid="identities" data-revision={deployment.revision} data-layer={layer?.mode} data-rows-page tabIndex={-1}>
+    <section className="stack" aria-label="Identities" data-testid="identities" data-revision={deployment.revision} data-layer={layer?.mode} data-rows-page tabIndex={-1}>
       <IndexHead title="Identities" action={live ? add : undefined}>
         <FilterSearch label="Search" placeholder="Name or email" value={search} onChange={setSearch} />
         <span className="index-count" data-testid="identities-count">{countWords({ total: global.length, shown: shown.length, after })}</span>

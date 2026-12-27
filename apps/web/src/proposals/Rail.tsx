@@ -106,7 +106,7 @@ export function Violations({ layer, model, onPick }: { layer: Layer; model: Laye
       {firstMarked === undefined ? null : (
         <button
           type="button"
-          className="link rail-violations-jump"
+          className="rail-violations-jump"
           data-testid="violations-on-nodes"
           data-node={firstMarked}
           onClick={() => { onPick(firstMarked); }}
@@ -231,13 +231,13 @@ export function ChangesFold({ model, lineOf, onPick, onLine }: { model: Pick<Lay
   return (
     <Section title="Changes" summary={<ChangeKey counts={counts} />} testId="changes-fold">
       {total === 0 ? <p className="muted">It changes nothing in the graph.</p> : null}
-      <ul className="plain-list route-list diff-list" data-testid="diff-list">
+      <ul className="plain-list diff-list" data-testid="diff-list">
         {entries.map((entry) => {
           const note = [entry.mark.note, entry.cause === undefined ? undefined : `with ${names.node(entry.cause)}`, entry.fields.length === 0 ? undefined : entry.fields.map(fieldWords).join(", ")].filter((part) => part !== undefined).join(" · ");
           return (
             <li key={entry.key} className="route-list-row" data-testid="diff-node" data-node={entry.key} data-status={entry.mark.kind} data-caused={entry.cause === undefined ? undefined : ""}>
               <MarkWord mark={entry.mark} />
-              <button type="button" className="link route-list-title" onClick={() => { onPick(entry.key); }}>
+              <button type="button" className="route-list-title" onClick={() => { onPick(entry.key); }}>
                 {names.node(entry.key)}
               </button>
               {note === "" ? null : <span className="muted small">{note}</span>}
@@ -251,7 +251,7 @@ export function ChangesFold({ model, lineOf, onPick, onLine }: { model: Pick<Lay
             <li key={`${kind}:${edge.node}>${edge.requires}`} className="route-list-row" data-testid="diff-edge" data-status={kind}>
               <MarkWord mark={{ kind }} />
               {drawn.kind === "line" ? (
-                <button type="button" className="link route-list-title" onClick={() => { onLine(drawn.from, drawn.to); }}>
+                <button type="button" className="route-list-title" onClick={() => { onLine(drawn.from, drawn.to); }}>
                   {words}
                 </button>
               ) : (
@@ -290,12 +290,12 @@ function ChoicesFold({ model, contexts, onPick }: { model: LayerModel; contexts:
   // The items about no node have no card to pick, so they stay here, resolved or not, to be read and changed.
   return (
     <Section title={waiting.length === 0 ? "Other choices" : "Needs a choice"} summary={waiting.length === 0 ? undefined : <Badge tone="warn">{waiting.length}</Badge>} open={waiting.length > 0} testId="to-decide">
-      {waiting.length === 0 ? null : <ul className="plain-list route-list">
+      {waiting.length === 0 ? null : <ul className="plain-list">
         {waiting.map(({ item, index }) => {
           const node = itemNode(item);
           return node === undefined ? null : (
             <li key={index} className="route-list-row" data-testid="to-decide-item">
-              <button type="button" className="link route-list-title" onClick={() => { onPick(node); }}>
+              <button type="button" className="route-list-title" onClick={() => { onPick(node); }}>
                 {model.names.node(node)}
               </button>
               <span className="muted small">{itemHeading(item, model.names)}</span>

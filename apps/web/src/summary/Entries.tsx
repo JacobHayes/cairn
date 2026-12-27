@@ -23,7 +23,7 @@ function OwnerText({ view, owners }: { view: Ready; owners: string[] | undefined
   return (
     <div className="row-side">
       <Tip tip={words} kind="cut">
-        <span className="row-owner row-owner-static">{words}</span>
+        <span className="row-owner">{words}</span>
       </Tip>
     </div>
   );
@@ -67,7 +67,7 @@ export function EntriesPanel({ ready, entries, actions, owner = true, ...panel }
       const to = nodeAddress(journey, entry.key);
       return (
         <NodeItem view={ready} node={entry.key} to={to} fact={typeof entry.fact === "function" ? entry.fact() : entry.fact} factTone={entry.tone} testId="summary-item">
-          {actions && entry.act !== undefined && shown ? <RowActions view={ready} row={entry.act} to={to} owner={owner} yours={entry.yours === true} /> : <OwnerText view={ready} owners={entry.owners} />}
+          {actions && entry.act !== undefined && shown ? <RowActions view={ready} row={entry.act} to={to} owner={owner} /> : <OwnerText view={ready} owners={entry.owners} />}
         </NodeItem>
       );
     },

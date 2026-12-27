@@ -151,7 +151,7 @@ function Row({ line, columns, context: shared, beforeTree, selection, current, f
         </td>
       )}
       {columns.map((column) => (
-        <td key={column} data-column={column} data-gives-way={givesWay(column)} className={[column === "title" ? "list-title-cell" : "list-cell", pinned(column, columns)].filter(Boolean).join(" ")}>
+        <td key={column} data-column={column} data-gives-way={givesWay(column)} className={pinned(column, columns) || undefined}>
           <div className="list-content">
             {column === "change" ? <Change mark={mark} /> : <Cell column={column} line={line} context={context} />}
           </div>
@@ -338,7 +338,7 @@ export function ListBody({ view, state, picks, list, selected, selection, live =
   const context: CellContext = { view, live, graphTree, tree, decisions, ranks, frontier, sort: live ? list.sort : undefined, viewer: caller?.identities ?? [], onFold: folds.fold, violations, onSelect };
   const error = levelError ?? rowsError;
   return (
-    <section className="stack list" aria-label="List" data-testid="list">
+    <section className="stack" aria-label="List" data-testid="list">
       <ViewBar subject={live ? journeySubject(view) : routeSubject(nodes)} screen="list" badges={badges} end={<RowEnd list={list} decisionColumns={decisionColumns} live={live} total={kept?.length} />} />
       {error === undefined ? null : <p className="callout callout-bad"><Failed what="The list" error={error} /></p>}
       {live && view.derived.stalled != null && layer === undefined ? <StalledPanel view={view} /> : null}

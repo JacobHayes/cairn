@@ -71,7 +71,7 @@ export function IncludesFactView({ routeId, routes }: { routeId: string; routes:
   if (entry === undefined) {
     return (
       <div className="stack" data-testid="includes-fact">
-        <p className="callout callout-warn" data-testid="includes-warning">
+        <p className="callout" data-testid="includes-warning">
           The included route was deleted, so no journey can start from this route until the include changes.
         </p>
       </div>
@@ -87,7 +87,7 @@ export function IncludesFactView({ routeId, routes }: { routeId: string; routes:
           A journey started from this route copies its latest version, version {entry.latest_version}.
         </span>
       ) : (
-        <p className="callout callout-warn" data-testid="includes-warning">
+        <p className="callout" data-testid="includes-warning">
           {entry.header.name} is retired, so no journey can start from this route until the include changes.
         </p>
       )}

@@ -1,10 +1,6 @@
 /* The acting surfaces (C9 to C11): the list's table, the next list's items, the triage card,
    drawn with Graticule's tokens in light and dark. Quiet: nothing animates. */
 
-.acting-controls {
-  gap: var(--space-3);
-}
-
 .checks {
   border: none;
   margin: 0;
@@ -24,14 +20,6 @@
 
 .checks-stacked {
   gap: var(--space-1);
-}
-
-.acting-pass-controls {
-  justify-content: flex-end;
-}
-
-.acting-pass-controls .select {
-  width: auto;
 }
 
 .check {

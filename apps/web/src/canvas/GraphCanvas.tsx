@@ -241,7 +241,6 @@ function edgesOf({ model, layout, overlay, faded, selectedEdge }: GraphCanvasPro
       line,
       route: layout.routes[line.id],
       overlay,
-      satisfied: line.satisfied === true,
       // A line fades with the cards it joins, except a condition (the decisions view keeps those in full).
       faded: line.kind !== "condition" && faded?.has(line.from) === true && faded.has(line.to),
     },

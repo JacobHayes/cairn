@@ -18,7 +18,7 @@ export function ProposalRow({ item, context, current }: { item: ProposalSummary;
   const { search } = useLocation();
   const stale = item.stale;
   return (
-    <li className="node-row proposal-row" data-row data-testid="proposal-row" data-proposal={item.id} data-stale={stale} aria-current={current === true ? "true" : undefined} data-selected={current === true}>
+    <li className="node-row" data-row data-testid="proposal-row" data-proposal={item.id} data-stale={stale} aria-current={current === true ? "true" : undefined} data-selected={current === true}>
       <div className="node-row-main">
         <span className="node-row-text">
           <Link to={{ pathname: proposalAddress(item.destination, item.id), search }} className="node-title" data-row-title>

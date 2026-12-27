@@ -35,7 +35,7 @@ export interface InsertPreview {
 function Offer({ offer, onChoose }: { offer: RouteOffer; onChoose: (version: number) => void }) {
   const older = Array.from({ length: offer.latest - 1 }, (_, at) => offer.latest - 1 - at);
   return (
-    <li className="stack route-offer" data-testid="route-offer" data-route={offer.id}>
+    <li className="stack" data-testid="route-offer" data-route={offer.id}>
       <button type="button" className="route-choice" onClick={() => { onChoose(offer.latest); }}>
         <strong>{offer.name}</strong>
         {offer.description === undefined ? null : <span className="muted small">{plainText(offer.description, { firstParagraph: true })}</span>}
@@ -65,7 +65,7 @@ function ChooseStep({ onChoose }: { onChoose: (route: string, version: number) =
       <Input aria-label="Search routes" placeholder="Search routes" value={text} onChange={(event) => { setText(event.target.value); }} />
       {loading ? <p className="muted small">Reading the routes...</p> : null}
       {!loading && offers.length === 0 ? <p className="muted small">There are no published routes yet.</p> : null}
-      <ul className="plain-list stack route-offers">
+      <ul className="plain-list stack">
         {shown.map((offer) => (
           <Offer key={offer.id} offer={offer} onChoose={(version) => { onChoose(offer.id, version); }} />
         ))}
@@ -134,7 +134,7 @@ function PeopleStep({ rows, onMap }: { rows: readonly PeopleRow[]; onMap: (row: 
             <p className="muted small" data-testid="filled-here">
               {row.filled.by === undefined ? "Already filled here." : `Filled here by ${row.filled.by}.`} The route's {row.filled.leftOut.map((node) => node.title).join(", ")} will be left out.
               <br />
-              <button type="button" className="link" onClick={() => { onMap(row, "add"); }}>
+              <button type="button" onClick={() => { onMap(row, "add"); }}>
                 Ask separately
               </button>
             </p>
@@ -221,7 +221,7 @@ export function InsertStepper({ authored, parent, onClose, onPreview }: InsertSt
   };
   const last = step === 3 || (step === 2 && !people);
   return (
-    <aside className="detail-panel panel stack insert-stepper" aria-label="Insert a route" data-testid="insert-stepper" data-step={step}>
+    <aside className="detail-panel panel stack" aria-label="Insert a route" data-testid="insert-stepper" data-step={step}>
       <h2>{step === 1 ? "Choose a route" : step === 2 ? "Place it" : "People"}</h2>
       {step === 1 || loaded === undefined ? null : (
         <p className="muted small">

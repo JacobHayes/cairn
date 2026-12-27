@@ -679,10 +679,6 @@ body {
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
 }
-/* A transient result with nothing more to say is one short line. */
-.result-line {
-  padding-block: var(--space-1);
-}
 .callout::after {
   content: "";
   position: absolute;
@@ -740,18 +736,10 @@ body {
 }
 
 /* ---- tables and forms ------------------------------------------------------------------------- */
-/* A table sits in the region's own scroller, so its sticky band header sticks to the right box. */
-.table-wrap {
-  overflow: visible;
-  max-height: none;
-}
 @media (max-width: 719px) {
-  .table-wrap,
   table.data {
     max-width: 100%;
     overflow-x: auto;
-  }
-  table.data {
     display: block;
   }
 }
@@ -926,15 +914,6 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.index-table .cell-why {
-  display: inline;
-}
-.index-table .cell-why summary {
-  display: inline;
-  cursor: pointer;
-  color: var(--color-secondary);
-  text-decoration: underline;
 }
 
 /* A row's name is its title: heavier than the context under it. */
@@ -1499,13 +1478,6 @@ input[type="radio"] {
 .link-row > :is(a, span.mono) {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.markdown-code {
-  background: var(--color-band);
-  border: 1px solid var(--color-border);
-  padding: var(--space-2);
-  overflow-x: auto;
-  white-space: pre-wrap;
 }
 .markdown blockquote {
   margin: 0;

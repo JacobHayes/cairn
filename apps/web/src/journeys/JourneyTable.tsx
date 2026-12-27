@@ -67,7 +67,7 @@ export function JourneyCell({ summary, routes }: { summary: JourneySummary; rout
         <JourneyStatusBadge status={summary.status} />
       </span>
       <span className="cell-second">
-        <span className="cell-lineage">
+        <span>
           <Lineage summary={summary} routes={routes} />
           {owners.length === 0 ? null : <RowOwners owners={owners} />}
         </span>
@@ -150,7 +150,7 @@ function ReadingCell({ reading, id }: { reading: Exclude<JourneyReading, { statu
   const retry = useRetryJourney();
   if (reading.status === "failed") {
     return (
-      <td colSpan={4} className="cell-reading" data-column="reading" data-testid="row-failed">
+      <td colSpan={4} data-column="reading" data-testid="row-failed">
         <Failed what="This journey" error={reading.message}>
           <button type="button" className="ghost" onClick={() => { retry(id); }}>
             Try again
@@ -160,7 +160,7 @@ function ReadingCell({ reading, id }: { reading: Exclude<JourneyReading, { statu
     );
   }
   return (
-    <td colSpan={4} className="cell-reading muted" data-column="reading" data-testid="row-reading">
+    <td colSpan={4} className="muted" data-column="reading" data-testid="row-reading">
       Reading...
     </td>
   );
@@ -262,7 +262,7 @@ function JourneyRow(props: Omit<RowProps, "rowRef">) {
     <tr ref={setRow} {...attrsOf(props.summary, props.picks)}>
       <PickCell summary={props.summary} picks={props.picks} />
       <JourneyCell summary={props.summary} routes={props.routes} />
-      <td colSpan={4} className="cell-reading muted" data-column="reading" data-testid="row-reading">
+      <td colSpan={4} className="muted" data-column="reading" data-testid="row-reading">
         Reading...
       </td>
     </tr>

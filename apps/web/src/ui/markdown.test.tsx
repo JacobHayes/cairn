@@ -143,7 +143,7 @@ describe("Markdown blocks", () => {
   it("joins a single newline with a space, and renders quotes, headings, and fences", () => {
     expect(html("one\ntwo")).toBe('<div class="markdown"><p>one two</p></div>');
     const out = html("# Title\n\n> quoted\n\n```\nraw *text*\n```");
-    expect(out).toContain('<p class="markdown-heading"><strong>Title</strong></p>');
+    expect(out).toContain("<p><strong>Title</strong></p>");
     expect(out).toContain("<blockquote>quoted</blockquote>");
     expect(out).toContain("<code>raw *text*</code>");
   });

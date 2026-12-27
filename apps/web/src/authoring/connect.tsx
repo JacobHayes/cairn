@@ -147,7 +147,7 @@ export function DrawingBanner({ drawing }: { drawing: EdgeDrawing }) {
   );
   const from = <strong>{titleIn(tree, view.from)}</strong>;
   return (
-    <div className="banner stack drawing-banner" role="status" data-testid="drawing-edge" data-from={view.from} data-state={view.state}>
+    <div className="banner stack" role="status" data-testid="drawing-edge" data-from={view.from} data-state={view.state}>
       <span className="row">
         {view.state === "choosing" && view.sent !== undefined && write !== undefined ? (
           <span className="drawing-words">

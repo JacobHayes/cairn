@@ -144,7 +144,7 @@ export function JourneyCard({ ready }: { ready: Ready }) {
   const model = useMemo(() => (summary === undefined ? undefined : summaryModel(ready, summary)), [ready, summary]);
   const done = model === undefined ? undefined : model.inScope - model.remaining;
   return (
-    <section className="journey-card detail-panel panel stack" aria-label="Journey" data-testid="journey-card">
+    <section className="detail-panel panel stack" aria-label="Journey" data-testid="journey-card">
       <div className="stack detail-lead">
         <span className="muted">Journey</span>
         {model === undefined || done === undefined ? null : (

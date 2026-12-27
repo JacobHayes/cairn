@@ -38,13 +38,32 @@ interface DynamicPattern {
 interface ExactToken {
   name: string;
   line: number;
+  file: string;
+}
+
+interface VarBindings {
+  inits: ts.Expression[];
+  pushes: ts.Expression[];
+}
+
+interface FileIndex {
+  file: string;
+  sf: ts.SourceFile;
+  vars: Map<string, VarBindings>;
+}
+
+interface FunctionIndex {
+  fileIndex: FileIndex;
+  returns: ts.Expression[];
+}
+
+interface ExtractContext {
+  current: FileIndex;
+  functions: Map<string, FunctionIndex>;
+  visited: Set<string>;
 }
 
 export interface AstLintOptions {
-  /** Max allowed orphaned app CSS classes (ratchet ceiling; 0 means clean). */
-  maxOrphanedClasses?: number;
-  /** Max allowed undefined static TSX classNames (ratchet ceiling; 0 means clean). */
-  maxUndefinedClasses?: number;
   /** Explicit allowlist for JS-only / library hook classes with no CSS rules. */
   allowedJsOnlyClasses?: ReadonlySet<string>;
   /** Explicit allowlist for CSS classes toggled outside static TSX/TS. */
@@ -387,7 +406,16 @@ function collectStringLiterals(node: ts.Node | undefined, out: string[]): void {
   }
 }
 
-function processTemplateChunk(text: string, touchesLeft: boolean, touchesRight: boolean, line: number, outExact: ExactToken[], outPatterns: DynamicPattern[]): void {
+function processTemplateChunk(
+  text: string,
+  touchesLeft: boolean,
+  touchesRight: boolean,
+  file: string,
+  line: number,
+  outExact: ExactToken[],
+  outPatterns: DynamicPattern[],
+  outDynamicBases: Set<string>,
+): void {
   if (!text) return;
   const hasLeadingWs = /^\s/.test(text);
   const hasTrailingWs = /\s$/.test(text);
@@ -399,14 +427,22 @@ function processTemplateChunk(text: string, touchesLeft: boolean, touchesRight: 
     if (gluedLeft || gluedRight) {
       outPatterns.push({ prefix: gluedRight ? part : "", suffix: gluedLeft ? part : "" });
     } else {
-      outExact.push({ name: part, line });
+      outExact.push({ name: part, line, file });
+      outDynamicBases.add(part);
     }
   }
 }
 
-function extractTemplateClasses(node: ts.TemplateExpression, sf: ts.SourceFile, outExact: ExactToken[], outPatterns: DynamicPattern[]): void {
+function extractTemplateClasses(
+  node: ts.TemplateExpression,
+  ctx: ExtractContext,
+  outExact: ExactToken[],
+  outPatterns: DynamicPattern[],
+  outDynamicBases: Set<string>,
+): void {
+  const { sf, file } = ctx.current;
   const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-  processTemplateChunk(node.head.text, false, true, line, outExact, outPatterns);
+  processTemplateChunk(node.head.text, false, true, file, line, outExact, outPatterns, outDynamicBases);
   for (let i = 0; i < node.templateSpans.length; i += 1) {
     const span = node.templateSpans[i];
     if (span === undefined) continue;
@@ -414,7 +450,7 @@ function extractTemplateClasses(node: ts.TemplateExpression, sf: ts.SourceFile, 
     const touchesLeft = prevText.length > 0 && !/\s$/.test(prevText);
     const touchesRight = span.literal.text.length > 0 && !/^\s/.test(span.literal.text);
     if (!touchesLeft && !touchesRight) {
-      extractClassTokens(span.expression, sf, outExact, outPatterns);
+      extractClassTokens(span.expression, ctx, outExact, outPatterns, outDynamicBases);
     } else {
       const prefix = touchesLeft ? (prevText.split(/\s+/).pop() ?? "") : "";
       const suffix = touchesRight ? (span.literal.text.split(/\s+/)[0] ?? "") : "";
@@ -422,56 +458,129 @@ function extractTemplateClasses(node: ts.TemplateExpression, sf: ts.SourceFile, 
       collectStringLiterals(span.expression, inner);
       for (const s of inner) {
         for (const tok of `${prefix}${s}${suffix}`.split(/\s+/)) {
-          if (tok) outExact.push({ name: tok, line });
+          if (tok) outExact.push({ name: tok, line, file });
         }
       }
     }
-    processTemplateChunk(span.literal.text, true, i < node.templateSpans.length - 1, line, outExact, outPatterns);
+    processTemplateChunk(span.literal.text, true, i < node.templateSpans.length - 1, file, line, outExact, outPatterns, outDynamicBases);
   }
 }
 
-function extractClassTokens(node: ts.Node | undefined, sf: ts.SourceFile, outExact: ExactToken[], outPatterns: DynamicPattern[]): void {
-  if (node === undefined) return;
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-    for (const tok of node.text.split(/\s+/)) {
-      if (tok) outExact.push({ name: tok, line });
+function extractPropertyFromObject(
+  expr: ts.Expression,
+  propName: string,
+  fnCtx: ExtractContext,
+  outExact: ExactToken[],
+  outPatterns: DynamicPattern[],
+  outDynamicBases: Set<string>,
+): void {
+  if (!ts.isObjectLiteralExpression(expr)) return;
+  for (const prop of expr.properties) {
+    if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === propName) {
+      extractClassTokens(prop.name, fnCtx, outExact, outPatterns, outDynamicBases);
+    } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === propName) {
+      extractClassTokens(prop.initializer, fnCtx, outExact, outPatterns, outDynamicBases);
+    }
+  }
+}
+
+function extractResolvedTokens(
+  node: ts.Node,
+  ctx: ExtractContext,
+  outExact: ExactToken[],
+  outPatterns: DynamicPattern[],
+  outDynamicBases: Set<string>,
+): void {
+  const { file } = ctx.current;
+  if (ts.isIdentifier(node)) {
+    const key = `var:${file}:${node.text}`;
+    if (ctx.visited.has(key)) return;
+    const binding = ctx.current.vars.get(node.text);
+    if (binding === undefined) return;
+    ctx.visited.add(key);
+    for (const init of binding.inits) extractClassTokens(init, ctx, outExact, outPatterns, outDynamicBases);
+    for (const arg of binding.pushes) extractClassTokens(arg, ctx, outExact, outPatterns, outDynamicBases);
+    return;
+  }
+  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+    const binding = ctx.current.vars.get(node.expression.text);
+    if (binding === undefined) return;
+    const propName = node.name.text;
+    for (const init of binding.inits) {
+      if (ts.isCallExpression(init) && ts.isIdentifier(init.expression)) {
+        const fn = ctx.functions.get(init.expression.text);
+        if (fn === undefined) continue;
+        const key = `fnprop:${fn.fileIndex.file}:${init.expression.text}.${propName}`;
+        if (ctx.visited.has(key)) continue;
+        ctx.visited.add(key);
+        const fnCtx: ExtractContext = { current: fn.fileIndex, functions: ctx.functions, visited: ctx.visited };
+        for (const ret of fn.returns) extractPropertyFromObject(ret, propName, fnCtx, outExact, outPatterns, outDynamicBases);
+      }
     }
     return;
   }
-  if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node)) {
-    extractClassTokens(node.expression, sf, outExact, outPatterns);
+  if (ts.isCallExpression(node)) {
+    if (ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      if (method === "join" || method === "filter" || method === "concat" || method === "trim") {
+        extractClassTokens(node.expression.expression, ctx, outExact, outPatterns, outDynamicBases);
+      }
+    } else if (ts.isIdentifier(node.expression)) {
+      const fn = ctx.functions.get(node.expression.text);
+      if (fn === undefined) return;
+      const key = `fn:${fn.fileIndex.file}:${node.expression.text}`;
+      if (ctx.visited.has(key)) return;
+      ctx.visited.add(key);
+      const fnCtx: ExtractContext = { current: fn.fileIndex, functions: ctx.functions, visited: ctx.visited };
+      for (const ret of fn.returns) extractClassTokens(ret, fnCtx, outExact, outPatterns, outDynamicBases);
+    }
+  }
+}
+
+function extractClassTokens(
+  node: ts.Node | undefined,
+  ctx: ExtractContext,
+  outExact: ExactToken[],
+  outPatterns: DynamicPattern[],
+  outDynamicBases: Set<string>,
+): void {
+  if (node === undefined) return;
+  const { sf, file } = ctx.current;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    for (const tok of node.text.split(/\s+/)) {
+      if (tok) outExact.push({ name: tok, line, file });
+    }
+    return;
+  }
+  if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node) || ts.isSpreadElement(node)) {
+    extractClassTokens(node.expression, ctx, outExact, outPatterns, outDynamicBases);
     return;
   }
   if (ts.isConditionalExpression(node)) {
-    extractClassTokens(node.whenTrue, sf, outExact, outPatterns);
-    extractClassTokens(node.whenFalse, sf, outExact, outPatterns);
+    extractClassTokens(node.whenTrue, ctx, outExact, outPatterns, outDynamicBases);
+    extractClassTokens(node.whenFalse, ctx, outExact, outPatterns, outDynamicBases);
     return;
   }
   if (ts.isBinaryExpression(node)) {
     const op = node.operatorToken.kind;
     if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.PlusToken) {
-      extractClassTokens(node.left, sf, outExact, outPatterns);
-      extractClassTokens(node.right, sf, outExact, outPatterns);
+      extractClassTokens(node.left, ctx, outExact, outPatterns, outDynamicBases);
+      extractClassTokens(node.right, ctx, outExact, outPatterns, outDynamicBases);
     } else if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      extractClassTokens(node.right, sf, outExact, outPatterns);
+      extractClassTokens(node.right, ctx, outExact, outPatterns, outDynamicBases);
     }
     return;
   }
   if (ts.isTemplateExpression(node)) {
-    extractTemplateClasses(node, sf, outExact, outPatterns);
+    extractTemplateClasses(node, ctx, outExact, outPatterns, outDynamicBases);
     return;
   }
   if (ts.isArrayLiteralExpression(node)) {
-    for (const el of node.elements) extractClassTokens(el, sf, outExact, outPatterns);
+    for (const el of node.elements) extractClassTokens(el, ctx, outExact, outPatterns, outDynamicBases);
     return;
   }
-  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-    const method = node.expression.name.text;
-    if (method === "join" || method === "filter" || method === "concat") {
-      extractClassTokens(node.expression.expression, sf, outExact, outPatterns);
-    }
-  }
+  extractResolvedTokens(node, ctx, outExact, outPatterns, outDynamicBases);
 }
 
 interface ScannedTs {
@@ -506,13 +615,55 @@ function scanCallExpression(node: ts.CallExpression, sf: ts.SourceFile, file: st
   }
 }
 
-function scanOneTsSource(source: Source, out: ScannedTs): void {
+function indexTsSource(source: Source, functions: Map<string, FunctionIndex>): FileIndex {
   const sf = ts.createSourceFile(source.file, source.text, ts.ScriptTarget.Latest, true, source.file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const vars = new Map<string, VarBindings>();
+  const ensureVar = (name: string): VarBindings => {
+    let b = vars.get(name);
+    if (b === undefined) {
+      b = { inits: [], pushes: [] };
+      vars.set(name, b);
+    }
+    return b;
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+      ensureVar(node.name.text).inits.push(node.initializer);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "push" &&
+      ts.isIdentifier(node.expression.expression)
+    ) {
+      ensureVar(node.expression.expression.text).pushes.push(...node.arguments);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  const fileIndex: FileIndex = { file: source.file, sf, vars };
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name !== undefined && stmt.body !== undefined) {
+      const returns: ts.Expression[] = [];
+      const collectReturns = (n: ts.Node): void => {
+        if (ts.isFunctionLike(n) && n !== stmt) return;
+        if (ts.isReturnStatement(n) && n.expression !== undefined) returns.push(n.expression);
+        ts.forEachChild(n, collectReturns);
+      };
+      collectReturns(stmt.body);
+      if (returns.length > 0) functions.set(stmt.name.text, { fileIndex, returns });
+    }
+  }
+  return fileIndex;
+}
+
+function scanOneTsSource(fileIndex: FileIndex, functions: Map<string, FunctionIndex>, out: ScannedTs): void {
+  const { sf, file } = fileIndex;
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       for (const m of node.text.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
         if (m[1] !== undefined) {
-          out.varRefs.push({ name: m[1], file: source.file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1 });
+          out.varRefs.push({ name: m[1], file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1 });
         }
       }
     }
@@ -525,22 +676,26 @@ function scanOneTsSource(source: Source, out: ScannedTs): void {
     if (ts.isJsxAttribute(node) && node.name.getText(sf) === "className") {
       const exact: ExactToken[] = [];
       const patterns: DynamicPattern[] = [];
-      extractClassTokens(node.initializer, sf, exact, patterns);
+      const dynamicBases = new Set<string>();
+      const ctx: ExtractContext = { current: fileIndex, functions, visited: new Set() };
+      extractClassTokens(node.initializer, ctx, exact, patterns, dynamicBases);
       out.dynamicPatterns.push(...patterns);
-      const isDynamic = node.initializer !== undefined && ts.isJsxExpression(node.initializer) && node.initializer.expression !== undefined && ts.isTemplateExpression(node.initializer.expression);
-      for (const { name, line } of exact) {
+      for (const base of dynamicBases) out.dynamicModifierBases.add(base);
+      for (const { name, line, file: refFile } of exact) {
         out.referencedClasses.add(name);
-        out.classRefs.push({ name, file: source.file, line, via: "className" });
-        if (isDynamic) out.dynamicModifierBases.add(name);
+        out.classRefs.push({ name, file: refFile, line, via: "className" });
       }
     }
-    if (ts.isCallExpression(node)) scanCallExpression(node, sf, source.file, out);
+    if (ts.isCallExpression(node)) scanCallExpression(node, sf, file, out);
     ts.forEachChild(node, visit);
   };
   visit(sf);
 }
 
 function isClassReferenced(name: string, entry: ClassDef, scanned: ScannedTs, allowed: ReadonlySet<string>): boolean {
+  if (name.startsWith("react-flow__") || [...entry.compoundPeers].some((peer) => peer.startsWith("react-flow__"))) {
+    return true;
+  }
   if (scanned.referencedClasses.has(name) || allowed.has(name)) return true;
   if (scanned.dynamicPatterns.some((p) => (p.prefix && p.suffix ? name.startsWith(p.prefix) && name.endsWith(p.suffix) : p.prefix ? name.startsWith(p.prefix) : p.suffix ? name.endsWith(p.suffix) : false))) {
     return true;
@@ -559,7 +714,9 @@ export function lintCssAst(appCss: Source[], designCss: Source[], tokens: Source
     dynamicPatterns: [],
     dynamicModifierBases: new Set(),
   };
-  for (const tsSource of tsSources) scanOneTsSource(tsSource, scanned);
+  const functions = new Map<string, FunctionIndex>();
+  const fileIndices = tsSources.map((tsSource) => indexTsSource(tsSource, functions));
+  for (const fileIndex of fileIndices) scanOneTsSource(fileIndex, functions, scanned);
 
   const definedVars = new Set([...parsed.definedVars, ...scanned.inlineDefinedVars]);
   const violations: Violation[] = [...parsed.shorthandViolations];
@@ -571,27 +728,17 @@ export function lintCssAst(appCss: Source[], designCss: Source[], tokens: Source
   }
 
   const allowedJsOnly = options.allowedJsOnlyClasses ?? new Set<string>();
-  const undefinedClasses: Violation[] = [];
   for (const ref of scanned.classRefs) {
     if (!parsed.allClasses.has(ref.name) && !allowedJsOnly.has(ref.name) && !ref.name.startsWith("react-flow__")) {
-      undefinedClasses.push({ file: ref.file, line: ref.line, rule: `[undefined-class] ${ref.via} "${ref.name}" is not defined in any CSS file`, declaration: `.${ref.name}` });
+      violations.push({ file: ref.file, line: ref.line, rule: `[undefined-class] ${ref.via} "${ref.name}" is not defined in any CSS file`, declaration: `.${ref.name}` });
     }
-  }
-  const maxUndefined = options.maxUndefinedClasses ?? 0;
-  if (undefinedClasses.length > maxUndefined) {
-    violations.push(...undefinedClasses);
   }
 
   const allowedUnref = options.allowedUnreferencedClasses ?? new Set<string>();
-  const orphaned: Violation[] = [];
   for (const [name, entry] of parsed.appClasses) {
     if (!isClassReferenced(name, entry, scanned, allowedUnref)) {
-      orphaned.push({ file: entry.file, line: entry.line, rule: `[orphaned-css] CSS class ".${name}" is never referenced in any TS/TSX file`, declaration: `.${name}` });
+      violations.push({ file: entry.file, line: entry.line, rule: `[orphaned-css] CSS class ".${name}" is never referenced in any TS/TSX file`, declaration: `.${name}` });
     }
-  }
-  const maxOrphaned = options.maxOrphanedClasses ?? 0;
-  if (orphaned.length > maxOrphaned) {
-    violations.push(...orphaned);
   }
   return violations;
 }

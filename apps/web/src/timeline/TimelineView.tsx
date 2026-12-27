@@ -458,7 +458,7 @@ export function TimelineChart({ chart, spec, viewKey, range, onFold, selected, t
   useReveal(chartRef, selected);
   return (
     <section
-      className="stack timeline"
+      className="stack"
       aria-label="Timeline"
       data-testid="timeline"
       data-end={axis.anchor?.node ?? ""}
@@ -472,7 +472,7 @@ export function TimelineChart({ chart, spec, viewKey, range, onFold, selected, t
       {chart.rows.length === 0 ? (
         <EmptyPanel testId="timeline-empty">{anyScheduled ? empty.filtered : empty.none}</EmptyPanel>
       ) : (
-        <div className="timeline-chart" ref={chartRef}>
+        <div ref={chartRef}>
           <div className="timeline-axis">
             <span />
             <AxisHead axis={axis} endTitle={endTitle} />

@@ -12,8 +12,7 @@
   overflow: hidden;
 }
 
-.ws-canvas > .canvas,
-.map-canvas > .canvas {
+.ws-canvas > .canvas {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
@@ -227,20 +226,6 @@
 .canvas-key svg {
   flex: none;
   color: var(--color-secondary);
-}
-
-.toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  align-items: center;
-}
-
-.toggle {
-  display: inline-flex;
-  gap: var(--space-1);
-  align-items: center;
-  font-size: var(--type-text-size);
 }
 
 /* ---- cards ------------------------------------------------------------------------------ */

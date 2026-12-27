@@ -33,17 +33,11 @@ const tsSources = filesIn(appSrc, [".ts", ".tsx"])
 
 // ReactFlow interaction hook classes that intentionally have no local CSS rules.
 const LIBRARY_HOOK_CLASSES = new Set(["nodrag", "nokey"]);
-// Ratchet ceilings for legacy classes (tighten toward 0 as unused/unreferenced classes are cleaned up).
-// Undefined `var(--*)` references and shorthand+`var()` clobbering hazards are strictly 0.
-const MAX_ORPHANED_CLASSES = 65;
-const MAX_UNDEFINED_CLASSES = 66;
 
 const violations = [
   ...lintCss(app, design, tokens.text),
   ...lintCssAst(app, design, tokens, tsSources, {
     allowedJsOnlyClasses: LIBRARY_HOOK_CLASSES,
-    maxOrphanedClasses: MAX_ORPHANED_CLASSES,
-    maxUndefinedClasses: MAX_UNDEFINED_CLASSES,
   }),
 ];
 for (const { file, line, rule, declaration } of violations) {
