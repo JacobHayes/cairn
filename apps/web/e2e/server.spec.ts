@@ -198,7 +198,7 @@ test("a nameless identity of the user is asked for its name; signing in with the
   await expect(page.locator('[data-testid="login"][data-provider="stub"]')).toHaveCount(0);
   await expect(page.locator(`[data-testid="your-identity"][data-identity="${identity}"]`)).toHaveCount(0);
   await page.goto("/api/auth/stub/sign-in?return_to=%2Fme");
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByTestId("you-screen")).toBeVisible();
   await expect(page.locator('[data-testid="login"][data-provider="stub"]').getByTestId("login-emails")).toContainText(email);

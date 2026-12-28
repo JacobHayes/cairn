@@ -1,5 +1,6 @@
 //! The auth layer the HTTP API and MCP endpoint sit behind (ARCHITECTURE, Auth; I2), and
-//! the routes auth serves outside it: each provider's own, and sign-out.
+//! the routes auth serves outside it: each provider's own, the browser sign-ins on offer, and
+//! sign-out.
 //!
 //! A request is authenticated by its session cookie and by every configured provider. Any
 //! provider's refusal refuses the request, so a credential that fails never falls through
@@ -12,20 +13,27 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axum::Json;
 use axum::Router;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, WWW_AUTHENTICATE};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
-use cairn_schema::Actor;
+use axum::routing::{get, post};
+use cairn_schema::{Actor, SignInProblem, SignIns};
 use url::Url;
 
 use crate::accounts::Accounts;
-use crate::cookies::{self, SESSION_COOKIE};
+use crate::cookies::{self, SESSION_COOKIE, SIGN_IN_PROBLEM_COOKIE};
 use crate::error::Refusal;
 use crate::provider::{AuthProvider, Presented, Verdict};
+
+/// Where auth's own routes are served: sign-out, the sign-ins on offer, and each provider's.
+pub const AUTH_PATH: &str = "/api/auth";
+
+/// `GET`: the browser sign-ins the host offers, answered to anyone (ARCHITECTURE, Auth).
+pub const SIGN_INS_PATH: &str = "/api/auth/sign-ins";
 
 /// Authenticates a request the way the layer does; what the built-in OAuth server's consent
 /// uses to learn who the browser is.
@@ -79,11 +87,28 @@ impl Auth {
         router.layer(middleware::from_fn_with_state(self.clone(), require_actor))
     }
 
-    /// The routes auth serves outside the layer: every provider's own, and sign-out.
+    /// The browser sign-ins the providers offer, in the order they are asked, and why the
+    /// browser presenting `headers` was last refused one. It names no one and reveals only
+    /// what starting a sign-in would.
+    #[must_use]
+    pub fn sign_ins(&self, headers: &HeaderMap) -> SignIns {
+        let providers = self.inner.providers.iter();
+        let problem = cookies::read(headers, SIGN_IN_PROBLEM_COOKIE);
+        SignIns {
+            sign_ins: providers
+                .filter_map(|provider| provider.browser_sign_in())
+                .collect(),
+            problem: problem.as_deref().and_then(problem_named),
+        }
+    }
+
+    /// The routes auth serves outside the layer: every provider's own, the sign-ins on
+    /// offer, and sign-out.
     pub fn router(&self) -> Router {
         let authenticator: Arc<dyn Authenticate> = Arc::new(self.clone());
         let sign_out = Router::new()
-            .route("/api/auth/sign-out", post(sign_out))
+            .route(&format!("{AUTH_PATH}/sign-out"), post(sign_out))
+            .route(SIGN_INS_PATH, get(sign_ins))
             .with_state(self.clone());
         let routers = self.inner.providers.iter();
         routers
@@ -196,6 +221,19 @@ async fn require_actor(State(auth): State<Auth>, mut request: Request, next: Nex
             (StatusCode::SERVICE_UNAVAILABLE, refusal.to_string()).into_response()
         }
     }
+}
+
+/// The problem a refused sign-in's cookie names: its serialized name; nothing for another value.
+fn problem_named(name: &str) -> Option<SignInProblem> {
+    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
+}
+
+/// The sign-ins on offer. Never cached: the problem is this browser's own.
+async fn sign_ins(State(auth): State<Auth>, headers: HeaderMap) -> Response {
+    let mut response = Json(auth.sign_ins(&headers)).into_response();
+    let no_store = HeaderValue::from_static("no-store");
+    response.headers_mut().insert(CACHE_CONTROL, no_store);
+    response
 }
 
 /// Ends the browser's session and clears its cookie.

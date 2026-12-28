@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
-use cairn_schema::{Actor, Login};
+use cairn_schema::{Actor, Login, SignIn};
 
 use crate::error::Refusal;
 use crate::layer::Authenticate;
@@ -74,6 +74,12 @@ pub trait AuthProvider: Send + Sync {
     /// unauthenticated request to `path` (the built-in OAuth server's resource metadata).
     fn challenge(&self, path: &str) -> Option<String> {
         let _ = path;
+        None
+    }
+
+    /// The sign-in this provider offers a browser that is not signed in: a step the browser
+    /// is sent to and comes back from. None for a provider that needs no step of a person.
+    fn browser_sign_in(&self) -> Option<SignIn> {
         None
     }
 

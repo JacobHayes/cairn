@@ -183,9 +183,8 @@ impl Flow {
                 let path = uri.path_and_query().map_or("/", |path| path.as_str());
                 let return_to: String =
                     url::form_urlencoded::byte_serialize(path.as_bytes()).collect();
-                redirect(&format!(
-                    "/api/auth/{provider}/sign-in?return_to={return_to}"
-                ))
+                let sign_in = crate::oidc::sign_in_path(provider);
+                redirect(&format!("{sign_in}?return_to={return_to}"))
             }
             None => page(StatusCode::UNAUTHORIZED, "Sign in to Cairn first."),
         }

@@ -86,7 +86,7 @@ pub use id::{
 pub use jiff::Timestamp;
 pub use jiff::civil::Date;
 pub use limits::{Limit, LimitExceeded};
-pub use login::Login;
+pub use login::{Login, SignIn, SignInProblem, SignIns};
 pub use mention::{Mention, condition_identities};
 pub use node::{
     Action, AnswerSpec, AnswerType, Checklist, ChecklistItem, Choice, Choices, DateRule,

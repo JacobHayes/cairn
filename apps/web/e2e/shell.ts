@@ -36,7 +36,8 @@ export function syncChip(page: Page): Locator {
  * Runs in the page; a turn is a message, which no fake clock holds back.
  */
 async function stillSettled(): Promise<boolean> {
-  const quiet = () => document.querySelector('[data-testid="sync"]')?.getAttribute("data-settled") === "true";
+  // The sign-in screen stands in for the app and has nothing under way.
+  const quiet = () => document.querySelector('[data-testid="sync"], [data-testid="sign-in-screen"]')?.getAttribute("data-settled") === "true";
   const turn = () =>
     new Promise((resolve) => {
       const channel = new MessageChannel();

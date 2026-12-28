@@ -1,7 +1,8 @@
 //! Every endpoint the API serves, by method and path (ARCHITECTURE, HTTP API). The router,
 //! the OpenAPI document, and the Rust client all read these, so a path is spelled once.
 //! Paths use axum's and OpenAPI's `{name}` placeholders. Every endpoint but the health check
-//! sits under [`PREFIX`], so the rest of the origin is the web app's.
+//! sits under [`PREFIX`], so the rest of the origin is the web app's. Auth serves the
+//! sign-ins on offer itself; they are listed here for the OpenAPI document.
 
 use axum::http::Method;
 
@@ -14,7 +15,7 @@ pub struct Endpoint {
     pub path: &'static str,
     /// The OpenAPI operation id.
     pub operation: &'static str,
-    /// Served outside the auth layer, to anyone: the health check alone.
+    /// Served outside the auth layer, to anyone: the health check, and the sign-ins on offer.
     pub public: bool,
     // PRD: H2, I5.
     /// Only a user may call it, never an agent acting for one: the router refuses an agent
@@ -108,6 +109,15 @@ pub static HEALTH: Endpoint = Endpoint {
     method: Method::GET,
     path: "/healthz",
     operation: "getHealth",
+    public: true,
+    user_only: false,
+};
+/// `GET /api/auth/sign-ins`: the browser sign-ins the host offers, for a person not signed in
+/// yet, and why this browser's last sign-in was refused. Served by auth, outside its layer.
+pub static SIGN_INS: Endpoint = Endpoint {
+    method: Method::GET,
+    path: cairn_auth::SIGN_INS_PATH,
+    operation: "getSignIns",
     public: true,
     user_only: false,
 };
@@ -389,8 +399,9 @@ pub static ASSISTANT_ROUTE_CONVERSATION: Endpoint = for_users(
 );
 
 /// Every endpoint, in the order the OpenAPI document lists them.
-pub static ALL: [&Endpoint; 74] = [
+pub static ALL: [&Endpoint; 75] = [
     &HEALTH,
+    &SIGN_INS,
     &CAPABILITIES,
     &PATCH_JOURNEY,
     &PATCH_ROUTE,
@@ -490,7 +501,7 @@ mod tests {
                 .path
                 .strip_prefix(PREFIX)
                 .is_some_and(|rest| rest.starts_with('/'));
-            assert_eq!(under, !endpoint.public, "{}", endpoint.path);
+            assert_eq!(under, *endpoint != HEALTH, "{}", endpoint.path);
         }
     }
 

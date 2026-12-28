@@ -19,7 +19,7 @@ use cairn_schema::{
     AgentId, DecisionView, Deployment, Derived, DomainDocument, ExplainedField, ExplanationPage,
     IdentityKey, InsertionAsk, InsertionPlan, Journey, JourneyId, Level, ListPage, Next, NodeKey,
     Proposal, ProposalId, Rejection, RemovalPlan, RemovalRead, RemovalTarget, Route, RouteFile,
-    RouteId, RouteVersion, Snapshot, StatusSummary, Timeline, Trace, VersionNumber,
+    RouteId, RouteVersion, SignIns, Snapshot, StatusSummary, Timeline, Trace, VersionNumber,
 };
 use cairn_service::wire::{
     Caller, Capabilities, CreateFeedbackRequest, DeploymentUsers, EventPage,
@@ -105,7 +105,7 @@ fn read<T: JsonSchema>(endpoint: &'static Endpoint, summary: &'static str) -> Op
 
 /// Every endpoint's operation, in the endpoint table's order.
 fn operations() -> Vec<Operation> {
-    let mut all = vec![health()];
+    let mut all = vec![health(), sign_ins()];
     all.extend(writes());
     all.extend(proposals());
     all.extend(bulk());
@@ -243,6 +243,16 @@ fn health() -> Operation {
         &crate::endpoints::HEALTH,
         "Whether the server is serving: 200 while its store answers, 503 once the store has \
          failed closed. Needs no credential.",
+    )
+}
+
+/// The sign-ins on offer: public, so the app can offer them before anyone is signed in.
+fn sign_ins() -> Operation {
+    read::<SignIns>(
+        &crate::endpoints::SIGN_INS,
+        "The browser sign-ins this host offers, each started by sending the browser to its \
+         path with `return_to`, the path to come back to; and why this browser's last sign-in \
+         was refused, until it signs in or starts again. Needs no credential.",
     )
 }
 
@@ -687,7 +697,7 @@ pub fn document() -> Value {
         "info": {
             "title": "Cairn",
             "version": DOCUMENT_VERSION,
-            "description": "The Cairn HTTP API. Every request but the health check is authenticated (a session cookie or a bearer token). A rejected patch answers its rejection unchanged, every violation by path; other errors answer a Problem with the request id.",
+            "description": "The Cairn HTTP API. Every request but the health check and the sign-ins on offer is authenticated (a session cookie or a bearer token). A rejected patch answers its rejection unchanged, every violation by path; other errors answer a Problem with the request id.",
         },
         "paths": paths,
         "components": {
@@ -833,14 +843,14 @@ fn responses(
     for (status, description) in problems_of(operation) {
         answers.insert(status.to_owned(), json_of(problem.as_value(), description));
     }
-    if operation.endpoint.public {
+    if *operation.endpoint == crate::endpoints::HEALTH {
         // The health check's own 503 carries its body; a limit's carries a problem.
         let health = generator.subschema_for::<Health>();
         let either = json!({"oneOf": [health, problem]});
         let unavailable = "The store has failed closed (a Health), or a limit was reached \
                            (a problem).";
         answers.insert("503".to_owned(), json_of(&either, unavailable));
-    } else {
+    } else if !operation.endpoint.public {
         auth_refusals(&mut answers);
     }
     if operation.patch {

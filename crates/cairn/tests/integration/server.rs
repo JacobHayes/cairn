@@ -323,7 +323,7 @@ mod in_process {
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let listen = free.local_addr().unwrap();
         drop(free);
-        let config = cairn::demo::config(listen).unwrap();
+        let config = cairn::demo::config(listen, cairn::demo::Visitors::DevUser).unwrap();
         let app = root::app(
             &config,
             support::assembly(Arc::new(InProcessNotifier::new())),

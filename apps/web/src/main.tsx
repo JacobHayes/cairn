@@ -1,7 +1,9 @@
 // The app's entry: starts the tab's session (boot.ts), then renders the shell and its
 // screens under a path router: a screen's address is a real path, and the server answers
 // every path it does not keep for itself (`/api/`, `/.well-known/`, `/healthz`) with this
-// page, so a deep link or a reload opens its screen.
+// page, so a deep link or a reload opens its screen. A page a Cairn server served uses that
+// server: while it does not let the page in, the page shows the sign-in screen
+// (shell/SignIn.tsx), never the Connect screen, which is for a page with no server of its own.
 import "@design/tokens.css";
 import "@design/base.css";
 import "./ui/app.css";
@@ -14,12 +16,13 @@ import { BrowserRouter, Route, Routes } from "react-router";
 
 import { AddressContext, ADDRESSES, type AddressName } from "./address.ts";
 
-import { boot, pageBuild } from "./boot.ts";
+import { boot } from "./boot.ts";
 import { LayoutsContext } from "./canvas/hooks.ts";
 import { Layouts, LayoutWorker } from "./canvas/layouts.ts";
 import { setDraftServerKey } from "./data/drafts.ts";
 import { SessionContext } from "./data/react.ts";
-import { normalizeBaseUrl } from "./data/server-host.ts";
+import { ReadFailed } from "./data/host.ts";
+import { normalizeBaseUrl, signInsAt } from "./data/server-host.ts";
 import type { Session } from "./data/session.ts";
 import { Home } from "./journeys/Home.tsx";
 import { JourneyIndex } from "./journeys/JourneyIndex.tsx";
@@ -28,9 +31,12 @@ import { NativeShellContext, type NativeShellActions } from "./native/NativeSett
 import { startNativeNotifications, syncNotificationWatchers } from "./native/notifications.ts";
 import {
   authForServer,
+  forgetServerToken,
   installExternalLinkHandler,
+  isPageOrigin,
   isTauri,
   nativeFetch,
+  pageBuild,
   removeServer,
   resolveInitialServer,
   selectActiveServer,
@@ -41,6 +47,7 @@ import {
 import { SessionPool, type WarmSession } from "./native/session-pool.ts";
 import { JourneyPage, NoSuchPage } from "./screens/JourneyRoutes.tsx";
 import { Shell } from "./shell/Shell.tsx";
+import { SignInScreen, type Locked } from "./shell/SignIn.tsx";
 
 const NewJourney = lazy(() => import("./journeys/NewJourney.tsx").then((module) => ({ default: module.NewJourney })));
 const Identities = lazy(() => import("./people/Identities.tsx").then((module) => ({ default: module.Identities })));
@@ -121,10 +128,31 @@ async function startServerSession(server: SavedServer): Promise<{ session: Sessi
   return { session, layouts: new Layouts(new LayoutWorker()) };
 }
 
+/** Why the page's own server did not let it in, from the error its session's start failed with. */
+async function lockedOut(server: SavedServer, thrown: unknown): Promise<Locked> {
+  const message = thrown instanceof Error ? thrown.message : String(thrown);
+  if (!(thrown instanceof ReadFailed) || (thrown.failure.status !== 401 && thrown.failure.status !== 403)) {
+    return { kind: "unreachable", message };
+  }
+  if (thrown.failure.status === 403) {
+    return { kind: "refused", message };
+  }
+  // A token the server refuses is dead: the browser's own sign-in replaces it.
+  if (server.token !== undefined) {
+    forgetServerToken(server);
+  }
+  try {
+    const offer = await signInsAt(server.url, await nativeFetch());
+    return offer.sign_ins.length === 0 ? { kind: "no-sign-in" } : { kind: "sign-in", offer };
+  } catch (failed) {
+    return { kind: "unreachable", message: failed instanceof Error ? failed.message : String(failed) };
+  }
+}
+
 function useWarmServer(
   pool: SessionPool,
   active: SavedServer | undefined,
-  onBootError: (message: string) => void,
+  onBootError: (server: SavedServer, thrown: unknown) => void,
 ): WarmSession | undefined {
   const [warm, setWarm] = useState<WarmSession | undefined>(undefined);
 
@@ -150,8 +178,7 @@ function useWarmServer(
         if (cancelled) {
           return;
         }
-        const message = thrown instanceof Error ? thrown.message : String(thrown);
-        onBootError(`Could not connect to ${active.url}: ${message}`);
+        onBootError(active, thrown);
       },
     );
 
@@ -175,9 +202,18 @@ function useServerShellState(pool: SessionPool) {
   });
   const [managing, setManaging] = useState(false);
   const [connectError, setConnectError] = useState<string | undefined>(undefined);
+  // Why the page's own server did not let it in, and which server that was: any switch drops it.
+  const [locked, setLocked] = useState<{ server: string; locked: Locked } | undefined>(undefined);
 
-  const onBootError = useCallback((message: string) => {
-    setConnectError(message);
+  const onBootError = useCallback((server: SavedServer, thrown: unknown) => {
+    if (isPageOrigin(server)) {
+      void lockedOut(server, thrown).then((reason) => {
+        setLocked({ server: server.id, locked: reason });
+      });
+      return;
+    }
+    const message = thrown instanceof Error ? thrown.message : String(thrown);
+    setConnectError(`Could not connect to ${server.url}: ${message}`);
     setManaging(true);
   }, []);
 
@@ -186,6 +222,7 @@ function useServerShellState(pool: SessionPool) {
     setPageServer(server.url);
     selectActiveServer(server.id);
     setConnectError(undefined);
+    setLocked(undefined);
     setManaging(false);
     setActive(server);
   }, []);
@@ -213,16 +250,14 @@ function useServerShellState(pool: SessionPool) {
     setManaging(true);
   }, []);
 
-  return { active, setActive, managing, setManaging, connectError, onBootError, switchServer, removeSavedServer, manageServers };
+  return { active, setActive, managing, setManaging, connectError, locked, onBootError, switchServer, removeSavedServer, manageServers };
 }
 
-function UnifiedRoot() {
+/** The tab's warm sessions, closed when the tab unloads or the root goes. */
+function useSessionPool(): SessionPool {
   const poolRef = useRef<SessionPool | null>(null);
   poolRef.current ??= new SessionPool(startServerSession);
   const pool = poolRef.current;
-  const state = useServerShellState(pool);
-
-  useEffect(() => installExternalLinkHandler(), []);
   useEffect(() => {
     const onUnload = (): void => {
       pool.clear();
@@ -233,6 +268,14 @@ function UnifiedRoot() {
       pool.clear();
     };
   }, [pool]);
+  return pool;
+}
+
+function UnifiedRoot() {
+  const pool = useSessionPool();
+  const state = useServerShellState(pool);
+
+  useEffect(() => installExternalLinkHandler(), []);
 
   const warm = useWarmServer(pool, state.active, state.onBootError);
 
@@ -248,6 +291,12 @@ function UnifiedRoot() {
           },
     [state.active, state.switchServer, state.removeSavedServer, state.manageServers],
   );
+
+  if (state.active !== undefined && !state.managing && state.locked?.server === state.active.id) {
+    const own = state.active.id;
+    const others = storedServers().some((server) => server.id !== own);
+    return <SignInScreen locked={state.locked.locked} onOtherServers={others ? state.manageServers : undefined} />;
+  }
 
   if (state.active === undefined || state.managing) {
     const canCancel = state.active !== undefined && storedServers().some((s) => s.id === state.active?.id);
@@ -272,7 +321,7 @@ function UnifiedRoot() {
 
   if (warm === undefined || warm.server.id !== state.active.id || shellActions === undefined) {
     return (
-      <main className="ws-body native-connect-wrap" data-testid="native-booting">
+      <main className="ws-body connect-wrap" data-testid="native-booting">
         <p className="muted small">Connecting to {state.active.url}...</p>
       </main>
     );

@@ -1,4 +1,5 @@
-//! The browser cookies auth sets: the session, and a login in progress. Both are
+//! The browser cookies auth sets: the session, a login in progress, and why the last one
+//! was refused. All are
 //! `HttpOnly` (no script reads them), `SameSite=Lax` (sent on a top-level navigation back
 //! from a provider, not on another site's form post or fetch), and `Secure` whenever the
 //! deployment is served over https.
@@ -11,6 +12,10 @@ use cookie::{Cookie, SameSite};
 
 /// The session cookie.
 pub const SESSION_COOKIE: &str = "cairn_session";
+
+/// Why this browser's last sign-in was refused, read by the sign-ins answer: a
+/// [`cairn_schema::SignInProblem`]'s name, kept until the browser signs in or starts again.
+pub const SIGN_IN_PROBLEM_COOKIE: &str = "cairn_sign_in_problem";
 
 /// The value of the cookie `name`, if the request carries one.
 #[must_use]

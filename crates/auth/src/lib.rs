@@ -28,7 +28,7 @@ pub use clock::Clock;
 pub use dev::{DevConfig, DevProvider};
 pub use error::{AuthError, ConfigError, Refusal};
 pub use gcp_iap::{GcpIapConfig, GcpIapProvider, GoogleEndpoints, RelayClient};
-pub use layer::{Auth, Authenticate};
+pub use layer::{AUTH_PATH, Auth, Authenticate, SIGN_INS_PATH};
 pub use oauth::{OAuthConfig, OAuthServer};
 pub use oidc::{OidcConfig, OidcProvider};
 pub use provider::{AuthProvider, Presented, Verdict, is_loopback};

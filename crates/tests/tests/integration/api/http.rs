@@ -264,9 +264,9 @@ mod in_process {
         }
     }
 
-    /// The auth layer stands in front of every endpoint but the public health check, and the
-    /// request body limit before any parse. The root assembles the assistant, so its
-    /// endpoints are served too.
+    /// The auth layer stands in front of every endpoint but the public ones (the health check
+    /// and the sign-ins on offer), and the request body limit before any parse. The root
+    /// assembles the assistant, so its endpoints are served too.
     #[tokio::test]
     async fn requests_without_credentials_or_over_the_body_limit_are_refused() {
         let provider = crate::assistant::provider::Provider::start().await;

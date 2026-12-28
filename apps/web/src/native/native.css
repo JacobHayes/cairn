@@ -1,5 +1,5 @@
-/* Multi-server switcher, Connect screen, and native notification prompt: Graticule tokens only. */
-.native-connect-wrap {
+/* Multi-server switcher, the Connect screen and the sign-in screen (shell/SignIn.tsx), which share their centred card, and native notification prompt: Graticule tokens only. */
+.connect-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -12,10 +12,25 @@
   background: var(--color-ground);
 }
 
-.native-connect-card {
+.connect-card {
   width: 100%;
   max-width: 440px;
   margin: auto 0;
+}
+
+/* A sign-in's label is a configured provider name, which may be long: it wraps inside its button. */
+.connect-actions > .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A gate's title and the host it is for read as one header. */
+.connect-head {
+  margin-bottom: var(--space-3);
+}
+.connect-head > * {
+  margin: 0;
 }
 
 .native-connect-form {
@@ -24,7 +39,7 @@
   gap: var(--space-3);
 }
 
-.native-connect-actions {
+.connect-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

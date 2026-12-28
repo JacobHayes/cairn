@@ -63,6 +63,15 @@ describe("multi-server persistence and initial resolution", () => {
     expect(storedServers()).toEqual([]);
   });
 
+  it("on a page a Cairn server served, opens that server whatever was picked before, keeping its saved label", () => {
+    vi.stubGlobal("document", { querySelector: () => ({ content: "build-digest" }) });
+    const own = upsertServer({ url: "https://cairn.example.com", label: "Work" });
+    selectActiveServer(upsertServer({ url: "https://other.example.com" }).id);
+    const initial = resolveInitialServer("https://cairn.example.com/");
+    expect(initial).toEqual(own);
+    expect(activeServer()?.id).toBe(own.id);
+  });
+
   it("upserts, updates profile info, removes servers, and builds auth transports", async () => {
     const first = upsertServer({ url: "https://one.example.com/", label: "Work", token: "tok_1" });
     selectActiveServer(first.id);

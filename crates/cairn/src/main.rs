@@ -35,8 +35,8 @@ struct Cli {
 enum Command {
     /// Serve the API, MCP, SSE, the assistant when configured, and the UI on one port.
     Serve(ConfigArgument),
-    /// Serve the sample journeys from memory, signed in as a development user, with nothing
-    /// to configure and nothing saved.
+    /// Serve the sample journeys from memory, signed in as a development user (or, with
+    /// `--sign-in`, at a stub sign-in provider), with nothing to configure and nothing saved.
     Demo(DemoArgument),
     /// Create the database if absent and apply the migrations it lacks.
     Migrate(ConfigArgument),
@@ -68,6 +68,10 @@ struct DemoArgument {
     /// The loopback address to listen on.
     #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
+    /// Sign no one in as the development user: visitors sign in at the demo's stub
+    /// sign-in provider, as on a host with an OIDC provider.
+    #[arg(long)]
+    sign_in: bool,
 }
 
 fn main() -> ExitCode {
@@ -82,7 +86,14 @@ fn main() -> ExitCode {
         } => load(&argument).and_then(|config| check(&config)),
         Command::Migrate(argument) => load(&argument).and_then(|config| migrate(&config)),
         Command::Serve(argument) => load(&argument).and_then(|config| runtime(serve(config))),
-        Command::Demo(argument) => runtime(demo(argument.listen)),
+        Command::Demo(argument) => {
+            let visitors = if argument.sign_in {
+                demo::Visitors::SignIn
+            } else {
+                demo::Visitors::DevUser
+            };
+            runtime(demo(argument.listen, visitors))
+        }
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -165,9 +176,9 @@ async fn serve(config: Config) -> Result<(), String> {
 }
 
 /// `demo`, until SIGINT or SIGTERM.
-async fn demo(listen: SocketAddr) -> Result<(), String> {
+async fn demo(listen: SocketAddr, visitors: demo::Visitors) -> Result<(), String> {
     telemetry::init_logs();
-    let config = demo::config(listen)?;
+    let config = demo::config(listen, visitors)?;
     let (store, routes) = demo::parts(&config).await?;
     run(&config, store, routes).await
 }

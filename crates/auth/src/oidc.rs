@@ -8,6 +8,10 @@
 //! the PKCE verifier is the value of a cookie only the browser that started the sign-in
 //! holds, stored as its digest beside the state. The callback needs both, so a sign-in
 //! cannot be finished in another browser, and the verifier is never stored at all.
+//!
+//! A refused or failed sign-in sends the browser back to the app, where it was or else to
+//! the start, holding a cookie that names the problem, which the sign-ins answer reports
+//! until the browser signs in or starts again; the log keeps the detail.
 
 use std::sync::Arc;
 
@@ -18,7 +22,7 @@ use axum::http::header::LOCATION;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use cairn_schema::{Email, Login, Slug, Title};
+use cairn_schema::{Email, Login, SignIn, SignInProblem, Slug, Title};
 use cairn_store::OAuthStateKind;
 use openidconnect::core::{
     CoreAuthenticationFlow, CoreClient, CoreClientAuthMethod, CoreIdTokenClaims,
@@ -32,9 +36,9 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::accounts::Accounts;
-use crate::cookies::{self, SESSION_COOKIE};
+use crate::cookies::{self, SESSION_COOKIE, SIGN_IN_PROBLEM_COOKIE};
 use crate::error::{AuthError, ConfigError};
-use crate::layer::Authenticate;
+use crate::layer::{AUTH_PATH, Authenticate};
 use crate::lifetimes::{BROWSER_STEP_LIFETIME, SESSION_LIFETIME};
 use crate::outbound::{Outbound, is_trusted_origin};
 use crate::provider::{AuthProvider, Presented, Verdict};
@@ -92,9 +96,10 @@ impl OidcProvider {
                 "the issuer must be https, or http on loopback".to_owned(),
             ));
         }
-        let callback = format!("api/auth/{}/callback", config.name);
+        let callback = format!("{}/callback", provider_path(&config.name));
+        let callback = callback.trim_start_matches('/');
         let redirect = base
-            .join(&callback)
+            .join(callback)
             .map_err(|error| refuse(error.to_string()))
             .map(RedirectUrl::from_url)?;
         let http = Outbound::new().map_err(refuse)?;
@@ -160,24 +165,51 @@ impl Inner {
             .accounts
             .hold(state.secret(), kind, &pending, BROWSER_STEP_LIFETIME);
         held.await?;
-        let path = format!("/api/auth/{}", self.config.name);
-        let cookie = cookies::set(
-            &self.login_cookie,
-            verifier.secret(),
-            &path,
-            BROWSER_STEP_LIFETIME,
-            self.secure,
-        );
-        Ok(redirect(url.as_str(), &[cookie]))
+        let set = [
+            cookies::set(
+                &self.login_cookie,
+                verifier.secret(),
+                &provider_path(&self.config.name),
+                BROWSER_STEP_LIFETIME,
+                self.secure,
+            ),
+            cookies::clear(SIGN_IN_PROBLEM_COOKIE, AUTH_PATH, self.secure),
+        ];
+        Ok(redirect(url.as_str(), &set))
     }
 
     /// Finishes a sign-in: checks the state against this browser, exchanges the code, has
-    /// the ID token verified, and signs the browser in.
-    async fn finish(&self, headers: &HeaderMap, query: &Callback) -> Result<Response, Failure> {
-        let (Some(code), Some(state)) = (&query.code, &query.state) else {
-            return Err(Failure::Refused("the issuer did not sign in"));
+    /// the ID token verified, and signs the browser in, or sends it back refused: to where it
+    /// started once the state is this browser's, else to the start.
+    async fn finish(&self, headers: &HeaderMap, query: &Callback) -> Response {
+        let Some(state) = &query.state else {
+            let failure = Failure::new(SignInProblem::Declined, "the issuer answered no state");
+            return self.refuse(&failure, "/");
         };
-        let pending = self.take_pending(headers, state).await?;
+        let pending = match self.take_pending(headers, state).await {
+            Ok(pending) => pending,
+            Err(failure) => return self.refuse(&failure, "/"),
+        };
+        let return_to = pending.return_to.clone();
+        match self.complete(headers, query, pending).await {
+            Ok(response) => response,
+            Err(failure) => self.refuse(&failure, &return_to),
+        }
+    }
+
+    /// The rest of a sign-in whose state is this browser's: the code exchange, the ID
+    /// token's checks, and the session.
+    async fn complete(
+        &self,
+        headers: &HeaderMap,
+        query: &Callback,
+        pending: Pending,
+    ) -> Result<Response, Failure> {
+        let Some(code) = &query.code else {
+            let error = query.error.as_deref().unwrap_or("no code");
+            let detail = format!("the issuer did not sign in: {error}");
+            return Err(Failure::new(SignInProblem::Declined, detail));
+        };
         let verifier = cookies::read(headers, &self.login_cookie).unwrap_or_default();
         let client = self.client().await?;
         let exchange = client
@@ -189,7 +221,8 @@ impl Inner {
             .await
             .map_err(|error| AuthError::Upstream(format!("code exchange: {error}")))?;
         let Some(id_token) = tokens.id_token() else {
-            return Err(Failure::Refused("the issuer returned no ID token"));
+            let detail = "the issuer returned no ID token";
+            return Err(Failure::new(SignInProblem::Failed, detail));
         };
         let clock = self.accounts.clock().clone();
         let verifier = client
@@ -198,7 +231,7 @@ impl Inner {
         let nonce = Nonce::new(pending.nonce);
         let claims = id_token
             .claims(&verifier, &nonce)
-            .map_err(|_| Failure::Refused("the ID token is not valid"))?;
+            .map_err(|error| Failure::new(SignInProblem::Failed, format!("ID token: {error}")))?;
         let login = self.login(claims)?;
         self.sign_in(headers, &login, &pending.return_to).await
     }
@@ -212,13 +245,13 @@ impl Inner {
             .await?;
         let pending = pending.filter(|pending| pending.provider == self.config.name.as_str());
         let Some(pending) = pending else {
-            return Err(Failure::BadRequest("no sign-in is waiting for this state"));
+            let detail = "no sign-in is waiting for this state";
+            return Err(Failure::new(SignInProblem::Expired, detail));
         };
         let verifier = cookies::read(headers, &self.login_cookie).unwrap_or_default();
         if !secrets_equal(digest(&verifier).as_str(), &pending.verifier_digest) {
-            return Err(Failure::BadRequest(
-                "this sign-in was started in another browser",
-            ));
+            let detail = "this sign-in was started in another browser";
+            return Err(Failure::new(SignInProblem::OtherBrowser, detail));
         }
         Ok(pending)
     }
@@ -226,11 +259,10 @@ impl Inner {
     /// The login an ID token's claims describe; its email only if the issuer marks it
     /// verified (H3).
     fn login(&self, claims: &CoreIdTokenClaims) -> Result<Login, Failure> {
-        let subject: Title = claims
-            .subject()
-            .as_str()
-            .parse()
-            .map_err(|_| Failure::Refused("the subject is not a usable identifier"))?;
+        let subject: Title = claims.subject().as_str().parse().map_err(|_| {
+            let detail = "the subject is not a usable identifier";
+            Failure::new(SignInProblem::Failed, detail)
+        })?;
         let email = claims
             .email()
             .and_then(|email| email.as_str().parse::<Email>().ok());
@@ -260,7 +292,7 @@ impl Inner {
             self.accounts.end_session(&token).await?;
         }
         let session = self.accounts.start_session(&user).await?;
-        let path = format!("/api/auth/{}", self.config.name);
+        let path = provider_path(&self.config.name);
         let set = [
             cookies::set(
                 SESSION_COOKIE,
@@ -270,9 +302,55 @@ impl Inner {
                 self.secure,
             ),
             cookies::clear(&self.login_cookie, &path, self.secure),
+            cookies::clear(SIGN_IN_PROBLEM_COOKIE, AUTH_PATH, self.secure),
         ];
         Ok(redirect(return_to, &set))
     }
+
+    /// Sends the browser back to `return_to` refused, if it is the app's (else to the app's
+    /// start): the problem in its cookie, for the app to say, and the detail in the log, for
+    /// whoever runs the host.
+    fn refuse(&self, failure: &Failure, return_to: &str) -> Response {
+        tracing::warn!(
+            provider = %self.config.name,
+            problem = ?failure.problem,
+            detail = %failure.detail,
+            "sign-in refused"
+        );
+        let name = match serde_json::to_value(failure.problem) {
+            Ok(serde_json::Value::String(name)) => name,
+            other => unreachable!("a problem serializes as its name: {other:?}"),
+        };
+        let problem = cookies::set(
+            SIGN_IN_PROBLEM_COOKIE,
+            &name,
+            AUTH_PATH,
+            BROWSER_STEP_LIFETIME,
+            self.secure,
+        );
+        redirect(app_path(return_to), &[problem])
+    }
+}
+
+/// `path` if it is the app's, else the app's start. A sign-in started by a server path (the
+/// built-in OAuth server's authorize step) would start the same sign-in again there, and the
+/// app is what says why it was refused.
+fn app_path(path: &str) -> &str {
+    let server = ["/api", "/.well-known", "/healthz"].iter().any(|prefix| {
+        path.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+    });
+    if server { "/" } else { path }
+}
+
+/// Where the provider `name`'s routes are served, and its login cookie is scoped.
+fn provider_path(name: &Slug) -> String {
+    format!("{AUTH_PATH}/{name}")
+}
+
+/// Where a browser starts a sign-in with the provider `name`.
+pub(crate) fn sign_in_path(name: &Slug) -> String {
+    format!("{}/sign-in", provider_path(name))
 }
 
 /// How Cairn presents its client secret at the token endpoint: HTTP Basic, the default
@@ -306,38 +384,32 @@ pub(crate) fn chrono_time(now: cairn_schema::Timestamp) -> chrono::DateTime<chro
     time.unwrap_or_default()
 }
 
-/// Why a sign-in step failed, and the status that says so.
+/// Why a sign-in step failed: the problem the person is told, and the detail the log keeps.
 #[derive(Debug)]
-enum Failure {
-    /// The request is not a sign-in Cairn is waiting for.
-    BadRequest(&'static str),
-    /// The issuer did not vouch for anyone.
-    Refused(&'static str),
-    /// An operation failed.
-    Auth(AuthError),
+struct Failure {
+    problem: SignInProblem,
+    detail: String,
+}
+
+impl Failure {
+    fn new(problem: SignInProblem, detail: impl Into<String>) -> Self {
+        Self {
+            problem,
+            detail: detail.into(),
+        }
+    }
 }
 
 impl From<AuthError> for Failure {
     fn from(error: AuthError) -> Self {
-        Failure::Auth(error)
-    }
-}
-
-impl IntoResponse for Failure {
-    fn into_response(self) -> Response {
-        let (status, message) = match self {
-            Failure::BadRequest(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
-            Failure::Refused(message) => (StatusCode::UNAUTHORIZED, message.to_owned()),
-            Failure::Auth(error) => {
-                let status = match error {
-                    AuthError::NoVerifiedEmail => StatusCode::FORBIDDEN,
-                    AuthError::Upstream(_) => StatusCode::BAD_GATEWAY,
-                    _ => StatusCode::SERVICE_UNAVAILABLE,
-                };
-                (status, error.to_string())
-            }
+        let problem = match error {
+            AuthError::NoVerifiedEmail => SignInProblem::UnverifiedEmail,
+            AuthError::Store(_)
+            | AuthError::Random(_)
+            | AuthError::Upstream(_)
+            | AuthError::NoSuchToken => SignInProblem::Failed,
         };
-        (status, message).into_response()
+        Self::new(problem, error.to_string())
     }
 }
 
@@ -368,7 +440,7 @@ pub(crate) fn local_path(return_to: Option<&str>) -> String {
 }
 
 #[derive(Deserialize)]
-struct SignIn {
+struct Start {
     return_to: Option<String>,
 }
 
@@ -376,14 +448,16 @@ struct SignIn {
 struct Callback {
     code: Option<String>,
     state: Option<String>,
+    /// The issuer's error code, when it did not sign the person in (RFC 6749, 4.1.2.1).
+    error: Option<String>,
 }
 
-async fn start(State(inner): State<Arc<Inner>>, Query(query): Query<SignIn>) -> Response {
+async fn start(State(inner): State<Arc<Inner>>, Query(query): Query<Start>) -> Response {
     let return_to = local_path(query.return_to.as_deref());
-    inner
-        .start(&return_to)
-        .await
-        .unwrap_or_else(IntoResponse::into_response)
+    match inner.start(&return_to).await {
+        Ok(response) => response,
+        Err(failure) => inner.refuse(&failure, &return_to),
+    }
 }
 
 async fn finish(
@@ -391,10 +465,7 @@ async fn finish(
     headers: HeaderMap,
     Query(query): Query<Callback>,
 ) -> Response {
-    inner
-        .finish(&headers, &query)
-        .await
-        .unwrap_or_else(IntoResponse::into_response)
+    inner.finish(&headers, &query).await
 }
 
 #[async_trait]
@@ -406,12 +477,21 @@ impl AuthProvider for OidcProvider {
         Verdict::Absent
     }
 
+    fn browser_sign_in(&self) -> Option<SignIn> {
+        let name = &self.inner.config.name;
+        Some(SignIn {
+            provider: name.clone(),
+            path: sign_in_path(name),
+        })
+    }
+
     /// `GET /api/auth/<name>/sign-in?return_to=<path>` and the issuer's callback.
     fn router(&self, _authenticator: Arc<dyn Authenticate>) -> Option<Router> {
         let name = &self.inner.config.name;
+        let path = provider_path(name);
         let router = Router::new()
-            .route(&format!("/api/auth/{name}/sign-in"), get(start))
-            .route(&format!("/api/auth/{name}/callback"), get(finish))
+            .route(&sign_in_path(name), get(start))
+            .route(&format!("{path}/callback"), get(finish))
             .with_state(Arc::clone(&self.inner));
         Some(router)
     }
@@ -434,6 +514,21 @@ mod tests {
         ];
         for (return_to, expected) in cases {
             assert_eq!(local_path(return_to), expected, "{return_to:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_sign_in_goes_back_only_to_the_apps_paths() {
+        let cases = [
+            ("/journeys/j_1?tab=next", "/journeys/j_1?tab=next"),
+            ("/apiary", "/apiary"),
+            ("/api/oauth/authorize?client_id=c", "/"),
+            ("/api", "/"),
+            ("/.well-known/oauth-authorization-server", "/"),
+            ("/healthz", "/"),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(app_path(path), expected, "{path}");
         }
     }
 

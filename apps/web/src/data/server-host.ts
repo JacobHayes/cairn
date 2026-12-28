@@ -13,6 +13,7 @@ import {
   sendOver,
   type CairnClient,
   type OpenTicks,
+  type Schema,
   type Patch,
   type PatchExtras,
   type PatchSubmitted,
@@ -270,6 +271,12 @@ export function fetchTicks(base: string, fetchImpl: typeof globalThis.fetch, aut
       controller.abort();
     };
   };
+}
+
+/** The browser sign-ins the server at `baseUrl` offers, and why this browser's last one was refused: answered to anyone. */
+export function signInsAt(baseUrl: string, fetch: typeof globalThis.fetch): Promise<Schema<"SignIns">> {
+  const client: CairnClient = createCairnClient(normalizeBaseUrl(baseUrl), undefined, { credentials: "include", fetch });
+  return answered("the sign-ins", () => client.GET("/api/auth/sign-ins"));
 }
 
 /** The server described by `config`, with optional web build digest for skew detection. */

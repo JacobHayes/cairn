@@ -1,13 +1,14 @@
 //! `cairn demo` (README, Try it): the real server with nothing to set up. The fixtures are
 //! seeded into a memory store at start, so nothing is saved; the dev provider signs every
-//! request in; and, only here, a stub OIDC issuer and a scripted assistant answer under
+//! request in, unless visitors are to sign in (`--sign-in`), when there is none; and, only here, a stub OIDC issuer and a scripted assistant answer under
 //! `/demo/` on the same port, so sign-in and the assistant can be tried and tested with no
 //! provider, account, or credential. They are configured as any deployment would configure
 //! them (a `builtin_oauth` provider, listed first so an agent's token acts as that agent and
 //! not as the dev user alone, an `oidc` provider and an assistant, both at
 //! this address), so the server runs its ordinary code against them.
 //!
-//! The stub issuer signs in whoever types an email, as that person, with the email verified.
+//! The stub issuer signs in whoever types an email, as that person, with the email verified
+//! unless they untick it.
 //! The assistant plays what `PUT /demo/assistant/script` last set: a list of steps, each
 //! `{"say": text}` or `{"calls": [{"name", "arguments"}]}`, optionally with `"after_ms"` to
 //! answer slowly. With no step left it says it is a demo.
@@ -48,16 +49,39 @@ use crate::root;
 /// What the assistant says when nothing is scripted.
 const UNSCRIPTED: &str = "This is a demo: I only say what I am scripted to say.";
 
+/// Who a visitor to the demo is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visitors {
+    /// The development user, with no sign-in step.
+    DevUser,
+    /// Nobody until they sign in at the stub issuer, as on a host whose browser sign-in is
+    /// an OIDC provider.
+    SignIn,
+}
+
+/// The development user's provider, which signs in every visitor.
+const DEV_USER: &str = r#"
+[[auth]]
+kind = "dev"
+name = "dev"
+user = "Ana Ruiz"
+verified_emails = ["ana@example.org"]
+"#;
+
 /// The demo's configuration for `listen`, which the dev provider requires to be loopback.
 ///
 /// # Errors
 ///
 /// What the configuration says is wrong with it, for an address that is not loopback, or a
 /// port of 0, which would leave the demo's own addresses naming the wrong port.
-pub fn config(listen: SocketAddr) -> Result<Config, String> {
+pub fn config(listen: SocketAddr, visitors: Visitors) -> Result<Config, String> {
     if listen.port() == 0 {
         return Err("the demo needs a fixed port, not 0".to_owned());
     }
+    let dev_user = match visitors {
+        Visitors::DevUser => DEV_USER,
+        Visitors::SignIn => "",
+    };
     let text = format!(
         r#"
 database = "in-memory"
@@ -70,13 +94,7 @@ admin_emails = ["ana@example.org"]
 kind = "builtin_oauth"
 name = "agents"
 sign_in_with = "stub"
-
-[[auth]]
-kind = "dev"
-name = "dev"
-user = "Ana Ruiz"
-verified_emails = ["ana@example.org"]
-
+{dev_user}
 [[auth]]
 kind = "oidc"
 name = "stub"
@@ -161,6 +179,7 @@ struct Grant {
     nonce: String,
     challenge: String,
     email: String,
+    email_verified: bool,
 }
 
 impl Issuer {
@@ -210,11 +229,13 @@ struct Authorization {
     state: String,
 }
 
-/// Asks who is signing in; the form posts back to this address, request included.
+/// Asks who is signing in, and whether their email is verified; the form posts back to this
+/// address, request included.
 async fn sign_in_form() -> Html<&'static str> {
     Html(
         r#"<!doctype html><title>Demo sign-in</title>
 <form method="post"><label>Email <input name="email" type="email" required></label>
+<label><input name="verified" type="checkbox" checked> Email verified</label>
 <button type="submit">Sign in</button></form>"#,
     )
 }
@@ -222,6 +243,8 @@ async fn sign_in_form() -> Html<&'static str> {
 #[derive(Deserialize)]
 struct Person {
     email: String,
+    /// Present, as the checkbox sends it, when the email is verified.
+    verified: Option<String>,
 }
 
 /// The person signs in: the browser goes back to Cairn with a code for the token endpoint.
@@ -246,6 +269,7 @@ async fn sign_in(
             nonce: request.nonce,
             challenge: request.code_challenge,
             email: person.email,
+            email_verified: person.verified.is_some(),
         },
     );
     Ok(Redirect::to(back.as_str()))
@@ -275,7 +299,7 @@ async fn token(
     };
     let person = StandardClaims::new(SubjectIdentifier::new(grant.email.clone()))
         .set_email(Some(EndUserEmail::new(grant.email)))
-        .set_email_verified(Some(true));
+        .set_email_verified(Some(grant.email_verified));
     let claims = CoreIdTokenClaims::new(
         IssuerUrl::from_url(issuer.url.clone()),
         vec![Audience::new(grant.client_id)],

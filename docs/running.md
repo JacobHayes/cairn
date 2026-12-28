@@ -104,7 +104,11 @@ no credential, for the proxy's health check: it answers 200 while the server is 
 503 once its database has failed closed, when the process also exits non-zero for its
 supervisor to restart. Logs are JSON lines on standard error; metrics are at `/api/metrics`
 in Prometheus's format, behind the same auth as the API (a scraper uses an agent token, made on the Connect an agent page). An OIDC provider's redirect URI is
-`<public_url>api/auth/<name>/callback`.
+`<public_url>api/auth/<name>/callback`. A person who is not signed in sees a sign-in screen
+with one action for each `oidc` provider (labelled with its name when there are several), and
+comes back to the page they asked for. Cairn knows people by verified email, so a sign-in
+whose email the provider has not verified is refused, and the screen tells them to verify it
+with the provider and sign in again; why a sign-in failed is logged as `sign-in refused`.
 
 ## Upgrades and backups
 

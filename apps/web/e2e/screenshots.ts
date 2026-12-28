@@ -9,8 +9,9 @@
 // pictured with no edit. The rest are chosen states: an inspector open, a popover, a layer over a
 // page, a form. They are chosen coverage, not every state.
 //
-// Left out, for cairn demo has no server behind it: sign-in, and the assistant talking to
-// a provider.
+// Left out: the sign-in screen, which stands in for every address on a host where people sign in
+// (e2e/sign-in.spec.ts runs the structural checks on its states), and the assistant talking to a
+// provider, for cairn demo has none behind it.
 //
 // The stress walk uses `journeyAt`, `routeAt`, `openPopover`, `openCardMenu`, `openControlsMenu`
 // and `indexAt`. The states built from them differ only in what the walk's own checks add around them.

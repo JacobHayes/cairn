@@ -81,6 +81,9 @@ saved, so stopping it ends the demo.
 mise run demo   # then open http://127.0.0.1:8080/
 ```
 
+`mise run demo --sign-in` signs no one in as the development user: you sign in at a stub
+sign-in provider instead, as with a real one, under any email you type.
+
 **The real thing, on your machine.** This builds Cairn and runs it with a local database,
 signed in as a development user.
 

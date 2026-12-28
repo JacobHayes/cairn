@@ -68,6 +68,26 @@ export function isRealTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && window.__CAIRN_TAURI_TEST__ === undefined;
 }
 
+/** ARCHITECTURE, Web UI: version skew. The build this page was loaded from, as the server stamped it; none on a page Vite's dev server or another host served. */
+export function pageBuild(): string | undefined {
+  return document.querySelector<HTMLMetaElement>('meta[name="cairn-build"]')?.content;
+}
+
+/**
+ * Whether this page was served by a Cairn server, its own origin's: the server stamps every page it
+ * serves with its build (crates/cairn/src/assets.rs), and nothing else does. Such a page uses that
+ * server and never asks which to connect to; the native shell and a bundle served as static files
+ * have no server of their own.
+ */
+export function servedByCairn(): boolean {
+  return !isTauri() && pageBuild() !== undefined;
+}
+
+/** Whether `server` is the Cairn server this page was served by. */
+export function isPageOrigin(server: Pick<SavedServer, "url">): boolean {
+  return servedByCairn() && server.url === normalizeBaseUrl(globalThis.location.origin);
+}
+
 /** Validates and normalizes a Cairn server URL entered by the user. */
 export function validateServerUrl(raw: string): { ok: true; url: string } | { ok: false; error: string } {
   const trimmed = normalizeBaseUrl(raw);
@@ -205,18 +225,20 @@ export function currentPageUrl(): string {
 /**
  * Resolves the initial server on startup:
  * - In Tauri mode: returns the previously active saved server, or `undefined` (zero default domain).
- * - On plain Web: automatically seeds and selects `servingOrigin` when no server is saved yet.
+ * - On a page a Cairn server served: that server, seeded and selected, whatever another tab or an
+ *   earlier visit picked, since the page's address names a screen of that server's.
+ * - On plain Web served from elsewhere: the server picked last, else the first saved, else `servingOrigin`.
  */
 export function resolveInitialServer(servingOrigin: string): SavedServer | undefined {
   const current = activeServer();
-  if (current !== undefined) {
+  if (current !== undefined && !servedByCairn()) {
     return current;
   }
   if (isTauri()) {
     return undefined;
   }
   const existing = storedServers();
-  if (existing.length > 0) {
+  if (existing.length > 0 && !servedByCairn()) {
     const first = existing[0];
     if (first !== undefined) {
       selectActiveServer(first.id);
@@ -227,9 +249,9 @@ export function resolveInitialServer(servingOrigin: string): SavedServer | undef
   if (!checked.ok) {
     return undefined;
   }
-  const created = upsertServer({ url: checked.url });
-  selectActiveServer(created.id);
-  return created;
+  const own = existing.find((server) => server.url === checked.url) ?? upsertServer({ url: checked.url });
+  selectActiveServer(own.id);
+  return own;
 }
 
 function makeServerId(url: string): string {
@@ -287,6 +309,11 @@ export function removeServer(id: string): SavedServer[] {
     selectActiveServer(undefined);
   }
   return next;
+}
+
+/** Drops a saved server's token, which its server no longer accepts, so the browser's own sign-in is used instead. */
+export function forgetServerToken(server: SavedServer): void {
+  upsertServer({ url: server.url, label: server.label });
 }
 
 /** Human-readable name for a saved server: its optional label or its host. */

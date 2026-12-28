@@ -9,15 +9,16 @@
 // skip them.
 import { expect, test as base } from "@playwright/test";
 
-import { startNamedDemo, type Demo } from "../src/demo-server.test-support.ts";
+import { startNamedDemo, type Demo, type Visitors } from "../src/demo-server.test-support.ts";
 import { checkpoint } from "./invariants.ts";
 
 export { expect };
 
-export const test = base.extend<{ invariants: undefined; demo: Demo }>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a function needs from its destructured first argument
-  demo: async ({}, use) => {
-    const demo = await startNamedDemo();
+export const test = base.extend<{ invariants: undefined; demo: Demo; visitors: Visitors }>({
+  // Who a visitor to the test's demo is: `test.use({ visitors: "sign-in" })` for a host where people sign in.
+  visitors: ["dev-user", { option: true }],
+  demo: async ({ visitors }, use) => {
+    const demo = await startNamedDemo(visitors);
     await use(demo);
     await demo.stop();
   },

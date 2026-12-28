@@ -464,6 +464,7 @@ dependencies = [
  "sha2 0.11.3",
  "subtle",
  "tokio",
+ "tracing",
  "url",
 ]
 

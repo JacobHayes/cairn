@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 
+/** Who a visitor to the demo is: its development user, or nobody until they sign in at its stub issuer (`cairn demo --sign-in`). */
+export type Visitors = "dev-user" | "sign-in";
+
 /** A demo that is answering. */
 export interface Demo {
   /** Its origin, `http://127.0.0.1:<port>`. */
@@ -25,12 +28,12 @@ export function demoBinary(): string {
 }
 
 /** Starts a demo from the binary and web build the run's global setup named. */
-export function startNamedDemo(): Promise<Demo> {
+export function startNamedDemo(visitors: Visitors = "dev-user"): Promise<Demo> {
   const [binary, webDir] = [process.env["CAIRN_DEMO_BINARY"], process.env["CAIRN_DEMO_WEB"]];
   if (binary === undefined || webDir === undefined) {
     throw new Error("CAIRN_DEMO_BINARY and CAIRN_DEMO_WEB are not set: the run's global setup names them");
   }
-  return startDemo(binary, webDir);
+  return startDemo(binary, webDir, visitors);
 }
 
 /** A port nothing listens on now. */
@@ -52,31 +55,32 @@ function freePort(): Promise<number> {
 }
 
 /** The shell script that runs the demo and stops it when its parent, or the shell, ends. It waits on its sleep, which a stop interrupts at once; a sleep in the foreground holds the stop until it ends. */
-const WATCH = 'parent=$PPID; "$0" demo --listen "$1" & demo=$!; trap \'kill "$demo"; exit\' TERM INT; while kill -0 "$parent" 2>/dev/null && kill -0 "$demo" 2>/dev/null; do sleep 0.5 & wait $!; done; kill "$demo" 2>/dev/null; wait "$demo"';
+const WATCH = 'parent=$PPID; "$0" demo --listen "$1" ${2:+"$2"} & demo=$!; trap \'kill "$demo"; exit\' TERM INT; while kill -0 "$parent" 2>/dev/null && kill -0 "$demo" 2>/dev/null; do sleep 0.5 & wait $!; done; kill "$demo" 2>/dev/null; wait "$demo"';
 
-/** Whether the demo at `origin` answers, or the process has stopped (`undefined`). */
+/** Whether the demo at `origin` answers its health check, which asks no sign-in, or the process has stopped (`undefined`). */
 async function answers(origin: string, child: ChildProcess): Promise<boolean | undefined> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return undefined;
   }
   try {
-    return (await fetch(`${origin}/api/capabilities`)).ok;
+    return (await fetch(`${origin}/healthz`)).ok;
   } catch {
     return false;
   }
 }
 
 /**
- * Starts `binary demo` serving the web build in `webDir` on a free port, once it answers. A port
+ * Starts `binary demo` serving the web build in `webDir` on a free port for `visitors`, once it answers. A port
  * taken between the probe and the bind stops the process at once, and the start is tried again.
  */
-export async function startDemo(binary: string, webDir: string): Promise<Demo> {
+export async function startDemo(binary: string, webDir: string, visitors: Visitors = "dev-user"): Promise<Demo> {
+  const flags = visitors === "sign-in" ? ["--sign-in"] : [];
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const port = await freePort();
     const origin = `http://127.0.0.1:${String(port)}`;
     // The demo runs under a small shell that stops it when this process is gone (even killed
     // outright) or when the shell itself is stopped, so no run leaves one behind.
-    const child = spawn("sh", ["-c", WATCH, binary, `127.0.0.1:${String(port)}`], { env: { ...process.env, CAIRN_WEB_DIR: webDir }, stdio: "ignore" });
+    const child = spawn("sh", ["-c", WATCH, binary, `127.0.0.1:${String(port)}`, ...flags], { env: { ...process.env, CAIRN_WEB_DIR: webDir }, stdio: "ignore" });
     // A run that ends by exiting stops it at once.
     const kill = (): void => {
       child.kill();

@@ -237,6 +237,7 @@ mod in_process {
         let (journey, route, node) = ("j_vendor_eval", "vendor-evaluation", "n_kickoff");
         vec![
             read(&at::HEALTH, &[], ""),
+            read(&at::SIGN_INS, &[], ""),
             read(&at::CAPABILITIES, &[], ""),
             read(&at::JOURNEYS, &[], ""),
             read(&at::JOURNEY, &[journey], ""),

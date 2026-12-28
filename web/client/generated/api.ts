@@ -39,6 +39,23 @@ export interface paths {
         patch: operations["updateAdminFeedback"];
         trace?: never;
     };
+    "/api/auth/sign-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The browser sign-ins this host offers, each started by sending the browser to its path with `return_to`, the path to come back to; and why this browser's last sign-in was refused, until it signs in or starts again. Needs no credential. */
+        get: operations["getSignIns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capabilities": {
         parameters: {
             query?: never;
@@ -5251,6 +5268,32 @@ export interface components {
             /** @description The shortfall and its chain. */
             shortfall: components["schemas"]["ShortChain"];
         };
+        /** @description One browser sign-in: a provider the browser is sent to and comes back from. */
+        SignIn: {
+            /**
+             * @description Where a browser starts it: a path on this host, taking `return_to`, the path on this
+             *     host to come back to.
+             */
+            path: string;
+            /** @description The provider, by its configured name. */
+            provider: components["schemas"]["Slug"];
+        };
+        /** @description Why a browser sign-in was refused. */
+        SignInProblem: "unverified_email" | "expired" | "other_browser" | "declined" | "failed";
+        /**
+         * @description The browser sign-ins a host offers, answered to anyone so the app can offer them before
+         *     anyone is signed in, and why this browser's last sign-in was refused, if it was.
+         */
+        SignIns: {
+            /** @description Why this browser's last sign-in was refused, until it signs in or starts again. */
+            problem?: components["schemas"]["SignInProblem"] | null;
+            /**
+             * @description One for each provider a person signs in with in the browser, in the order the host
+             *     asks them; empty when the host signs people in with no step of its own (behind a
+             *     proxy that names them, or a development user).
+             */
+            sign_ins: components["schemas"]["SignIn"][];
+        };
         SignedDays: number;
         /** @description An id: lowercase letters, digits, '_' and '-', at most id_bytes_max (64) bytes. */
         Slug: string;
@@ -6057,6 +6100,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "text/plain": string;
+                };
+            };
+        };
+    };
+    getSignIns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignIns"];
+                };
+            };
+            /** @description The server failed; the request id names it in the logs. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit was reached or the request timed out; retry after `Retry-After`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

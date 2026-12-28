@@ -145,7 +145,7 @@ function AddServerForm({
           />
         </div>
       </details>
-      <div className="native-connect-actions">
+      <div className="connect-actions">
         <Button primary type="submit" disabled={checking} data-testid="native-connect-submit">
           {checking ? "Connecting..." : "Connect"}
         </Button>
@@ -178,8 +178,8 @@ export function ConnectScreen({ initialError, onConnected, onCancel, onRemoveSer
   };
 
   return (
-    <main className="ws-body native-connect-wrap" data-testid="native-connect-screen">
-      <div className="native-connect-card">
+    <main className="ws-body connect-wrap" data-testid="native-connect-screen">
+      <div className="connect-card">
         <Panel aria-label="Connect to Cairn">
           <h1>Connect to Cairn</h1>
           <p className="muted small">Add a Cairn server URL or pick a saved server. You can switch servers any time from the rail or You.</p>
