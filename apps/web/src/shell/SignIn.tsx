@@ -1,41 +1,24 @@
 // What a page a Cairn server served shows in place of the app while that server does not let it in
-// (native/runtime.ts, `servedByCairn`): a sign-in, one action for each browser sign-in the server
-// offers, with why this browser's last sign-in was refused; or, when it offers none or fails, what
-// happened. A sign-in sends the browser to its provider and back to the address it was on.
+// (shell/locked.ts): a sign-in, one action for each browser sign-in the server offers, with why this
+// browser's last sign-in was refused; or, when it offers none or fails, what happened. A sign-in
+// sends the browser to its provider and back to the address it was on.
 import type { Schema } from "@cairn/client";
 
 import { Failed } from "../ui/Failed.tsx";
 import { Button, Panel } from "../ui/kit.tsx";
+import type { Locked, SignInProblem } from "./locked.ts";
 
 type SignIns = Schema<"SignIns">;
-type SignInProblem = Schema<"SignInProblem">;
-
-/** Why the page's own server does not let it in. */
-export type Locked =
-  /** Not signed in, with the sign-ins the server offers (at least one). */
-  | { kind: "sign-in"; offer: SignIns }
-  /** Not signed in, and the server offers no sign-in a browser can start. */
-  | { kind: "no-sign-in" }
-  /** The server refused the request outright, saying why. */
-  | { kind: "refused"; message: string }
-  /** The server could not be read. */
-  | { kind: "unreachable"; message: string };
 
 /** What a person does about a refused sign-in. */
-function problemSentence(problem: SignInProblem): string {
-  switch (problem) {
-    case "unverified_email":
-      return "Cairn needs a verified email address, and your sign-in provider did not give one. Verify your email with them (look for an email from them), or use an account whose email is verified, then sign in again.";
-    case "expired":
-      return "That sign-in took too long, or was already finished. Sign in again.";
-    case "other_browser":
-      return "That sign-in was replaced by a newer one, or started in another browser. Sign in again here.";
-    case "declined":
-      return "Your sign-in provider did not sign you in. Sign in again to retry.";
-    case "failed":
-      return "Cairn could not finish signing you in. Try again in a moment; if it keeps failing, tell whoever runs this Cairn.";
-  }
-}
+const PROBLEM_SENTENCES: Record<SignInProblem, string> = {
+  unverified_email:
+    "Cairn needs a verified email address, and your sign-in provider did not give one. Verify your email with them (look for an email from them), or use an account whose email is verified, then sign in again.",
+  expired: "That sign-in took too long, or was already finished. Sign in again.",
+  other_browser: "That sign-in was replaced by a newer one, or started in another browser. Sign in again here.",
+  declined: "Your sign-in provider did not sign you in. Sign in again to retry.",
+  failed: "Cairn could not finish signing you in. Try again in a moment; if it keeps failing, tell whoever runs this Cairn.",
+};
 
 /** Where a sign-in at `path` starts, coming back to `returnTo`. */
 export function signInAddress(path: string, returnTo: string): string {
@@ -69,12 +52,12 @@ function SignInActions({ offer }: { offer: SignIns }) {
 function Body({ locked }: { locked: Locked }) {
   switch (locked.kind) {
     case "sign-in": {
-      const problem = locked.offer.problem ?? undefined;
+      const { problem } = locked;
       return (
         <>
           {problem === undefined ? null : (
             <p role="alert" data-testid="sign-in-problem" data-problem={problem}>
-              {problemSentence(problem)}
+              {PROBLEM_SENTENCES[problem]}
             </p>
           )}
           <SignInActions offer={locked.offer} />
@@ -102,11 +85,7 @@ function Body({ locked }: { locked: Locked }) {
   }
 }
 
-/**
- * `onOtherServers`, when other servers are saved, opens the Connect screen to pick one: a person's
- * own way out, never where a failure drops them.
- */
-export function SignInScreen({ locked, onOtherServers }: { locked: Locked; onOtherServers?: (() => void) | undefined }) {
+export function SignInScreen({ locked }: { locked: Locked }) {
   return (
     // Settled as it is drawn: nothing here is under way (e2e/shell.ts, `settled`).
     <main className="ws-body connect-wrap" data-testid="sign-in-screen" data-locked={locked.kind} data-settled="true">
@@ -119,13 +98,6 @@ export function SignInScreen({ locked, onOtherServers }: { locked: Locked; onOth
             </p>
           </div>
           <Body locked={locked} />
-          {onOtherServers === undefined ? null : (
-            <div className="connect-actions">
-              <Button ghost onClick={onOtherServers} data-testid="sign-in-other-servers">
-                Use another server
-              </Button>
-            </div>
-          )}
         </Panel>
       </div>
     </main>

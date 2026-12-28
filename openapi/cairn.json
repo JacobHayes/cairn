@@ -13410,53 +13410,12 @@
         ],
         "type": "object"
       },
-      "SignInProblem": {
-        "description": "Why a browser sign-in was refused.",
-        "oneOf": [
-          {
-            "const": "unverified_email",
-            "description": "The provider signed the person in without marking their email verified, and Cairn\nknows people only by verified email: they verify it with the provider, then sign in\nagain.",
-            "type": "string"
-          },
-          {
-            "const": "expired",
-            "description": "No sign-in was waiting for this callback: it took too long, or was already finished.",
-            "type": "string"
-          },
-          {
-            "const": "other_browser",
-            "description": "The sign-in was started in another browser.",
-            "type": "string"
-          },
-          {
-            "const": "declined",
-            "description": "The provider did not sign the person in: they cancelled, or it refused them.",
-            "type": "string"
-          },
-          {
-            "const": "failed",
-            "description": "Cairn could not finish the sign-in: the provider or the store failed, or the\nprovider's answer could not be used.",
-            "type": "string"
-          }
-        ]
-      },
       "SignIns": {
         "additionalProperties": false,
-        "description": "The browser sign-ins a host offers, answered to anyone so the app can offer them before\nanyone is signed in, and why this browser's last sign-in was refused, if it was.",
+        "description": "The browser sign-ins a host offers, answered to anyone so the app can offer them before\nanyone is signed in.",
         "properties": {
-          "problem": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SignInProblem"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why this browser's last sign-in was refused, until it signs in or starts again."
-          },
           "sign_ins": {
-            "description": "One for each provider a person signs in with in the browser, in the order the host\nasks them; empty when the host signs people in with no step of its own (behind a\nproxy that names them, or a development user).",
+            "description": "One for each provider a person signs in with in the browser, in the order the host\nasks them. A provider that names people with no step of theirs (a proxy, or a\ndevelopment user) offers none.",
             "items": {
               "$ref": "#/components/schemas/SignIn"
             },
@@ -15502,7 +15461,7 @@
           }
         },
         "security": [],
-        "summary": "The browser sign-ins this host offers, each started by sending the browser to its path with `return_to`, the path to come back to; and why this browser's last sign-in was refused, until it signs in or starts again. Needs no credential."
+        "summary": "The browser sign-ins this host offers, each started by sending the browser to its path with `return_to`, the path to come back to. A refused sign-in comes back to the app with `sign_in_problem` naming why. Needs no credential."
       }
     },
     "/api/capabilities": {

@@ -31,17 +31,14 @@ pub struct Login {
 
 // ARCHITECTURE: Auth.
 /// The browser sign-ins a host offers, answered to anyone so the app can offer them before
-/// anyone is signed in, and why this browser's last sign-in was refused, if it was.
+/// anyone is signed in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SignIns {
     /// One for each provider a person signs in with in the browser, in the order the host
-    /// asks them; empty when the host signs people in with no step of its own (behind a
-    /// proxy that names them, or a development user).
+    /// asks them. A provider that names people with no step of theirs (a proxy, or a
+    /// development user) offers none.
     pub sign_ins: Vec<SignIn>,
-    /// Why this browser's last sign-in was refused, until it signs in or starts again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub problem: Option<SignInProblem>,
 }
 
 /// One browser sign-in: a provider the browser is sent to and comes back from.
@@ -53,23 +50,4 @@ pub struct SignIn {
     /// Where a browser starts it: a path on this host, taking `return_to`, the path on this
     /// host to come back to.
     pub path: String,
-}
-
-/// Why a browser sign-in was refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SignInProblem {
-    /// The provider signed the person in without marking their email verified, and Cairn
-    /// knows people only by verified email: they verify it with the provider, then sign in
-    /// again.
-    UnverifiedEmail,
-    /// No sign-in was waiting for this callback: it took too long, or was already finished.
-    Expired,
-    /// The sign-in was started in another browser.
-    OtherBrowser,
-    /// The provider did not sign the person in: they cancelled, or it refused them.
-    Declined,
-    /// Cairn could not finish the sign-in: the provider or the store failed, or the
-    /// provider's answer could not be used.
-    Failed,
 }

@@ -46,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The browser sign-ins this host offers, each started by sending the browser to its path with `return_to`, the path to come back to; and why this browser's last sign-in was refused, until it signs in or starts again. Needs no credential. */
+        /** The browser sign-ins this host offers, each started by sending the browser to its path with `return_to`, the path to come back to. A refused sign-in comes back to the app with `sign_in_problem` naming why. Needs no credential. */
         get: operations["getSignIns"];
         put?: never;
         post?: never;
@@ -5278,19 +5278,15 @@ export interface components {
             /** @description The provider, by its configured name. */
             provider: components["schemas"]["Slug"];
         };
-        /** @description Why a browser sign-in was refused. */
-        SignInProblem: "unverified_email" | "expired" | "other_browser" | "declined" | "failed";
         /**
          * @description The browser sign-ins a host offers, answered to anyone so the app can offer them before
-         *     anyone is signed in, and why this browser's last sign-in was refused, if it was.
+         *     anyone is signed in.
          */
         SignIns: {
-            /** @description Why this browser's last sign-in was refused, until it signs in or starts again. */
-            problem?: components["schemas"]["SignInProblem"] | null;
             /**
              * @description One for each provider a person signs in with in the browser, in the order the host
-             *     asks them; empty when the host signs people in with no step of its own (behind a
-             *     proxy that names them, or a development user).
+             *     asks them. A provider that names people with no step of theirs (a proxy, or a
+             *     development user) offers none.
              */
             sign_ins: components["schemas"]["SignIn"][];
         };

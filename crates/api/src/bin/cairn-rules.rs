@@ -1,5 +1,6 @@
 //! Writes what the web app reads from the server's own definitions: `cairn-rules <rules.ts>
-//! <addresses.ts>`, the rule tables and the linkable address patterns. Run by
+//! <addresses.ts>`, the rule tables, and the linkable address patterns with the names a
+//! refused sign-in's address carries. Run by
 //! `mise run gen` (mise-tasks/gen/openapi). The engine's tables come first; after them, the
 //! patterns of what text a person or an agent reads never cites, which the repository's
 //! documents give: the integration tests hold served text to them, and the browser tests
@@ -39,10 +40,12 @@ fn main() -> ExitCode {
 }
 
 /// The patterns of the pages agents are linked to, by the app's address name: the app's
-/// router reads them, so the server's links and the router's pages are one definition.
+/// router reads them, so the server's links and the router's pages are one definition. And
+/// the query parameter a refused sign-in comes back with, with its names, which the sign-in
+/// screen reads.
 fn address_patterns() -> String {
     let mut out = String::from(
-        "// Generated from crates/schema by `mise run gen`; do not edit.\n\
+        "// Generated from crates/schema and crates/auth by `mise run gen`; do not edit.\n\
          /** The path pattern of each page an agent may link a person to, by the app's address name. */\n\
          export const PATTERNS = {\n",
     );
@@ -50,6 +53,18 @@ fn address_patterns() -> String {
         let _ = writeln!(out, "  {name}: \"{path}\",");
     }
     out.push_str("} as const;\n");
+    let problems: Vec<String> = cairn_auth::SignInProblem::ALL
+        .iter()
+        .map(|problem| format!("\"{}\"", problem.as_str()))
+        .collect();
+    let _ = write!(
+        out,
+        "/** The query parameter a refused sign-in's address names why in, and every name it takes. */\n\
+         export const SIGN_IN_PROBLEM_PARAMETER = \"{}\";\n\
+         export const SIGN_IN_PROBLEMS = [{}] as const;\n",
+        cairn_auth::SIGN_IN_PROBLEM_PARAMETER,
+        problems.join(", ")
+    );
     out
 }
 

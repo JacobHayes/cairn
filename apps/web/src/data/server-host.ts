@@ -273,7 +273,7 @@ export function fetchTicks(base: string, fetchImpl: typeof globalThis.fetch, aut
   };
 }
 
-/** The browser sign-ins the server at `baseUrl` offers, and why this browser's last one was refused: answered to anyone. */
+/** The browser sign-ins the server at `baseUrl` offers: answered to anyone. */
 export function signInsAt(baseUrl: string, fetch: typeof globalThis.fetch): Promise<Schema<"SignIns">> {
   const client: CairnClient = createCairnClient(normalizeBaseUrl(baseUrl), undefined, { credentials: "include", fetch });
   return answered("the sign-ins", () => client.GET("/api/auth/sign-ins"));

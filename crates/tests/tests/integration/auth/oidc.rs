@@ -1,7 +1,7 @@
 //! The OIDC provider against a stub issuer on loopback (H1: OAuth/OIDC against a
 //! registered provider): a sign-in ends in a session for the login the ID token names,
 //! and every way an ID token or a callback can be wrong is refused, sending the browser
-//! back with the problem the sign-ins answer then reports.
+//! back to an address that names the problem.
 
 #[cfg(test)]
 mod oidc {
@@ -9,10 +9,10 @@ mod oidc {
 
     use axum::Router;
     use axum::body::Body;
-    use axum::http::header::{COOKIE, LOCATION};
-    use axum::http::{HeaderMap, HeaderValue, StatusCode};
+    use axum::http::StatusCode;
+    use axum::http::header::LOCATION;
     use cairn_auth::{Auth, AuthProvider, OidcConfig, OidcProvider};
-    use cairn_schema::{Actor, Login, SignInProblem};
+    use cairn_schema::{Actor, Login};
     use cairn_store::{AuthLogQuery, AuthStore};
 
     use crate::auth::support::issuer::{Advertise, Issuer, Person, Spoil};
@@ -34,10 +34,12 @@ mod oidc {
         router: Router,
     }
 
-    /// Where the browser came back to, and the problem the sign-ins answer reports for it.
-    type Refused = (String, Option<SignInProblem>);
-
     const RETURN_TO: &str = "/journeys?mine=1";
+
+    /// Where a sign-in begun at [`RETURN_TO`] goes back to, refused for `problem`.
+    fn back_with(problem: &str) -> String {
+        format!("{RETURN_TO}&sign_in_problem={problem}")
+    }
 
     async fn setup() -> Setup {
         let world = World::new();
@@ -69,7 +71,7 @@ mod oidc {
 
     /// Starts the sign-in the sign-ins answer offers, from a browser holding `browser_cookies`.
     async fn start(setup: &Setup, browser_cookies: &str) -> Started {
-        let offered = setup.auth.sign_ins(&HeaderMap::new()).sign_ins;
+        let offered = setup.auth.sign_ins().sign_ins;
         let uri = format!("{}?return_to=/journeys%3Fmine%3D1", offered[0].path);
         let request = with_cookie(request(&uri, LOCAL), browser_cookies);
         let response = send(&setup.router, request.body(Body::empty()).unwrap()).await;
@@ -93,30 +95,15 @@ mod oidc {
         cookie_header(&all)
     }
 
-    /// The problem the sign-ins answer reports to a browser holding `cookies`.
-    fn problem(setup: &Setup, cookies: &str) -> Option<SignInProblem> {
-        let mut headers = HeaderMap::new();
-        if !cookies.is_empty() {
-            headers.insert(COOKIE, HeaderValue::from_str(cookies).unwrap());
-        }
-        setup.auth.sign_ins(&headers).problem
-    }
-
-    /// A callback that refused the sign-in: where it sent the browser, and the problem the
-    /// sign-ins answer then reports. It starts no session.
-    fn refused(setup: &Setup, held: &str, response: &axum::http::Response<Body>) -> Refused {
+    /// Where a callback that refused the sign-in sent the browser. It starts no session.
+    fn refused(response: &axum::http::Response<Body>) -> String {
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        let set: Vec<String> = cookies_set(response)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
         assert_eq!(
-            set,
-            ["cairn_sign_in_problem"],
+            cookies_set(response),
+            Vec::new(),
             "a refused sign-in starts no session"
         );
-        let location = response.headers()[LOCATION].to_str().unwrap().to_owned();
-        (location, problem(setup, &held_after(held, response)))
+        response.headers()[LOCATION].to_str().unwrap().to_owned()
     }
 
     fn state_of(location: &str) -> String {
@@ -148,21 +135,17 @@ mod oidc {
         person: &Person,
         spoil: Spoil,
         cookies: &str,
-    ) -> Result<String, Refused> {
+    ) -> Result<String, String> {
         let started = start(setup, cookies).await;
         let code = setup.issuer.approve(&started.location, person, spoil);
         let state = state_of(&started.location);
         let response = callback(setup, &code, &state, &started.cookies).await;
         let set = cookies_set(&response);
         let Some(session) = set.iter().find(|(name, _)| name == "cairn_session") else {
-            return Err(refused(setup, &started.cookies, &response));
+            return Err(refused(&response));
         };
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         assert_eq!(response.headers()[LOCATION], RETURN_TO);
-        assert_eq!(
-            problem(setup, &held_after(&started.cookies, &response)),
-            None
-        );
         Ok(format!("cairn_session={}", session.1))
     }
 
@@ -211,8 +194,7 @@ mod oidc {
         ];
         for spoil in spoils {
             let refused = sign_in(&setup, &ANN, spoil, "").await;
-            let failed = (RETURN_TO.to_owned(), Some(SignInProblem::Failed));
-            assert_eq!(refused, Err(failed), "{spoil:?}");
+            assert_eq!(refused, Err(back_with("failed")), "{spoil:?}");
         }
         assert_eq!(setup.world.log().await, Vec::new());
     }
@@ -224,20 +206,16 @@ mod oidc {
     async fn the_state_and_verifier_are_bound_to_the_browser_that_started() {
         let setup = setup().await;
         let theirs = start(&setup, "").await;
-        let elsewhere = ("/".to_owned(), Some(SignInProblem::OtherBrowser));
-        let expired = ("/".to_owned(), Some(SignInProblem::Expired));
+        let elsewhere = "/?sign_in_problem=other_browser";
+        let expired = "/?sign_in_problem=expired";
         for cookies in ["", theirs.cookies.as_str()] {
             let other = start(&setup, "").await;
             let code = setup.issuer.approve(&other.location, &ANN, Spoil::Nothing);
             let response = callback(&setup, &code, &state_of(&other.location), cookies).await;
-            assert_eq!(
-                refused(&setup, cookies, &response),
-                elsewhere,
-                "{cookies:?}"
-            );
+            assert_eq!(refused(&response), elsewhere, "{cookies:?}");
             // Taken either way: the browser that started it cannot finish it now.
             let late = callback(&setup, &code, &state_of(&other.location), &other.cookies).await;
-            assert_eq!(refused(&setup, &other.cookies, &late), expired);
+            assert_eq!(refused(&late), expired);
         }
         let fresh = start(&setup, "").await;
         let code = setup.issuer.approve(&fresh.location, &ANN, Spoil::Nothing);
@@ -245,12 +223,12 @@ mod oidc {
         let first = callback(&setup, &code, &state, &fresh.cookies).await;
         assert_eq!(first.headers()[LOCATION], RETURN_TO);
         let replay = callback(&setup, &code, &state, &fresh.cookies).await;
-        assert_eq!(refused(&setup, &fresh.cookies, &replay), expired);
+        assert_eq!(refused(&replay), expired);
     }
 
     /// H3: an email the issuer does not mark verified signs no one in: a sign-in with no
     /// verified email is refused, starting no session and creating no user, and the browser
-    /// goes back where it was, told why, until it starts again.
+    /// goes back where it was, told why.
     #[tokio::test]
     async fn an_unverified_email_signs_no_one_in() {
         let setup = setup().await;
@@ -265,14 +243,10 @@ mod oidc {
             .approve(&started.location, &unverified, Spoil::Nothing);
         let state = state_of(&started.location);
         let response = callback(&setup, &code, &state, &started.cookies).await;
-        let told = (RETURN_TO.to_owned(), Some(SignInProblem::UnverifiedEmail));
-        assert_eq!(refused(&setup, &started.cookies, &response), told);
+        assert_eq!(refused(&response), back_with("unverified_email"));
         let query = AuthLogQuery::default();
         let logged = setup.world.accounts.auth_log(&query).await.unwrap();
         assert_eq!(logged.items, Vec::new(), "no user or login was added");
-        let held = held_after(&started.cookies, &response);
-        let again = start(&setup, &held).await;
-        assert_eq!(problem(&setup, &again.cookies), None);
     }
 
     /// An issuer that answers with an error and no code (the person cancelled, or the
@@ -285,8 +259,7 @@ mod oidc {
         let uri = format!("/api/auth/oidc/callback?error=access_denied&state={state}");
         let request = with_cookie(request(&uri, LOCAL), &started.cookies);
         let response = send(&setup.router, request.body(Body::empty()).unwrap()).await;
-        let declined = (RETURN_TO.to_owned(), Some(SignInProblem::Declined));
-        assert_eq!(refused(&setup, &started.cookies, &response), declined);
+        assert_eq!(refused(&response), back_with("declined"));
     }
 
     /// The issuer's endpoints are called over https or to this machine only, whatever its
@@ -297,7 +270,6 @@ mod oidc {
         let setup = setup().await;
         setup.issuer.advertise(Advertise::PlainHttpToken);
         let refused = sign_in(&setup, &ANN, Spoil::Nothing, "").await;
-        let failed = (RETURN_TO.to_owned(), Some(SignInProblem::Failed));
-        assert_eq!(refused, Err(failed));
+        assert_eq!(refused, Err(back_with("failed")));
     }
 }

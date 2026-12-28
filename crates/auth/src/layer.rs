@@ -16,16 +16,16 @@ use async_trait::async_trait;
 use axum::Json;
 use axum::Router;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, WWW_AUTHENTICATE};
+use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use cairn_schema::{Actor, SignInProblem, SignIns};
+use cairn_schema::{Actor, SignIns};
 use url::Url;
 
 use crate::accounts::Accounts;
-use crate::cookies::{self, SESSION_COOKIE, SIGN_IN_PROBLEM_COOKIE};
+use crate::cookies::{self, SESSION_COOKIE};
 use crate::error::Refusal;
 use crate::provider::{AuthProvider, Presented, Verdict};
 
@@ -87,18 +87,15 @@ impl Auth {
         router.layer(middleware::from_fn_with_state(self.clone(), require_actor))
     }
 
-    /// The browser sign-ins the providers offer, in the order they are asked, and why the
-    /// browser presenting `headers` was last refused one. It names no one and reveals only
-    /// what starting a sign-in would.
+    /// The browser sign-ins the providers offer, in the order they are asked. It names no
+    /// one and reveals only what starting a sign-in would.
     #[must_use]
-    pub fn sign_ins(&self, headers: &HeaderMap) -> SignIns {
+    pub fn sign_ins(&self) -> SignIns {
         let providers = self.inner.providers.iter();
-        let problem = cookies::read(headers, SIGN_IN_PROBLEM_COOKIE);
         SignIns {
             sign_ins: providers
                 .filter_map(|provider| provider.browser_sign_in())
                 .collect(),
-            problem: problem.as_deref().and_then(problem_named),
         }
     }
 
@@ -223,17 +220,9 @@ async fn require_actor(State(auth): State<Auth>, mut request: Request, next: Nex
     }
 }
 
-/// The problem a refused sign-in's cookie names: its serialized name; nothing for another value.
-fn problem_named(name: &str) -> Option<SignInProblem> {
-    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
-}
-
-/// The sign-ins on offer. Never cached: the problem is this browser's own.
-async fn sign_ins(State(auth): State<Auth>, headers: HeaderMap) -> Response {
-    let mut response = Json(auth.sign_ins(&headers)).into_response();
-    let no_store = HeaderValue::from_static("no-store");
-    response.headers_mut().insert(CACHE_CONTROL, no_store);
-    response
+/// The sign-ins on offer.
+async fn sign_ins(State(auth): State<Auth>) -> Json<SignIns> {
+    Json(auth.sign_ins())
 }
 
 /// Ends the browser's session and clears its cookie.

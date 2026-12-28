@@ -315,6 +315,28 @@ mod in_process {
         }
     }
 
+    /// On the demo, a browser with no credential is let in as the development user, so the
+    /// app never shows it the sign-in screen (which only a 401 or 403 brings); with
+    /// `--sign-in` it is answered 401.
+    #[tokio::test]
+    async fn only_a_demo_without_the_development_user_asks_a_browser_to_sign_in() {
+        let cases = [
+            (cairn::demo::Visitors::DevUser, 200),
+            (cairn::demo::Visitors::SignIn, 401),
+        ];
+        for (visitors, expected) in cases {
+            let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let listen = free.local_addr().unwrap();
+            drop(free);
+            let config = cairn::demo::config(listen, visitors).unwrap();
+            let assembly = support::assembly(Arc::new(InProcessNotifier::new()));
+            let address = support::serve(root::app(&config, assembly).unwrap()).await;
+            let host = listen.to_string();
+            let me = support::send(address, "GET", &host, "/api/users/me", &[], None).await;
+            assert_eq!(me.status, expected, "{visitors:?}: {}", me.text());
+        }
+    }
+
     /// I2: on the demo, with no cookie, a token a person made and presented as the only
     /// credential signs in as its agent for that person: the built-in OAuth server is asked
     /// before the dev provider that would otherwise name every request, the person alone.

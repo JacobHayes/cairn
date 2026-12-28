@@ -251,8 +251,8 @@ fn sign_ins() -> Operation {
     read::<SignIns>(
         &crate::endpoints::SIGN_INS,
         "The browser sign-ins this host offers, each started by sending the browser to its \
-         path with `return_to`, the path to come back to; and why this browser's last sign-in \
-         was refused, until it signs in or starts again. Needs no credential.",
+         path with `return_to`, the path to come back to. A refused sign-in comes back to \
+         the app with `sign_in_problem` naming why. Needs no credential.",
     )
 }
 

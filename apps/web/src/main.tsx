@@ -21,7 +21,6 @@ import { LayoutsContext } from "./canvas/hooks.ts";
 import { Layouts, LayoutWorker } from "./canvas/layouts.ts";
 import { setDraftServerKey } from "./data/drafts.ts";
 import { SessionContext } from "./data/react.ts";
-import { ReadFailed } from "./data/host.ts";
 import { normalizeBaseUrl, signInsAt } from "./data/server-host.ts";
 import type { Session } from "./data/session.ts";
 import { Home } from "./journeys/Home.tsx";
@@ -31,7 +30,6 @@ import { NativeShellContext, type NativeShellActions } from "./native/NativeSett
 import { startNativeNotifications, syncNotificationWatchers } from "./native/notifications.ts";
 import {
   authForServer,
-  forgetServerToken,
   installExternalLinkHandler,
   isPageOrigin,
   isTauri,
@@ -47,7 +45,8 @@ import {
 import { SessionPool, type WarmSession } from "./native/session-pool.ts";
 import { JourneyPage, NoSuchPage } from "./screens/JourneyRoutes.tsx";
 import { Shell } from "./shell/Shell.tsx";
-import { SignInScreen, type Locked } from "./shell/SignIn.tsx";
+import { lockedOut, takeSignInProblem, type Locked } from "./shell/locked.ts";
+import { SignInScreen } from "./shell/SignIn.tsx";
 
 const NewJourney = lazy(() => import("./journeys/NewJourney.tsx").then((module) => ({ default: module.NewJourney })));
 const Identities = lazy(() => import("./people/Identities.tsx").then((module) => ({ default: module.Identities })));
@@ -128,26 +127,8 @@ async function startServerSession(server: SavedServer): Promise<{ session: Sessi
   return { session, layouts: new Layouts(new LayoutWorker()) };
 }
 
-/** Why the page's own server did not let it in, from the error its session's start failed with. */
-async function lockedOut(server: SavedServer, thrown: unknown): Promise<Locked> {
-  const message = thrown instanceof Error ? thrown.message : String(thrown);
-  if (!(thrown instanceof ReadFailed) || (thrown.failure.status !== 401 && thrown.failure.status !== 403)) {
-    return { kind: "unreachable", message };
-  }
-  if (thrown.failure.status === 403) {
-    return { kind: "refused", message };
-  }
-  // A token the server refuses is dead: the browser's own sign-in replaces it.
-  if (server.token !== undefined) {
-    forgetServerToken(server);
-  }
-  try {
-    const offer = await signInsAt(server.url, await nativeFetch());
-    return offer.sign_ins.length === 0 ? { kind: "no-sign-in" } : { kind: "sign-in", offer };
-  } catch (failed) {
-    return { kind: "unreachable", message: failed instanceof Error ? failed.message : String(failed) };
-  }
-}
+/** Why the sign-in that sent the browser here was refused, read once, before the router reads the address. */
+const signInProblem = takeSignInProblem();
 
 function useWarmServer(
   pool: SessionPool,
@@ -207,7 +188,8 @@ function useServerShellState(pool: SessionPool) {
 
   const onBootError = useCallback((server: SavedServer, thrown: unknown) => {
     if (isPageOrigin(server)) {
-      void lockedOut(server, thrown).then((reason) => {
+      const signIns = async () => signInsAt(server.url, await nativeFetch());
+      void lockedOut(server, thrown, signInProblem, signIns).then((reason) => {
         setLocked({ server: server.id, locked: reason });
       });
       return;
@@ -293,9 +275,7 @@ function UnifiedRoot() {
   );
 
   if (state.active !== undefined && !state.managing && state.locked?.server === state.active.id) {
-    const own = state.active.id;
-    const others = storedServers().some((server) => server.id !== own);
-    return <SignInScreen locked={state.locked.locked} onOtherServers={others ? state.manageServers : undefined} />;
+    return <SignInScreen locked={state.locked.locked} />;
   }
 
   if (state.active === undefined || state.managing) {

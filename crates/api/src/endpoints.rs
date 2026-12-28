@@ -113,7 +113,7 @@ pub static HEALTH: Endpoint = Endpoint {
     user_only: false,
 };
 /// `GET /api/auth/sign-ins`: the browser sign-ins the host offers, for a person not signed in
-/// yet, and why this browser's last sign-in was refused. Served by auth, outside its layer.
+/// yet. Served by auth, outside its layer.
 pub static SIGN_INS: Endpoint = Endpoint {
     method: Method::GET,
     path: cairn_auth::SIGN_INS_PATH,

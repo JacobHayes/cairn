@@ -30,7 +30,7 @@ pub use error::{AuthError, ConfigError, Refusal};
 pub use gcp_iap::{GcpIapConfig, GcpIapProvider, GoogleEndpoints, RelayClient};
 pub use layer::{AUTH_PATH, Auth, Authenticate, SIGN_INS_PATH};
 pub use oauth::{OAuthConfig, OAuthServer};
-pub use oidc::{OidcConfig, OidcProvider};
+pub use oidc::{OidcConfig, OidcProvider, SIGN_IN_PROBLEM_PARAMETER, SignInProblem};
 pub use provider::{AuthProvider, Presented, Verdict, is_loopback};
 pub use secret::Secret;
 pub use tailscale::{ProxySource, TailscaleConfig, TailscaleProvider};

@@ -10,8 +10,8 @@
 //! cannot be finished in another browser, and the verifier is never stored at all.
 //!
 //! A refused or failed sign-in sends the browser back to the app, where it was or else to
-//! the start, holding a cookie that names the problem, which the sign-ins answer reports
-//! until the browser signs in or starts again; the log keeps the detail.
+//! the start, with a query parameter naming the problem for the app to say; the log keeps
+//! the detail.
 
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ use axum::http::header::LOCATION;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use cairn_schema::{Email, Login, SignIn, SignInProblem, Slug, Title};
+use cairn_schema::{Email, Login, SignIn, Slug, Title};
 use cairn_store::OAuthStateKind;
 use openidconnect::core::{
     CoreAuthenticationFlow, CoreClient, CoreClientAuthMethod, CoreIdTokenClaims,
@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::accounts::Accounts;
-use crate::cookies::{self, SESSION_COOKIE, SIGN_IN_PROBLEM_COOKIE};
+use crate::cookies::{self, SESSION_COOKIE};
 use crate::error::{AuthError, ConfigError};
 use crate::layer::{AUTH_PATH, Authenticate};
 use crate::lifetimes::{BROWSER_STEP_LIFETIME, SESSION_LIFETIME};
@@ -165,17 +165,14 @@ impl Inner {
             .accounts
             .hold(state.secret(), kind, &pending, BROWSER_STEP_LIFETIME);
         held.await?;
-        let set = [
-            cookies::set(
-                &self.login_cookie,
-                verifier.secret(),
-                &provider_path(&self.config.name),
-                BROWSER_STEP_LIFETIME,
-                self.secure,
-            ),
-            cookies::clear(SIGN_IN_PROBLEM_COOKIE, AUTH_PATH, self.secure),
-        ];
-        Ok(redirect(url.as_str(), &set))
+        let cookie = cookies::set(
+            &self.login_cookie,
+            verifier.secret(),
+            &provider_path(&self.config.name),
+            BROWSER_STEP_LIFETIME,
+            self.secure,
+        );
+        Ok(redirect(url.as_str(), &[cookie]))
     }
 
     /// Finishes a sign-in: checks the state against this browser, exchanges the code, has
@@ -302,34 +299,48 @@ impl Inner {
                 self.secure,
             ),
             cookies::clear(&self.login_cookie, &path, self.secure),
-            cookies::clear(SIGN_IN_PROBLEM_COOKIE, AUTH_PATH, self.secure),
         ];
         Ok(redirect(return_to, &set))
     }
 
     /// Sends the browser back to `return_to` refused, if it is the app's (else to the app's
-    /// start): the problem in its cookie, for the app to say, and the detail in the log, for
+    /// start): the problem in its address, for the app to say, and the detail in the log, for
     /// whoever runs the host.
     fn refuse(&self, failure: &Failure, return_to: &str) -> Response {
+        let problem = failure.problem.as_str();
         tracing::warn!(
             provider = %self.config.name,
-            problem = ?failure.problem,
+            problem,
             detail = %failure.detail,
             "sign-in refused"
         );
-        let name = match serde_json::to_value(failure.problem) {
-            Ok(serde_json::Value::String(name)) => name,
-            other => unreachable!("a problem serializes as its name: {other:?}"),
-        };
-        let problem = cookies::set(
-            SIGN_IN_PROBLEM_COOKIE,
-            &name,
-            AUTH_PATH,
-            BROWSER_STEP_LIFETIME,
-            self.secure,
-        );
-        redirect(app_path(return_to), &[problem])
+        redirect(&with_problem(app_path(return_to), problem), &[])
     }
+}
+
+/// The query parameter a refused sign-in's address names its [`SignInProblem`] in; the app
+/// reads it (generated for it by `mise run gen`).
+pub const SIGN_IN_PROBLEM_PARAMETER: &str = "sign_in_problem";
+
+/// `path` with [`SIGN_IN_PROBLEM_PARAMETER`] naming `problem`, beside the rest of its query
+/// and before its fragment, replacing any it held however it was spelled.
+fn with_problem(path: &str, problem: &str) -> String {
+    let (rest, fragment) = path
+        .split_once('#')
+        .map_or((path, None), |(rest, fragment)| (rest, Some(fragment)));
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let named = format!("{SIGN_IN_PROBLEM_PARAMETER}={problem}");
+    let pairs = query.split('&').filter(|pair| {
+        let decoded = url::form_urlencoded::parse(pair.as_bytes()).next();
+        decoded.is_some_and(|(name, _)| name != SIGN_IN_PROBLEM_PARAMETER)
+    });
+    let query: Vec<&str> = pairs.chain([named.as_str()]).collect();
+    let mut location = format!("{path}?{}", query.join("&"));
+    if let Some(fragment) = fragment {
+        location.push('#');
+        location.push_str(fragment);
+    }
+    location
 }
 
 /// `path` if it is the app's, else the app's start. A sign-in started by a server path (the
@@ -382,6 +393,47 @@ pub(crate) fn chrono_time(now: cairn_schema::Timestamp) -> chrono::DateTime<chro
     let time =
         chrono::DateTime::from_timestamp(now.as_second(), now.subsec_nanosecond().unsigned_abs());
     time.unwrap_or_default()
+}
+
+/// Why a browser sign-in was refused, as the app is told it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInProblem {
+    /// The provider signed the person in without marking their email verified, and Cairn
+    /// knows people only by verified email: they verify it with the provider, then sign in
+    /// again.
+    UnverifiedEmail,
+    /// No sign-in was waiting for this callback: it took too long, or was already finished.
+    Expired,
+    /// The sign-in was started in another browser.
+    OtherBrowser,
+    /// The provider did not sign the person in: they cancelled, or it refused them.
+    Declined,
+    /// Cairn could not finish the sign-in: the provider or the store failed, or the
+    /// provider's answer could not be used.
+    Failed,
+}
+
+impl SignInProblem {
+    /// Every problem, for the app's list of them.
+    pub const ALL: [SignInProblem; 5] = [
+        SignInProblem::UnverifiedEmail,
+        SignInProblem::Expired,
+        SignInProblem::OtherBrowser,
+        SignInProblem::Declined,
+        SignInProblem::Failed,
+    ];
+
+    /// Its name in the address.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SignInProblem::UnverifiedEmail => "unverified_email",
+            SignInProblem::Expired => "expired",
+            SignInProblem::OtherBrowser => "other_browser",
+            SignInProblem::Declined => "declined",
+            SignInProblem::Failed => "failed",
+        }
+    }
 }
 
 /// Why a sign-in step failed: the problem the person is told, and the detail the log keeps.
@@ -514,6 +566,26 @@ mod tests {
         ];
         for (return_to, expected) in cases {
             assert_eq!(local_path(return_to), expected, "{return_to:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_sign_ins_problem_joins_the_query_before_the_fragment() {
+        let cases = [
+            ("/", "/?sign_in_problem=expired"),
+            (
+                "/journeys?tab=next",
+                "/journeys?tab=next&sign_in_problem=expired",
+            ),
+            (
+                "/journeys?sign_in_problem=failed&tab=next#n_1",
+                "/journeys?tab=next&sign_in_problem=expired#n_1",
+            ),
+            ("/journeys?#n_1", "/journeys?sign_in_problem=expired#n_1"),
+            ("/?%73ign_in_problem=failed", "/?sign_in_problem=expired"),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(with_problem(path, "expired"), expected, "{path}");
         }
     }
 
