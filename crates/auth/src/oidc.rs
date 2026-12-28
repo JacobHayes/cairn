@@ -436,4 +436,30 @@ mod tests {
             assert_eq!(local_path(return_to), expected, "{return_to:?}");
         }
     }
+
+    /// Auth0 writes `updated_at` as an RFC 3339 string; the code exchange's answer, ID token
+    /// included, must still be read.
+    #[test]
+    fn an_id_token_with_an_rfc3339_updated_at_is_read() {
+        use base64::Engine;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use openidconnect::core::CoreTokenResponse;
+        use openidconnect::{OAuth2TokenResponse, TokenResponse};
+
+        let part = |json: &str| URL_SAFE_NO_PAD.encode(json);
+        let id_token = format!(
+            "{}.{}.{}",
+            part(r#"{"alg":"RS256","typ":"JWT"}"#),
+            part(
+                r#"{"iss":"https://issuer.example/","sub":"auth0|1","aud":"c","iat":1,"exp":2,"updated_at":"2026-12-28T10:11:54.108Z"}"#
+            ),
+            part("signature"),
+        );
+        let answer = format!(
+            r#"{{"access_token":"a","token_type":"Bearer","expires_in":86400,"id_token":"{id_token}"}}"#
+        );
+        let parsed: CoreTokenResponse = serde_json::from_str(&answer).unwrap();
+        assert_eq!(parsed.access_token().secret(), "a");
+        assert!(parsed.id_token().is_some());
+    }
 }

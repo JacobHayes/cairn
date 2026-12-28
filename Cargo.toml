@@ -48,7 +48,9 @@ ipnet = { version = "2.12.3", default-features = false, features = ["std"] }
 # The OIDC client (ARCHITECTURE, Auth; PRACTICES names it): discovery, the code exchange
 # with PKCE, and ID token verification. Its default features bring reqwest 0.12 on tokio
 # with rustls (ring, webpki roots): the HTTP client and TLS stack for issuer calls.
-openidconnect = "4.1.0"
+# accept-rfc3339-timestamps: Auth0 writes an ID token's `updated_at` as an RFC 3339 string,
+# not the seconds the specification asks for, and without it no Auth0 sign-in completes.
+openidconnect = { version = "4.1.0", features = ["accept-rfc3339-timestamps"] }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 subtle = "2.6.1"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
